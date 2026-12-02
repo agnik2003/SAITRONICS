@@ -24,13 +24,13 @@ export default function SaitronicsLogo({
   className = '',
 }: SaitronicsLogoProps) {
   const dimensions = {
-    sm: { box: 'w-8 h-8', svg: 'w-4 h-4', title: 'text-base', tag: 'text-[8px]' },
-    md: { box: 'w-9 h-9', svg: 'w-5 h-5', title: 'text-lg sm:text-xl', tag: 'text-[9px]' },
-    lg: { box: 'w-11 h-11', svg: 'w-6 h-6', title: 'text-2xl', tag: 'text-[10px]' },
+    sm: { box: 'w-7 h-7 sm:w-8 sm:h-8', svg: 'w-3.5 h-3.5 sm:w-4 sm:h-4', title: 'text-sm sm:text-base', tag: 'text-[8px]' },
+    md: { box: 'w-7 h-7 sm:w-9 sm:h-9', svg: 'w-4 h-4 sm:w-5 sm:h-5', title: 'text-base sm:text-xl', tag: 'text-[9px]' },
+    lg: { box: 'w-10 h-10 sm:w-11 sm:h-11', svg: 'w-5 h-5 sm:w-6 sm:h-6', title: 'text-xl sm:text-2xl', tag: 'text-[10px]' },
   }[size];
 
   const inner = (
-    <div className={`inline-flex items-center gap-2.5 flex-shrink-0 group ${className}`}>
+    <div className={`inline-flex items-center gap-2 sm:gap-2.5 flex-shrink-0 group ${className}`}>
       {/* Architectural Cherry Red Emblem */}
       <div
         className={`relative ${dimensions.box} rounded-[8px] bg-[#B5122A] group-hover:bg-[#8F1024] flex items-center justify-center shadow-sm transition-colors duration-200`}

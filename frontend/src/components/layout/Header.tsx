@@ -185,7 +185,7 @@ export default function Header() {
           }
         }}
       >
-        <div className="container-custom h-16 sm:h-[74px] flex items-center justify-between gap-4">
+        <div className="container-custom h-14 sm:h-[74px] flex items-center justify-between gap-2 sm:gap-4">
           {/* Clean Brand Identity */}
           <SaitronicsLogo href="/" size="md" showTagline={false} />
 
@@ -254,19 +254,19 @@ export default function Header() {
           </nav>
 
           {/* Clean Minimalist Utility Icons */}
-          <div className="flex items-center gap-1 sm:gap-2">
+          <div className="flex items-center gap-0.5 sm:gap-2 shrink-0">
             {/* Search Toggle */}
             <button
               type="button"
               onClick={() => setIsSearchOpen((prev) => !prev)}
-              className={`p-2.5 rounded-[8px] transition-colors cursor-pointer ${
+              className={`p-1.5 sm:p-2.5 rounded-[8px] transition-colors cursor-pointer ${
                 isSearchOpen
                   ? 'bg-[#FFF1F2] text-[#B5122A]'
                   : 'text-[#252525] hover:bg-[#F7F7F7] hover:text-[#B5122A]'
               }`}
               aria-label="Search Products"
             >
-              {isSearchOpen ? <X className="w-5 h-5" /> : <Search className="w-5 h-5" />}
+              {isSearchOpen ? <X className="w-[18px] h-[18px] sm:w-5 sm:h-5" /> : <Search className="w-[18px] h-[18px] sm:w-5 sm:h-5" />}
             </button>
 
             {/* User Account Dropdown */}
@@ -277,10 +277,10 @@ export default function Header() {
             >
               <Link
                 href="/account"
-                className="flex items-center p-2.5 rounded-[8px] text-[#252525] hover:bg-[#F7F7F7] hover:text-[#B5122A] transition-colors"
+                className="flex items-center p-1.5 sm:p-2.5 rounded-[8px] text-[#252525] hover:bg-[#F7F7F7] hover:text-[#B5122A] transition-colors"
                 aria-label="User Account"
               >
-                <User className="w-5 h-5" />
+                <User className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
               </Link>
 
               {isAccountOpen && (
@@ -319,12 +319,12 @@ export default function Header() {
             {/* Wishlist Icon */}
             <Link
               href="/wishlist"
-              className="relative p-2.5 rounded-[8px] text-[#252525] hover:bg-[#F7F7F7] hover:text-[#B5122A] transition-colors"
+              className="relative p-1.5 sm:p-2.5 rounded-[8px] text-[#252525] hover:bg-[#F7F7F7] hover:text-[#B5122A] transition-colors"
               aria-label={`Wishlist (${wishlistCount})`}
             >
-              <Heart className="w-5 h-5" />
+              <Heart className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
               {wishlistCount > 0 && (
-                <span className="absolute top-1 right-1 w-4 h-4 bg-[#B5122A] text-white text-[10px] font-bold rounded-full flex items-center justify-center tabular-nums">
+                <span className="absolute top-0.5 right-0.5 sm:top-1 sm:right-1 w-4 h-4 bg-[#B5122A] text-white text-[10px] font-bold rounded-full flex items-center justify-center tabular-nums">
                   {wishlistCount}
                 </span>
               )}
@@ -333,12 +333,12 @@ export default function Header() {
             {/* Cart Icon */}
             <Link
               href="/cart"
-              className="relative p-2.5 rounded-[8px] text-[#252525] hover:bg-[#FFF1F2] hover:text-[#B5122A] transition-colors"
+              className="relative p-1.5 sm:p-2.5 rounded-[8px] text-[#252525] hover:bg-[#FFF1F2] hover:text-[#B5122A] transition-colors"
               aria-label={`Cart (${cartCount})`}
             >
-              <ShoppingCart className="w-5 h-5" />
+              <ShoppingCart className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
               {cartCount > 0 && (
-                <span className="absolute top-1 right-1 w-4 h-4 bg-[#B5122A] text-white text-[10px] font-bold rounded-full flex items-center justify-center tabular-nums">
+                <span className="absolute top-0.5 right-0.5 sm:top-1 sm:right-1 w-4 h-4 bg-[#B5122A] text-white text-[10px] font-bold rounded-full flex items-center justify-center tabular-nums">
                   {cartCount}
                 </span>
               )}
@@ -347,11 +347,11 @@ export default function Header() {
             {/* Mobile Hamburger */}
             <button
               type="button"
-              className="p-2.5 rounded-[8px] hover:bg-[#F7F7F7] text-[#252525] lg:hidden transition-colors"
+              className="p-1.5 sm:p-2.5 rounded-[8px] hover:bg-[#F7F7F7] text-[#252525] lg:hidden transition-colors"
               onClick={() => setIsMobileMenuOpen(true)}
               aria-label="Open Navigation Menu"
             >
-              <Menu className="w-6 h-6" />
+              <Menu className="w-5 h-5 sm:w-6 sm:h-6" />
             </button>
           </div>
         </div>

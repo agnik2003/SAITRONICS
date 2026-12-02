@@ -73,16 +73,16 @@ export default function HeroTextEditorial({
           className="space-y-4 sm:space-y-5"
         >
           {/* 1. CLEAN CHERRY RED LAUNCH BADGE */}
-          <div className="inline-flex items-center">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-[6px] bg-[#FFF1F2] border border-[#B5122A]/20">
+          <div className="inline-flex max-w-full items-center">
+            <div className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 rounded-[6px] bg-[#FFF1F2] border border-[#B5122A]/20">
               <span className="w-2 h-2 rounded-full bg-[#B5122A] shrink-0" />
-              <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#B5122A]">
+              <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.12em] text-[#B5122A]">
                 New Launch
               </span>
               {subBadgeText && (
                 <>
                   <span className="w-1 h-1 rounded-full bg-[#B5122A]/30 shrink-0" />
-                  <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#666666]">
+                  <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.06em] text-[#666666]">
                     {subBadgeText}
                   </span>
                 </>
@@ -91,8 +91,8 @@ export default function HeroTextEditorial({
           </div>
 
           {/* 2. EDITORIAL HEADLINE & PROMINENT MODEL TITLE */}
-          <div className="space-y-2.5">
-            <h1 className="font-heading text-3xl xs:text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-[#252525] leading-[1.08]">
+          <div className="space-y-2.5 min-w-0">
+            <h1 className="font-heading text-[26px] xs:text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-[#252525] leading-[1.08] break-words">
               <span>{slide.title} </span>
               <span className="relative inline-block text-[#B5122A]">
                 {slide.highlight}
@@ -101,11 +101,11 @@ export default function HeroTextEditorial({
             </h1>
 
             {/* Brand & Model Showcase Strip */}
-            <div className="pt-1 flex flex-wrap items-center gap-2.5">
+            <div className="pt-1 flex flex-wrap items-center gap-2">
               <span className="px-2.5 py-1 rounded-[5px] bg-[#B5122A] text-white text-[11px] font-bold tracking-wider uppercase shrink-0">
                 {slide.brand || 'FLAGSHIP'}
               </span>
-              <h2 className="text-base xs:text-lg sm:text-xl lg:text-2xl font-heading font-bold text-[#252525] tracking-tight">
+              <h2 className="text-base xs:text-lg sm:text-xl lg:text-2xl font-heading font-bold text-[#252525] tracking-tight min-w-0">
                 {slide.subtitle}
               </h2>
             </div>
@@ -153,7 +153,7 @@ export default function HeroTextEditorial({
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <Link
                 href={slide.buttonLink || `/products/${slide.slug}`}
                 className="btn-primary text-xs font-semibold py-3.5 px-6 group"

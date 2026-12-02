@@ -48,7 +48,7 @@ export default function HeroStage3D({
   return (
     <div className="relative w-full flex flex-col items-center">
       {/* MOBILE SPEC CALLOUT PILL */}
-      <div className="sm:hidden w-full flex justify-center px-4 mb-3 z-30 pointer-events-none">
+      <div className="sm:hidden w-full flex justify-center px-2 mb-3 z-30 pointer-events-none">
         <AnimatePresence initial={false}>
           <motion.div
             key={`callout-m-${slide.id || slideIndex}`}
@@ -56,14 +56,15 @@ export default function HeroStage3D({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4, transition: { duration: 0.18 } }}
             transition={{ delay: 0.1, duration: 0.35, ease: EASE_OUT_EXPO }}
+            className="max-w-full"
           >
-            <div className="px-3.5 py-1.5 rounded-[8px] bg-white border border-[#E9E9E9] shadow-sm flex items-center gap-2">
+            <div className="px-3 py-1.5 rounded-[8px] bg-white border border-[#E9E9E9] shadow-sm flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-center">
               <span className="w-2 h-2 rounded-full bg-[#B5122A] shrink-0" />
-              <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#B5122A] shrink-0">
+              <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#B5122A] shrink-0">
                 {callout.label}
               </span>
-              <span className="w-1 h-1 rounded-full bg-[#E9E9E9] shrink-0" />
-              <span className="text-[11px] font-semibold text-[#252525] whitespace-nowrap">
+              <span className="w-1 h-1 rounded-full bg-[#E9E9E9] shrink-0 hidden xs:inline-block" />
+              <span className="text-[11px] font-semibold text-[#252525]">
                 {callout.text}
               </span>
             </div>

@@ -32,10 +32,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className="scroll-smooth">
-      <body className="min-h-screen flex flex-col bg-[#FFFFFF] text-[#252525] selection:bg-[#B5122A] selection:text-white">
+      <body className="min-h-screen flex flex-col bg-[#FFFFFF] text-[#252525] selection:bg-[#B5122A] selection:text-white overflow-x-clip">
         <SyncProvider>
           <Header />
-          <main className="flex-1">
+          <main className="flex-1 min-w-0 w-full">
             {children}
           </main>
           <Footer />

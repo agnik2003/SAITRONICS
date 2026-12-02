@@ -200,10 +200,10 @@ export default function ProductDetailClient({ product: initialProduct, related }
         </nav>
 
         {/* Product Hero Section */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
 
           {/* LEFT: Gallery */}
-          <div className="lg:col-span-7">
+          <div className="lg:col-span-7 min-w-0">
             <ProductGallery
               images={product.images}
               colorVariants={product.colorVariants}
@@ -213,7 +213,7 @@ export default function ProductDetailClient({ product: initialProduct, related }
           </div>
 
           {/* RIGHT: Details & Purchase Controls */}
-          <div className="lg:col-span-5 space-y-6">
+          <div className="lg:col-span-5 space-y-6 min-w-0">
             <div>
               <div className="flex items-center gap-2.5 mb-2">
                 <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#B5122A]">
@@ -333,24 +333,24 @@ export default function ProductDetailClient({ product: initialProduct, related }
 
             {/* Quantity & CTA Actions */}
             <div className="space-y-3 pt-1">
-              <div className="flex items-center gap-3">
-                <div className="flex items-center border border-[#E9E9E9] rounded-[6px] bg-white">
+              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+                <div className="flex items-center border border-[#E9E9E9] rounded-[6px] bg-white shrink-0">
                   <button
                     type="button"
                     onClick={() => setQuantity(Math.max(1, quantity - 1))}
                     disabled={isOutOfStock || quantity <= 1}
-                    className="px-3.5 py-2.5 text-[#252525] hover:text-[#B5122A] font-bold transition-colors disabled:opacity-30 cursor-pointer"
+                    className="px-3 sm:px-3.5 py-2.5 text-[#252525] hover:text-[#B5122A] font-bold transition-colors disabled:opacity-30 cursor-pointer"
                   >
                     -
                   </button>
-                  <span className="px-3 py-2.5 text-xs font-mono font-bold tabular-nums min-w-[2.5rem] text-center border-x border-[#EEEEEE]">
+                  <span className="px-2.5 sm:px-3 py-2.5 text-xs font-mono font-bold tabular-nums min-w-[2.25rem] text-center border-x border-[#EEEEEE]">
                     {isOutOfStock ? 0 : quantity}
                   </span>
                   <button
                     type="button"
                     onClick={() => setQuantity(Math.min(currentTotalStock, quantity + 1))}
                     disabled={isOutOfStock || quantity >= currentTotalStock}
-                    className="px-3.5 py-2.5 text-[#252525] hover:text-[#B5122A] font-bold transition-colors disabled:opacity-30 cursor-pointer"
+                    className="px-3 sm:px-3.5 py-2.5 text-[#252525] hover:text-[#B5122A] font-bold transition-colors disabled:opacity-30 cursor-pointer"
                   >
                     +
                   </button>
@@ -360,20 +360,20 @@ export default function ProductDetailClient({ product: initialProduct, related }
                   type="button"
                   onClick={handleAddToCart}
                   disabled={isOutOfStock}
-                  className={`flex-1 py-3 px-5 text-xs font-semibold uppercase tracking-wider rounded-[6px] flex items-center justify-center gap-2 transition-all ${
+                  className={`flex-1 min-w-[140px] py-3 px-4 sm:px-5 text-xs font-semibold uppercase tracking-wider rounded-[6px] flex items-center justify-center gap-2 transition-all ${
                     isOutOfStock
                       ? 'bg-[#F1F1F1] text-[#858585] cursor-not-allowed border border-[#E9E9E9]'
                       : 'bg-[#B5122A] hover:bg-[#8F1024] text-white shadow-sm cursor-pointer'
                   }`}
                 >
-                  <ShoppingBag className="w-4 h-4" />
-                  {isOutOfStock ? 'Out Of Stock' : 'Add To Cart'}
+                  <ShoppingBag className="w-4 h-4 shrink-0" />
+                  <span>{isOutOfStock ? 'Out Of Stock' : 'Add To Cart'}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleWishlist}
-                  className={`p-3 rounded-[6px] border bg-white transition-colors cursor-pointer ${
+                  className={`p-3 rounded-[6px] border bg-white transition-colors cursor-pointer shrink-0 ${
                     wishlisted ? 'border-[#B5122A]/40 text-[#B5122A] bg-[#FFF1F2]' : 'border-[#E9E9E9] text-[#666666] hover:text-[#B5122A]'
                   }`}
                   aria-label="Wishlist"
@@ -384,7 +384,7 @@ export default function ProductDetailClient({ product: initialProduct, related }
                 <button
                   type="button"
                   onClick={handleShare}
-                  className="p-3 rounded-[6px] border border-[#E9E9E9] bg-white text-[#666666] hover:text-[#B5122A] transition-colors cursor-pointer"
+                  className="p-3 rounded-[6px] border border-[#E9E9E9] bg-white text-[#666666] hover:text-[#B5122A] transition-colors cursor-pointer shrink-0"
                   aria-label="Share"
                 >
                   <Share2 className="w-4 h-4" />

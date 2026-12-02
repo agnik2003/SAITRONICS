@@ -57,11 +57,13 @@
   }
   html {
     scroll-behavior: smooth;
+    overflow-x: clip;
   }
   body {
     font-family: 'Manrope', 'Inter', system-ui, sans-serif;
     background-color: var(--bg-primary);
     color: var(--text-primary);
+    overflow-x: clip;
     @apply antialiased selection:bg-[#B5122A] selection:text-white;
   }
   h1, h2, h3, .font-heading {
