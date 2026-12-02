@@ -9,54 +9,45 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // Core Black & Charcoal
-        black: {
-          DEFAULT: '#090909',
-          pure: '#000000',
-          rich: '#090909',
-          charcoal: '#111111',
-          'charcoal-2': '#191919',
-          surface: '#222222',
-          'surface-2': '#2A2A2A',
-          border: 'rgba(255, 255, 255, 0.08)',
-          'border-light': 'rgba(255, 255, 255, 0.15)',
-        },
-        // Signature Brand Red
+        // Brand Cherry Red & White System
         brand: {
-          red: '#E50924',
-          'red-deep': '#B90820',
-          'red-bright': '#FF3048',
-          'red-glow': 'rgba(229, 9, 36, 0.35)',
-          'red-subtle': 'rgba(229, 9, 36, 0.12)',
+          red: '#B5122A',
+          'red-ruby': '#D21F3C',
+          'red-deep': '#8F1024',
+          'red-hover': '#8F1024',
+          'red-tint': '#FFF1F2',
+          'red-glow': 'rgba(181, 18, 42, 0.14)',
+          'red-subtle': 'rgba(181, 18, 42, 0.08)',
         },
-        // Primary alias for consistency with standard utility classes
+        // Primary Cherry Red scale
         primary: {
-          50: '#fff1f2',
-          100: '#ffe4e6',
-          200: '#fecdd3',
-          300: '#fda4af',
-          400: '#fb7185',
-          500: '#FF3048',
-          600: '#E50924', // Core brand red
-          700: '#B90820',
-          800: '#9f1239',
-          900: '#881337',
-          950: '#4c0519',
+          50: '#FFF1F2',
+          100: '#FFE4E8',
+          200: '#FECDD6',
+          300: '#FDA4B4',
+          400: '#E8536A',
+          500: '#D21F3C', // Secondary Ruby Red
+          600: '#B5122A', // Primary Cherry Red
+          700: '#8F1024', // Deep Cherry
+          800: '#780E1E',
+          900: '#640D1B',
+          950: '#3B050D',
         },
-        // Luxury text colors
-        text: {
-          primary: '#FFFFFF',
-          secondary: '#B8B8B8',
+        // Classy Neutrals & Surfaces
+        surface: {
+          white: '#FFFFFF',
+          soft: '#F7F7F7',
+          light: '#FAFAFA',
+          muted: '#F1F1F1',
+          border: '#E9E9E9',
+          'border-subtle': '#EEEEEE',
+        },
+        // Typography Neutrals
+        ink: {
+          primary: '#252525',
+          secondary: '#666666',
           muted: '#858585',
-          dark: '#090909',
         },
-        // Light shopping surfaces
-        light: {
-          bg: '#F5F5F5',
-          card: '#FFFFFF',
-          border: '#E5E5E5',
-          muted: '#F0F0F0',
-        }
       },
       fontFamily: {
         sans: ['Manrope', 'Inter', 'system-ui', 'sans-serif'],
@@ -64,16 +55,10 @@ const config: Config = {
         mono: ['monospace'],
       },
       boxShadow: {
-        'red-glow': '0 0 25px rgba(229, 9, 36, 0.35)',
-        'red-glow-lg': '0 0 50px rgba(229, 9, 36, 0.45)',
-        'card-dark': '0 8px 32px 0 rgba(0, 0, 0, 0.5)',
-        'card-glass': '0 8px 32px 0 rgba(0, 0, 0, 0.37)',
+        'card-subtle': '0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.03)',
+        'card-hover': '0 8px 24px rgba(181, 18, 42, 0.08), 0 2px 6px rgba(0, 0, 0, 0.04)',
+        'cherry-glow': '0 4px 16px rgba(181, 18, 42, 0.18)',
       },
-      backgroundImage: {
-        'radial-red': 'radial-gradient(circle, rgba(229, 9, 36, 0.22) 0%, rgba(9, 9, 9, 0) 70%)',
-        'radial-red-strong': 'radial-gradient(circle, rgba(229, 9, 36, 0.4) 0%, rgba(9, 9, 9, 0) 65%)',
-        'glossy-dark': 'linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0) 100%)',
-      }
     },
   },
   plugins: [],

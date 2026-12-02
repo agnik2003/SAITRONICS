@@ -1,248 +1,304 @@
 'use client';
 
-import React, { useState } from 'react';
-import { 
-  MessageSquare, Star, Plus, Check, X, Trash2, 
-  Search, Filter, CheckCircle2, AlertCircle, ShieldCheck 
+import React, { useState, useMemo } from 'react';
+import {
+  Star,
+  CheckCircle2,
+  EyeOff,
+  Trash2,
+  Plus,
+  Search,
+  ShieldCheck,
+  MessageSquare,
+  X
 } from 'lucide-react';
-import { Review } from '@/types';
 import { useReviewStore } from '@/store/reviewStore';
 import { useProductStore } from '@/store/productStore';
+import { Review } from '@/types';
 import toast from 'react-hot-toast';
 
 export default function ReviewsTab() {
-  const reviews = useReviewStore((state) => state.reviews);
-  const setReviewStatus = useReviewStore((state) => state.setReviewStatus);
-  const deleteReview = useReviewStore((state) => state.deleteReview);
-  const addReview = useReviewStore((state) => state.addReview);
-  const products = useProductStore((state) => state.products);
+  const { reviews, setReviewStatus, deleteReview, addReview } = useReviewStore();
+  const { products } = useProductStore();
 
-  const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'approved' | 'pending' | 'hidden'>('all');
   const [ratingFilter, setRatingFilter] = useState<number | 'all'>('all');
+  const [search, setSearch] = useState('');
 
+  // Manual Review Modal State
   const [modalOpen, setModalOpen] = useState(false);
-
-  // Form State for manual review
-  const [productId, setProductId] = useState(products[0]?.id || '');
-  const [userName, setUserName] = useState('');
-  const [rating, setRating] = useState<number>(5);
+  const [productId, setProductId] = useState('');
+  const [customerName, setCustomerName] = useState('');
+  const [rating, setRating] = useState(5);
   const [title, setTitle] = useState('');
   const [comment, setComment] = useState('');
   const [verifiedPurchase, setVerifiedPurchase] = useState(true);
 
-  const filteredReviews = reviews.filter((r) => {
-    if (searchTerm) {
-      const q = searchTerm.toLowerCase();
-      const matchAuthor = r.customerName.toLowerCase().includes(q);
-      const matchComment = r.comment.toLowerCase().includes(q);
-      const matchTitle = (r.title || '').toLowerCase().includes(q);
-      if (!matchAuthor && !matchComment && !matchTitle) return false;
-    }
+  const stats = useMemo(() => {
+    const total = reviews.length;
+    const approved = reviews.filter((r) => r.status === 'approved').length;
+    const pending = reviews.filter((r) => r.status === 'pending').length;
+    const hidden = reviews.filter((r) => r.status === 'hidden').length;
+    const avgRating = total
+      ? (reviews.reduce((sum, r) => sum + r.rating, 0) / total).toFixed(1)
+      : '0.0';
+    return { total, approved, pending, hidden, avgRating };
+  }, [reviews]);
 
-    if (statusFilter !== 'all' && r.status !== statusFilter) return false;
-    if (ratingFilter !== 'all' && r.rating !== ratingFilter) return false;
+  const filteredReviews = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return reviews.filter((r) => {
+      if (statusFilter !== 'all' && r.status !== statusFilter) return false;
+      if (ratingFilter !== 'all' && r.rating !== ratingFilter) return false;
+      if (!q) return true;
+      return (
+        r.customerName.toLowerCase().includes(q) ||
+        r.productName.toLowerCase().includes(q) ||
+        r.title.toLowerCase().includes(q) ||
+        r.comment.toLowerCase().includes(q)
+      );
+    });
+  }, [reviews, statusFilter, ratingFilter, search]);
 
-    return true;
-  });
-
-  const handleApprove = (id: string) => {
-    setReviewStatus(id, 'approved');
-    toast.success('Review approved and live on product detail page.');
-  };
-
-  const handleReject = (id: string) => {
-    setReviewStatus(id, 'hidden');
-    toast.success('Review hidden from product detail page.');
-  };
-
-  const handleDelete = (id: string) => {
-    if (confirm('Permanently delete this customer review?')) {
-      deleteReview(id);
-      toast.success('Review removed.');
-    }
+  const handleOpenAddModal = () => {
+    setProductId(products[0]?.id || '');
+    setCustomerName('');
+    setRating(5);
+    setTitle('');
+    setComment('');
+    setVerifiedPurchase(true);
+    setModalOpen(true);
   };
 
   const handleCreateReview = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!userName.trim() || !comment.trim()) {
-      toast.error('Reviewer name and feedback are required.');
+    const targetProduct = products.find((p) => p.id === productId);
+    if (!targetProduct) {
+      toast.error('Please select a valid product');
+      return;
+    }
+    if (!customerName.trim() || !title.trim() || !comment.trim()) {
+      toast.error('Customer name, headline, and review text are required');
       return;
     }
 
-    const prod = products.find((p) => p.id === productId);
-
-    addReview({
+    const newReview: Review = {
       id: `rev-${Date.now()}`,
-      productId,
-      productName: prod?.name || 'Showroom Device',
-      productSlug: prod?.slug || productId,
-      customerName: userName.trim(),
+      productId: targetProduct.id,
+      productName: targetProduct.name,
+      productSlug: targetProduct.slug,
+      customerName: customerName.trim(),
       rating,
-      title: title.trim() || 'Showroom Verification',
+      title: title.trim(),
       comment: comment.trim(),
-      date: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
-      verifiedPurchase,
+      date: new Date().toISOString().split('T')[0],
       status: 'approved',
-    });
+      verifiedPurchase
+    };
 
-    toast.success('Showroom review published successfully.');
+    addReview(newReview);
+    toast.success('Showroom review published');
     setModalOpen(false);
-    setUserName('');
-    setTitle('');
-    setComment('');
   };
 
   return (
-    <div className="space-y-4">
-      {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl bg-[#0E0E0E] border border-white/[0.08]">
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-bold text-white tracking-tight">
-            Customer Experience & Reviews
-          </h2>
-          <p className="text-xs text-[#717171]">
-            Moderate feedback submissions and calibrate showroom trust metrics
+          <h1 className="text-2xl font-display font-bold text-[#252525] flex items-center gap-2.5">
+            <MessageSquare className="w-6 h-6 text-[#B5122A]" />
+            Reviews &amp; Moderation
+          </h1>
+          <p className="text-xs text-[#666666] mt-0.5">
+            Moderate verified buyer ratings or add in-store showroom feedback.
           </p>
         </div>
 
         <button
-          onClick={() => {
-            setProductId(products[0]?.id || '');
-            setModalOpen(true);
-          }}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#E50924] hover:bg-[#C8081F] text-white text-xs font-semibold tracking-wide transition-all shadow-lg shadow-[#E50924]/20 self-start sm:self-auto"
+          onClick={handleOpenAddModal}
+          className="px-4 py-2.5 bg-[#B5122A] hover:bg-[#8F1024] text-white font-semibold rounded-[8px] text-xs flex items-center gap-2 shadow-sm transition-colors self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
-          <span>Add Showroom Review</span>
+          Add Showroom Review
         </button>
       </div>
 
-      {/* Filter Bar */}
-      <div className="p-4 rounded-2xl bg-[#0E0E0E] border border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2 flex-1 max-w-md">
-          <div className="relative flex-1">
-            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#555]">
-              <Search className="w-3.5 h-3.5" />
-            </div>
+      {/* KPI Summary Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="p-4 rounded-[10px] bg-white border border-[#E9E9E9]">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#666666]">Total Reviews</p>
+          <p className="text-2xl font-display font-bold text-[#252525] mt-1">{stats.total}</p>
+        </div>
+        <div className="p-4 rounded-[10px] bg-white border border-[#E9E9E9]">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#666666]">Approved Live</p>
+          <p className="text-2xl font-display font-bold text-[#198754] mt-1">{stats.approved}</p>
+        </div>
+        <div className="p-4 rounded-[10px] bg-white border border-[#E9E9E9]">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#666666]">Pending Moderation</p>
+          <p className="text-2xl font-display font-bold text-[#B7791F] mt-1">{stats.pending}</p>
+        </div>
+        <div className="p-4 rounded-[10px] bg-white border border-[#E9E9E9]">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#666666]">Average Score</p>
+          <div className="flex items-center gap-1.5 mt-1">
+            <span className="text-2xl font-display font-bold text-[#252525]">{stats.avgRating}</span>
+            <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
+          </div>
+        </div>
+      </div>
+
+      {/* Filter Toolbar */}
+      <div className="p-4 rounded-[10px] bg-white border border-[#E9E9E9] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(['all', 'approved', 'pending', 'hidden'] as const).map((tab) => {
+            const count =
+              tab === 'all'
+                ? stats.total
+                : tab === 'approved'
+                ? stats.approved
+                : tab === 'pending'
+                ? stats.pending
+                : stats.hidden;
+            const active = statusFilter === tab;
+            return (
+              <button
+                key={tab}
+                onClick={() => setStatusFilter(tab)}
+                className={`px-3 py-1.5 rounded-[6px] text-xs font-semibold capitalize transition-colors border ${
+                  active
+                    ? 'bg-[#B5122A] text-white border-[#B5122A]'
+                    : 'bg-[#F7F7F7] text-[#666666] border-[#E9E9E9] hover:text-[#252525] hover:bg-[#F1F1F1]'
+                }`}
+              >
+                {tab} ({count})
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-[#858585] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search reviewer or comment..."
-              className="w-full bg-[#141414] border border-white/[0.08] rounded-xl pl-9 pr-3 py-1.5 text-xs text-white placeholder-[#555] focus:outline-none focus:border-[#E50924]"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search customer, product or keyword..."
+              className="w-full sm:w-64 pl-8 pr-3 py-2 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-xs text-[#252525] placeholder:text-[#858585] focus:outline-none focus:border-[#B5122A] focus:bg-white transition-colors"
             />
           </div>
 
           <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as any)}
-            className="bg-[#141414] border border-white/[0.08] rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#E50924]"
+            value={ratingFilter}
+            onChange={(e) => setRatingFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))}
+            className="px-3 py-2 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-xs font-medium text-[#252525] focus:outline-none focus:border-[#B5122A]"
           >
-            <option value="all">All Moderation</option>
-            <option value="approved">Approved</option>
-            <option value="pending">Pending</option>
-            <option value="hidden">Hidden</option>
+            <option value="all">All Ratings</option>
+            <option value={5}>5 Stars</option>
+            <option value={4}>4 Stars</option>
+            <option value={3}>3 Stars</option>
+            <option value={2}>2 Stars</option>
+            <option value={1}>1 Star</option>
           </select>
-        </div>
-
-        <div className="text-xs text-[#717171]">
-          Showing <strong className="text-white font-bold">{filteredReviews.length}</strong> reviews
         </div>
       </div>
 
       {/* Reviews List */}
       <div className="space-y-3">
         {filteredReviews.length === 0 ? (
-          <div className="p-12 text-center text-xs text-[#666] rounded-2xl bg-[#0E0E0E] border border-white/[0.08]">
-            No reviews match the current criteria.
+          <div className="p-12 rounded-[10px] bg-white border border-[#E9E9E9] text-center">
+            <MessageSquare className="w-8 h-8 text-[#CCCCCC] mx-auto mb-2" />
+            <p className="text-sm font-semibold text-[#252525]">No reviews match the current filters</p>
+            <p className="text-xs text-[#666666] mt-1">Adjust your status tab or search terms to view feedback.</p>
           </div>
         ) : (
-          filteredReviews.map((r) => {
-            const product = products.find((p) => p.id === r.productId);
+          filteredReviews.map((review) => {
+            const badgeStyle =
+              review.status === 'approved'
+                ? 'bg-[#E8F5EC] text-[#198754] border-[#198754]/20'
+                : review.status === 'pending'
+                ? 'bg-[#FFF6E5] text-[#B7791F] border-[#B7791F]/20'
+                : 'bg-[#F1F1F1] text-[#666666] border-[#E9E9E9]';
 
             return (
               <div
-                key={r.id}
-                className="p-5 rounded-2xl bg-[#0E0E0E] border border-white/[0.08] flex flex-col md:flex-row md:items-center justify-between gap-4 hover:border-white/20 transition-all"
+                key={review.id}
+                className="p-5 rounded-[10px] bg-white border border-[#E9E9E9] hover:border-[#D5D5D5] transition-colors flex flex-col lg:flex-row lg:items-start justify-between gap-4"
               >
-                <div className="space-y-1.5 flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-xs font-bold text-white">{r.customerName}</span>
-                    {r.verifiedPurchase && (
-                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 uppercase">
-                        Verified Purchase
-                      </span>
-                    )}
-                    <span className="text-[10px] text-[#717171]">{r.date}</span>
-
-                    <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ml-auto md:ml-0 ${
-                        r.status === 'approved'
-                          ? 'bg-emerald-500/10 text-emerald-400'
-                          : r.status === 'pending'
-                          ? 'bg-amber-500/10 text-amber-400'
-                          : 'bg-zinc-800 text-zinc-500'
-                      }`}
-                    >
-                      {r.status}
+                <div className="space-y-2 flex-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-0.5">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <Star
+                          key={star}
+                          className={`w-3.5 h-3.5 ${
+                            star <= review.rating
+                              ? 'text-amber-500 fill-amber-500'
+                              : 'text-[#E0E0E0]'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <span className={`px-2 py-0.5 rounded-[6px] text-[10px] font-bold uppercase tracking-wider border ${badgeStyle}`}>
+                      {review.status}
                     </span>
-                  </div>
-
-                  <div className="flex items-center gap-1">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <Star
-                        key={star}
-                        className={`w-3.5 h-3.5 ${
-                          star <= r.rating ? 'text-amber-400 fill-amber-400' : 'text-zinc-700'
-                        }`}
-                      />
-                    ))}
-                    {r.title && (
-                      <span className="text-xs font-semibold text-white ml-2">
-                        {r.title}
+                    {review.verifiedPurchase && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#198754]">
+                        <ShieldCheck className="w-3.5 h-3.5" /> Verified Buyer
                       </span>
                     )}
+                    <span className="text-[11px] text-[#858585]">{review.date}</span>
                   </div>
 
-                  <p className="text-xs text-[#C4C4C4] leading-relaxed">
-                    &ldquo;{r.comment}&rdquo;
-                  </p>
+                  <div>
+                    <h3 className="text-sm font-bold text-[#252525]">{review.title}</h3>
+                    <p className="text-xs text-[#666666] mt-1 leading-relaxed">{review.comment}</p>
+                  </div>
 
-                  <div className="text-[10px] text-[#717171] flex items-center gap-1 pt-1">
-                    <span>Product:</span>
-                    <strong className="text-white">{product?.name || r.productId}</strong>
+                  <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-[#666666]">
+                    <span className="font-semibold text-[#252525]">{review.customerName}</span>
+                    <span>•</span>
+                    <span className="text-[#B5122A] font-medium">{review.productName}</span>
                   </div>
                 </div>
 
-                {/* Moderation Controls */}
-                <div className="flex items-center gap-2 self-end md:self-center shrink-0 border-t md:border-t-0 pt-3 md:pt-0 border-white/[0.06]">
-                  {r.status !== 'approved' && (
+                {/* Moderation Actions */}
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {review.status !== 'approved' && (
                     <button
-                      onClick={() => handleApprove(r.id)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 text-xs font-semibold border border-emerald-500/30 transition-colors"
+                      onClick={() => {
+                        setReviewStatus(review.id, 'approved');
+                        toast.success('Review approved and published');
+                      }}
+                      className="px-3 py-1.5 rounded-[6px] bg-[#E8F5EC] hover:bg-[#D5ECDC] text-[#198754] border border-[#198754]/20 text-xs font-semibold flex items-center gap-1.5 transition-colors"
                     >
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Approve</span>
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Approve
                     </button>
                   )}
 
-                  {r.status !== 'hidden' && (
+                  {review.status !== 'hidden' && (
                     <button
-                      onClick={() => handleReject(r.id)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-[#AAA] text-xs font-semibold border border-zinc-700 transition-colors"
+                      onClick={() => {
+                        setReviewStatus(review.id, 'hidden');
+                        toast.success('Review hidden from storefront');
+                      }}
+                      className="px-3 py-1.5 rounded-[6px] bg-[#F7F7F7] hover:bg-[#EFEFEF] text-[#666666] border border-[#E9E9E9] text-xs font-semibold flex items-center gap-1.5 transition-colors"
                     >
-                      <X className="w-3.5 h-3.5" />
-                      <span>Hide</span>
+                      <EyeOff className="w-3.5 h-3.5" />
+                      Hide
                     </button>
                   )}
 
                   <button
-                    onClick={() => handleDelete(r.id)}
-                    className="p-2 rounded-xl text-[#666] hover:text-[#FF4D4F] hover:bg-[#E50924]/10 transition-colors"
-                    title="Delete permanently"
+                    onClick={() => {
+                      deleteReview(review.id);
+                      toast.success('Review deleted');
+                    }}
+                    className="p-2 rounded-[6px] bg-[#FDECEC] hover:bg-[#FADADA] text-[#C62828] border border-[#C62828]/15 transition-colors"
+                    title="Delete review"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
@@ -251,129 +307,129 @@ export default function ReviewsTab() {
         )}
       </div>
 
-      {/* Add Review Modal */}
+      {/* Manual Review Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            onClick={() => setModalOpen(false)}
-            className="fixed inset-0 bg-black/80 backdrop-blur-sm"
-          />
-          <div className="relative w-full max-w-md bg-[#121212] border border-white/[0.1] rounded-2xl p-6 shadow-2xl z-10 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between pb-4 border-b border-white/[0.08] mb-4">
-              <h3 className="text-sm font-bold text-white tracking-wide uppercase">
-                Add Showroom Review
-              </h3>
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-lg rounded-[12px] bg-white border border-[#E9E9E9] shadow-xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-[#E9E9E9] bg-[#F7F7F7] flex items-center justify-between">
+              <div>
+                <h2 className="text-sm font-bold text-[#252525]">Add Showroom Customer Review</h2>
+                <p className="text-[11px] text-[#666666]">Publishes immediately to the selected product page</p>
+              </div>
               <button
                 onClick={() => setModalOpen(false)}
-                className="text-[#666] hover:text-white"
+                className="p-1.5 rounded-[6px] text-[#666666] hover:text-[#252525] hover:bg-white transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateReview} className="space-y-4">
+            <form onSubmit={handleCreateReview} className="p-5 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
-                  Target Product
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1.5">
+                  Product
                 </label>
                 <select
                   value={productId}
                   onChange={(e) => setProductId(e.target.value)}
-                  className="w-full bg-[#181818] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E50924]"
+                  className="w-full px-3 py-2.5 bg-white border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A]"
+                  required
                 >
                   {products.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name}
+                      {p.name} ({p.brand})
                     </option>
                   ))}
                 </select>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
-                  Customer / Reviewer Name *
-                </label>
-                <input
-                  type="text"
-                  value={userName}
-                  onChange={(e) => setUserName(e.target.value)}
-                  placeholder="e.g. Vikram Malhotra"
-                  required
-                  className="w-full bg-[#181818] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E50924]"
-                />
-              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1.5">
+                    Customer Name
+                  </label>
+                  <input
+                    type="text"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="e.g. Anirban Chatterjee"
+                    className="w-full px-3 py-2.5 bg-white border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] placeholder:text-[#858585] focus:outline-none focus:border-[#B5122A]"
+                    required
+                  />
+                </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
-                  Rating (1 to 5 Stars)
-                </label>
-                <div className="flex items-center gap-2">
-                  {[1, 2, 3, 4, 5].map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() => setRating(s)}
-                      className="p-1 text-white hover:scale-110 transition-transform"
-                    >
-                      <Star
-                        className={`w-5 h-5 ${
-                          s <= rating ? 'text-amber-400 fill-amber-400' : 'text-zinc-600'
-                        }`}
-                      />
-                    </button>
-                  ))}
-                  <span className="text-xs font-bold text-white ml-2">{rating}.0 / 5.0</span>
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1.5">
+                    Rating
+                  </label>
+                  <div className="flex items-center gap-1.5 h-[42px]">
+                    {[1, 2, 3, 4, 5].map((num) => (
+                      <button
+                        key={num}
+                        type="button"
+                        onClick={() => setRating(num)}
+                        className="p-1.5 rounded-[6px] border border-[#E9E9E9] hover:border-[#B5122A]/40 transition-colors"
+                      >
+                        <Star
+                          className={`w-4 h-4 ${
+                            num <= rating ? 'text-amber-500 fill-amber-500' : 'text-[#D5D5D5]'
+                          }`}
+                        />
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
-                  Headline Title
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1.5">
+                  Review Headline
                 </label>
                 <input
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. Flawless titanium finish"
-                  className="w-full bg-[#181818] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E50924]"
+                  placeholder="e.g. Genuine unit & quick setup at Park Street store"
+                  className="w-full px-3 py-2.5 bg-white border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] placeholder:text-[#858585] focus:outline-none focus:border-[#B5122A]"
+                  required
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
-                  Customer Testimonial *
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1.5">
+                  Comment
                 </label>
                 <textarea
                   rows={3}
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}
-                  placeholder="Review feedback text..."
+                  placeholder="Detailed experience with product quality, delivery or showroom team..."
+                  className="w-full px-3 py-2.5 bg-white border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] placeholder:text-[#858585] focus:outline-none focus:border-[#B5122A]"
                   required
-                  className="w-full bg-[#181818] border border-white/[0.08] rounded-xl p-3 text-xs text-white focus:outline-none focus:border-[#E50924]"
                 />
               </div>
 
-              <div className="flex items-center justify-between p-3 rounded-xl bg-[#181818] border border-white/[0.06]">
-                <span className="text-xs font-semibold text-white">Mark as Verified Buyer</span>
+              <label className="flex items-center gap-2 text-xs text-[#252525] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={verifiedPurchase}
                   onChange={(e) => setVerifiedPurchase(e.target.checked)}
-                  className="w-4 h-4 accent-[#E50924]"
+                  className="w-4 h-4 accent-[#B5122A] rounded"
                 />
-              </div>
+                Mark as Verified Showroom Purchase
+              </label>
 
-              <div className="flex items-center justify-end gap-2 pt-2">
+              <div className="pt-2 flex justify-end gap-2 border-t border-[#E9E9E9]">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-white/[0.04] text-xs font-semibold text-[#A1A1A1] hover:text-white"
+                  className="px-4 py-2 rounded-[8px] border border-[#E9E9E9] text-xs font-semibold text-[#666666] hover:text-[#252525] hover:bg-[#F7F7F7]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-[#E50924] hover:bg-[#C8081F] text-xs font-semibold text-white"
+                  className="px-5 py-2 rounded-[8px] bg-[#B5122A] hover:bg-[#8F1024] text-white text-xs font-semibold transition-colors"
                 >
                   Publish Review
                 </button>

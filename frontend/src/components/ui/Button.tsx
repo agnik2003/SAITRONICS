@@ -18,19 +18,19 @@ export default function Button({
   disabled,
   ...props
 }: ButtonProps) {
-  const base = 'inline-flex items-center justify-center gap-2 font-semibold rounded-xl transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100';
+  const base = 'inline-flex items-center justify-center gap-2 font-semibold rounded-[6px] transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-[#B5122A]/25 focus:ring-offset-1 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100';
 
   const variants = {
-    primary: 'bg-primary-600 hover:bg-primary-700 text-white focus:ring-primary-500 shadow-sm hover:shadow-md',
-    secondary: 'border-2 border-primary-600 text-primary-600 hover:bg-primary-50 focus:ring-primary-500',
-    ghost: 'text-gray-700 hover:bg-gray-100 focus:ring-gray-300',
-    danger: 'bg-red-600 hover:bg-red-700 text-white focus:ring-red-500',
+    primary: 'bg-[#B5122A] hover:bg-[#8F1024] text-white shadow-sm',
+    secondary: 'bg-white border border-[#E9E9E9] text-[#252525] hover:border-[#B5122A] hover:text-[#B5122A]',
+    ghost: 'text-[#666666] hover:text-[#252525] hover:bg-[#F7F7F7]',
+    danger: 'bg-[#C62828] hover:bg-[#8F1024] text-white',
   };
 
   const sizes = {
-    sm: 'text-sm px-4 py-2',
-    md: 'text-sm px-5 py-3',
-    lg: 'text-base px-7 py-3.5',
+    sm: 'text-xs px-3.5 py-2',
+    md: 'text-sm px-5 py-2.5',
+    lg: 'text-sm px-7 py-3.5',
   };
 
   const combinedClass = [

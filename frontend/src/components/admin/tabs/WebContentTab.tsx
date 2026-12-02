@@ -1,351 +1,389 @@
 'use client';
 
 import React, { useState } from 'react';
-import Image from 'next/image';
-import { 
-  Globe, Plus, Trash2, ArrowUp, ArrowDown, Eye, EyeOff, 
-  Save, RotateCcw, Sparkles, Layers, Sliders, ExternalLink, 
-  X, Check 
+import {
+  Globe,
+  Megaphone,
+  Layers,
+  Eye,
+  EyeOff,
+  Plus,
+  Edit3,
+  Trash2,
+  ArrowUp,
+  ArrowDown,
+  RotateCcw,
+  Sparkles,
+  X
 } from 'lucide-react';
-import { HeroSlide, SiteContent } from '@/types';
 import { useSiteContentStore } from '@/store/siteContentStore';
+import { HeroSlide } from '@/types';
 import toast from 'react-hot-toast';
 
-export default function WebContentTab() {
-  const content = useSiteContentStore((state) => state.content);
-  const updateAnnouncementBar = useSiteContentStore((state) => state.updateAnnouncementBar);
-  const addHeroSlide = useSiteContentStore((state) => state.addHeroSlide);
-  const updateHeroSlide = useSiteContentStore((state) => state.updateHeroSlide);
-  const deleteHeroSlide = useSiteContentStore((state) => state.deleteHeroSlide);
-  const reorderHeroSlides = useSiteContentStore((state) => state.reorderHeroSlides);
-  const toggleSectionVisibility = useSiteContentStore((state) => state.toggleSectionVisibility);
-  const resetSection = useSiteContentStore((state) => state.resetSection);
+const SECTION_LABELS: Array<{ key: keyof ReturnType<typeof useSiteContentStore.getState>['content']['sectionsVisibility']; label: string; desc: string }> = [
+  { key: 'announcementBar', label: 'Top Announcement Strip', desc: 'Cherry-red ribbon banner above main navigation' },
+  { key: 'hero', label: 'Showroom Hero Carousel', desc: 'Primary featured device stage & showcase' },
+  { key: 'trustServices', label: 'Trust & Service Pillars', desc: 'Warranty, express delivery, and authentic dealer badges' },
+  { key: 'categories', label: 'Shop By Category Grid', desc: 'Department cards linking to Smartphones, Laptops & Audio' },
+  { key: 'newLaunches', label: 'New Arrivals Grid', desc: 'Latest flagship launches carousel & highlights' },
+  { key: 'collections', label: 'Curated Collections', desc: 'Editorial flagship, everyday & studio device sets' },
+  { key: 'bestsellers', label: 'Bestsellers Showcase', desc: 'Top-performing customer favourites' },
+  { key: 'audioBanner', label: 'Signature Audio Spotlight', desc: 'Hi-Fi acoustics and flagship headphones feature banner' },
+  { key: 'showroom', label: 'Kolkata Showroom & Contact', desc: 'Park Street retail flagship hours & directions' }
+];
 
-  // Announcement Bar State
-  const [announcementText, setAnnouncementText] = useState(content.announcementBar?.text || '');
-  const [announcementLink, setAnnouncementLink] = useState(content.announcementBar?.link || '');
-  const [announcementVisible, setAnnouncementVisible] = useState(content.announcementBar?.isVisible ?? true);
+export default function WebContentTab() {
+  const {
+    content,
+    updateAnnouncementBar,
+    addHeroSlide,
+    updateHeroSlide,
+    deleteHeroSlide,
+    reorderHeroSlides,
+    toggleSectionVisibility,
+    resetSection
+  } = useSiteContentStore();
+
+  const [announcementText, setAnnouncementText] = useState(content.announcementBar.text);
+  const [announcementLink, setAnnouncementLink] = useState(content.announcementBar.link || '');
 
   // Hero Slide Modal
-  const [modalOpen, setModalOpen] = useState(false);
+  const [slideModalOpen, setSlideModalOpen] = useState(false);
   const [editingSlide, setEditingSlide] = useState<HeroSlide | null>(null);
-
-  // Slide Form
   const [eyebrow, setEyebrow] = useState('');
-  const [brand, setBrand] = useState('Apple');
+  const [brand, setBrand] = useState('');
   const [title, setTitle] = useState('');
-  const [highlight, setHighlight] = useState('Titanium Architecture');
+  const [highlight, setHighlight] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [description, setDescription] = useState('');
-  const [price, setPrice] = useState('₹1,34,900');
-  const [originalPrice, setOriginalPrice] = useState('₹1,59,900');
-  const [discount, setDiscount] = useState('16% OFF');
-  const [slug, setSlug] = useState('iphone-15-pro-max');
-  const [image, setImage] = useState('/products/apple/iphone-15-pro-max/front.webp');
-  const [badgeDisplay, setBadgeDisplay] = useState('6.7" Super Retina XDR');
-  const [badgeCamera, setBadgeCamera] = useState('48MP 5x Optical Telephoto');
-  const [buttonText, setButtonText] = useState('Order Flagship');
-  const [buttonLink, setButtonLink] = useState('/products/iphone-15-pro-max');
-  const [glowColor, setGlowColor] = useState('#E50924');
+  const [price, setPrice] = useState('');
+  const [originalPrice, setOriginalPrice] = useState('');
+  const [discount, setDiscount] = useState('');
+  const [slug, setSlug] = useState('');
+  const [image, setImage] = useState('');
+  const [badgeDisplay, setBadgeDisplay] = useState('');
+  const [badgeCamera, setBadgeCamera] = useState('');
+  const [buttonText, setButtonText] = useState('Explore Flagship');
+  const [buttonLink, setButtonLink] = useState('/products');
   const [isActive, setIsActive] = useState(true);
 
-  // Save Announcement
-  const handleSaveAnnouncement = () => {
+  const handleSaveAnnouncement = (e: React.FormEvent) => {
+    e.preventDefault();
     updateAnnouncementBar({
       text: announcementText.trim(),
-      link: announcementLink.trim() || undefined,
-      isVisible: announcementVisible,
+      link: announcementLink.trim() || undefined
     });
-    toast.success('Announcement bar updated on live storefront.');
+    toast.success('Announcement bar updated live');
   };
 
-  // Open Slide Add
-  const handleOpenAddSlide = () => {
+  const openNewSlideModal = () => {
     setEditingSlide(null);
-    setEyebrow('FLAGSHIP SPOTLIGHT');
-    setBrand('Apple');
-    setTitle('iPhone 15 Pro Max');
-    setHighlight('Forged in Titanium');
-    setSubtitle('A17 Pro & 48MP Telephoto System');
-    setDescription('Aerospace-grade titanium design. Powered by the groundbreaking A17 Pro.');
-    setPrice('₹1,34,900');
-    setOriginalPrice('₹1,59,900');
-    setDiscount('16% OFF');
-    setSlug('iphone-15-pro-max');
-    setImage('/products/apple/iphone-15-pro-max/front.webp');
-    setBadgeDisplay('6.7" Super Retina XDR');
-    setBadgeCamera('48MP 5x Optical Telephoto');
-    setButtonText('Order Flagship');
-    setButtonLink('/products/iphone-15-pro-max');
-    setGlowColor('#E50924');
+    setEyebrow('FLAGSHIP LAUNCH');
+    setBrand('APPLE');
+    setTitle('iPhone 16 Pro Max');
+    setHighlight('Titanium');
+    setSubtitle('A18 Pro chip with 4K 120fps Dolby Vision');
+    setDescription('Available with 0% EMI and assured trade-in bonus at Saitronics Kolkata.');
+    setPrice('1,44,900');
+    setOriginalPrice('1,54,900');
+    setDiscount('SAVE ₹10,000');
+    setSlug('iphone-16-pro-max');
+    setImage('/images/iphone-15-pro-max-front.png');
+    setBadgeDisplay('6.9" Super Retina XDR');
+    setBadgeCamera('48MP Fusion Triple');
+    setButtonText('Shop Now');
+    setButtonLink('/products/iphone-16-pro-max');
     setIsActive(true);
-    setModalOpen(true);
+    setSlideModalOpen(true);
   };
 
-  // Open Slide Edit
-  const handleOpenEditSlide = (slide: HeroSlide) => {
+  const openEditSlideModal = (slide: HeroSlide) => {
     setEditingSlide(slide);
     setEyebrow(slide.eyebrow);
-    setBrand(slide.brand || 'Apple');
+    setBrand(slide.brand);
     setTitle(slide.title);
-    setHighlight(slide.highlight || '');
-    setSubtitle(slide.subtitle || '');
-    setDescription(slide.description || '');
+    setHighlight(slide.highlight);
+    setSubtitle(slide.subtitle);
+    setDescription(slide.description);
     setPrice(slide.price);
     setOriginalPrice(slide.originalPrice || '');
     setDiscount(slide.discount || '');
     setSlug(slide.slug);
     setImage(slide.image);
-    setBadgeDisplay(slide.badgeDisplay || '');
-    setBadgeCamera(slide.badgeCamera || '');
-    setButtonText(slide.buttonText || 'Order Flagship');
+    setBadgeDisplay(slide.badgeDisplay);
+    setBadgeCamera(slide.badgeCamera);
+    setButtonText(slide.buttonText || 'Shop Now');
     setButtonLink(slide.buttonLink || `/products/${slide.slug}`);
-    setGlowColor(slide.glowColor || '#E50924');
-    setIsActive(slide.isActive !== false);
-    setModalOpen(true);
+    setIsActive(slide.isActive);
+    setSlideModalOpen(true);
   };
 
-  // Save Slide
   const handleSaveSlide = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !image.trim()) {
-      toast.error('Title and Product Image URL are required.');
+    if (!title.trim() || !brand.trim() || !price.trim()) {
+      toast.error('Brand, Title and Price are required');
       return;
     }
 
-    const slideData: HeroSlide = {
-      id: editingSlide ? editingSlide.id : `slide-${slug.toLowerCase()}-${Date.now()}`,
-      eyebrow: eyebrow.trim(),
-      brand: brand.trim(),
-      title: title.trim(),
-      highlight: highlight.trim(),
-      subtitle: subtitle.trim(),
-      description: description.trim(),
-      price: price.trim(),
-      originalPrice: originalPrice.trim() || undefined,
-      discount: discount.trim() || undefined,
-      slug: slug.trim(),
-      image: image.trim(),
-      badgeDisplay: badgeDisplay.trim(),
-      badgeCamera: badgeCamera.trim(),
-      specs: [badgeDisplay.trim(), badgeCamera.trim()].filter(Boolean),
-      buttonText: buttonText.trim(),
-      buttonLink: buttonLink.trim(),
-      glowColor,
-      isActive,
-      order: editingSlide ? editingSlide.order : content.heroSlides.length + 1,
-    };
-
     if (editingSlide) {
-      updateHeroSlide(editingSlide.id, slideData);
-      toast.success('Hero slide updated.');
+      updateHeroSlide(editingSlide.id, {
+        eyebrow: eyebrow.trim(),
+        brand: brand.trim(),
+        title: title.trim(),
+        highlight: highlight.trim(),
+        subtitle: subtitle.trim(),
+        description: description.trim(),
+        price: price.trim(),
+        originalPrice: originalPrice.trim() || undefined,
+        discount: discount.trim() || undefined,
+        slug: slug.trim(),
+        image: image.trim(),
+        badgeDisplay: badgeDisplay.trim(),
+        badgeCamera: badgeCamera.trim(),
+        buttonText: buttonText.trim(),
+        buttonLink: buttonLink.trim(),
+        isActive
+      });
+      toast.success('Hero slide updated');
     } else {
-      addHeroSlide(slideData);
-      toast.success('New hero slide added.');
+      const nextOrder = content.heroSlides.length + 1;
+      addHeroSlide({
+        id: `slide-${Date.now()}`,
+        eyebrow: eyebrow.trim(),
+        brand: brand.trim(),
+        title: title.trim(),
+        highlight: highlight.trim(),
+        subtitle: subtitle.trim(),
+        description: description.trim(),
+        price: price.trim(),
+        originalPrice: originalPrice.trim() || undefined,
+        discount: discount.trim() || undefined,
+        slug: slug.trim() || 'flagship',
+        image: image.trim() || '/images/iphone-15-pro-max-front.png',
+        badgeDisplay: badgeDisplay.trim(),
+        badgeCamera: badgeCamera.trim(),
+        specs: [badgeDisplay.trim(), badgeCamera.trim()].filter(Boolean),
+        buttonText: buttonText.trim(),
+        buttonLink: buttonLink.trim(),
+        glowColor: '#B5122A',
+        isActive,
+        order: nextOrder
+      });
+      toast.success('Hero slide added to carousel');
     }
-    setModalOpen(false);
+    setSlideModalOpen(false);
   };
 
-  // Reorder Slide
-  const handleMoveSlide = (index: number, direction: 'up' | 'down') => {
-    const target = direction === 'up' ? index - 1 : index + 1;
-    if (target < 0 || target >= content.heroSlides.length) return;
-    const reordered = [...content.heroSlides];
-    const temp = reordered[index];
-    reordered[index] = reordered[target];
-    reordered[target] = temp;
+  const moveSlide = (index: number, direction: -1 | 1) => {
+    const nextIdx = index + direction;
+    if (nextIdx < 0 || nextIdx >= content.heroSlides.length) return;
+    const copy = [...content.heroSlides];
+    const [removed] = copy.splice(index, 1);
+    copy.splice(nextIdx, 0, removed);
+    const reordered = copy.map((s, i) => ({ ...s, order: i + 1 }));
     reorderHeroSlides(reordered);
-    toast.success('Hero slide order updated.');
-  };
-
-  // Reset defaults
-  const handleResetDefaults = () => {
-    if (confirm('Reset homepage layout, hero slides, and banners to showroom factory defaults?')) {
-      resetSection('all');
-      toast.success('Homepage content reset to defaults.');
-    }
   };
 
   return (
     <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl bg-[#0E0E0E] border border-white/[0.08]">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-bold text-white tracking-tight">
-            Storefront Homepage Curator
-          </h2>
-          <p className="text-xs text-[#717171]">
-            Curate hero carousel slides, top announcement marquee, and section visibility
+          <h1 className="text-2xl font-display font-bold text-[#252525] flex items-center gap-2.5">
+            <Globe className="w-6 h-6 text-[#B5122A]" />
+            Storefront Content &amp; Hero CMS
+          </h1>
+          <p className="text-xs text-[#666666] mt-0.5">
+            Manage announcement banners, homepage hero slides, and visible sections.
           </p>
         </div>
 
         <button
-          onClick={handleResetDefaults}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.08] text-white text-xs font-semibold border border-white/[0.08] transition-all self-start sm:self-auto"
+          onClick={() => {
+            resetSection('all');
+            setAnnouncementText(useSiteContentStore.getState().content.announcementBar.text);
+            setAnnouncementLink(useSiteContentStore.getState().content.announcementBar.link || '');
+            toast.success('Storefront CMS restored to factory defaults');
+          }}
+          className="px-3.5 py-2 rounded-[8px] border border-[#E9E9E9] bg-white hover:bg-[#F7F7F7] text-xs font-semibold text-[#666666] hover:text-[#252525] flex items-center gap-1.5 transition-colors self-start sm:self-auto"
         >
-          <RotateCcw className="w-4 h-4 text-[#A1A1A1]" />
-          <span>Reset to Defaults</span>
+          <RotateCcw className="w-3.5 h-3.5" />
+          Reset All CMS Defaults
         </button>
       </div>
 
-      {/* Announcement Bar Editor */}
-      <div className="p-5 rounded-2xl bg-[#0E0E0E] border border-white/[0.08] space-y-4">
+      {/* 1. Announcement Ribbon */}
+      <div className="p-5 rounded-[10px] bg-white border border-[#E9E9E9] space-y-4">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-lg bg-[#E50924]/10 text-[#E50924]">
-              <Sparkles className="w-4 h-4" />
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-[8px] bg-[#FFF1F2] text-[#B5122A] flex items-center justify-center">
+              <Megaphone className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-                Top Announcement Marquee
-              </h3>
-              <p className="text-[11px] text-[#717171]">Fixed notification bar above navigation</p>
-            </div>
-          </div>
-
-          <label className="flex items-center gap-2 cursor-pointer">
-            <span className="text-xs text-[#888]">Enable</span>
-            <input
-              type="checkbox"
-              checked={announcementVisible}
-              onChange={(e) => setAnnouncementVisible(e.target.checked)}
-              className="w-4 h-4 accent-[#E50924]"
-            />
-          </label>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div className="md:col-span-2">
-            <label className="block text-[10px] text-[#888] uppercase mb-1">Announcement Message</label>
-            <input
-              type="text"
-              value={announcementText}
-              onChange={(e) => setAnnouncementText(e.target.value)}
-              placeholder="e.g. AUTHORIZED BRAND STORE &bull; VISIT SHOWROOM"
-              className="w-full bg-[#141414] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E50924]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[10px] text-[#888] uppercase mb-1">Target Link URL</label>
-            <input
-              type="text"
-              value={announcementLink}
-              onChange={(e) => setAnnouncementLink(e.target.value)}
-              placeholder="e.g. /products or /showroom"
-              className="w-full bg-[#141414] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E50924]"
-            />
-          </div>
-        </div>
-
-        <button
-          onClick={handleSaveAnnouncement}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#E50924] hover:bg-[#C8081F] text-white text-xs font-semibold"
-        >
-          <Save className="w-3.5 h-3.5" />
-          <span>Save Marquee</span>
-        </button>
-      </div>
-
-      {/* Hero Slides Carousel Manager */}
-      <div className="p-5 rounded-2xl bg-[#0E0E0E] border border-white/[0.08] space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-lg bg-purple-500/10 text-purple-400">
-              <Globe className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-                Hero Showcase Carousel ({content.heroSlides.length} Slides)
-              </h3>
-              <p className="text-[11px] text-[#717171]">The primary rotating spotlight on the storefront</p>
+              <h2 className="text-sm font-bold text-[#252525]">Top Announcement Bar</h2>
+              <p className="text-[11px] text-[#666666]">Promotional strip shown at the very top of every storefront page</p>
             </div>
           </div>
 
           <button
-            onClick={handleOpenAddSlide}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-xs font-semibold text-white border border-white/[0.08]"
+            type="button"
+            onClick={() => {
+              updateAnnouncementBar({ isVisible: !content.announcementBar.isVisible });
+              toast.success(content.announcementBar.isVisible ? 'Announcement bar hidden' : 'Announcement bar shown');
+            }}
+            className={`px-3 py-1.5 rounded-[6px] text-xs font-semibold flex items-center gap-1.5 border transition-colors ${
+              content.announcementBar.isVisible
+                ? 'bg-[#E8F5EC] text-[#198754] border-[#198754]/20'
+                : 'bg-[#F7F7F7] text-[#666666] border-[#E9E9E9]'
+            }`}
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Slide</span>
+            {content.announcementBar.isVisible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+            {content.announcementBar.isVisible ? 'Visible' : 'Hidden'}
           </button>
         </div>
 
-        {/* Slides List */}
+        <form onSubmit={handleSaveAnnouncement} className="grid grid-cols-1 lg:grid-cols-3 gap-3 items-end">
+          <div className="lg:col-span-2">
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">
+              Banner Copy
+            </label>
+            <input
+              type="text"
+              value={announcementText}
+              onChange={(e) => setAnnouncementText(e.target.value)}
+              className="w-full px-3.5 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white transition-colors"
+            />
+          </div>
+          <div className="flex gap-2">
+            <div className="flex-1">
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">
+                Optional Link
+              </label>
+              <input
+                type="text"
+                value={announcementLink}
+                onChange={(e) => setAnnouncementLink(e.target.value)}
+                placeholder="/products"
+                className="w-full px-3.5 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white transition-colors"
+              />
+            </div>
+            <button
+              type="submit"
+              className="self-end px-4 py-2.5 rounded-[8px] bg-[#B5122A] hover:bg-[#8F1024] text-white text-xs font-semibold whitespace-nowrap transition-colors"
+            >
+              Save Bar
+            </button>
+          </div>
+        </form>
+      </div>
+
+      {/* 2. Hero Carousel Manager */}
+      <div className="p-5 rounded-[10px] bg-white border border-[#E9E9E9] space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-[8px] bg-[#FFF1F2] text-[#B5122A] flex items-center justify-center">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-[#252525]">Homepage Hero Slides ({content.heroSlides.length})</h2>
+              <p className="text-[11px] text-[#666666]">Order, edit copy, or toggle slides featured in the main storefront showcase</p>
+            </div>
+          </div>
+
+          <button
+            onClick={openNewSlideModal}
+            className="px-4 py-2 rounded-[8px] bg-[#B5122A] hover:bg-[#8F1024] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors self-start sm:self-auto"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Add Hero Slide
+          </button>
+        </div>
+
         <div className="space-y-3">
-          {content.heroSlides.map((slide, index) => (
+          {content.heroSlides.map((slide, idx) => (
             <div
               key={slide.id}
-              className={`p-4 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all ${
-                slide.isActive !== false
-                  ? 'bg-[#121212] border-white/[0.08]'
-                  : 'bg-[#0A0A0A] border-white/[0.03] opacity-60'
-              }`}
+              className="p-4 rounded-[8px] bg-[#FAFAFA] border border-[#E9E9E9] flex flex-col md:flex-row md:items-center justify-between gap-4"
             >
               <div className="flex items-center gap-4 min-w-0">
-                <div className="relative w-16 h-16 rounded-xl bg-[#080808] border border-white/[0.06] overflow-hidden shrink-0 flex items-center justify-center">
-                  <Image
-                    src={slide.image}
-                    alt={slide.title}
-                    fill
-                    className="object-contain p-2"
-                    unoptimized
-                  />
+                <div className="w-16 h-16 rounded-[8px] bg-white border border-[#E9E9E9] p-1.5 flex items-center justify-center shrink-0">
+                  <img src={slide.image} alt={slide.title} className="w-full h-full object-contain" />
                 </div>
 
-                <div className="min-w-0">
-                  <span className="text-[10px] font-bold text-[#E50924] uppercase tracking-widest block">
-                    {slide.eyebrow}
-                  </span>
-                  <h4 className="text-sm font-bold text-white truncate">{slide.title}</h4>
-                  <p className="text-xs text-[#888] truncate max-w-md">{slide.subtitle}</p>
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-[4px] bg-[#FFF1F2] text-[#B5122A]">
+                      {slide.brand}
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-[4px] border ${
+                        slide.isActive
+                          ? 'bg-[#E8F5EC] text-[#198754] border-[#198754]/20'
+                          : 'bg-[#F1F1F1] text-[#666666] border-[#E9E9E9]'
+                      }`}
+                    >
+                      {slide.isActive ? 'Live' : 'Hidden'}
+                    </span>
+                    <span className="text-[11px] text-[#858585]">Slide #{idx + 1}</span>
+                  </div>
+
+                  <h3 className="text-sm font-bold text-[#252525] truncate">
+                    {slide.title} <span className="text-[#B5122A]">{slide.highlight}</span>
+                  </h3>
+
+                  <p className="text-xs text-[#666666] truncate">
+                    {slide.price} {slide.originalPrice ? `• Was ${slide.originalPrice}` : ''} — {slide.subtitle}
+                  </p>
                 </div>
               </div>
 
-              {/* Slide Controls */}
-              <div className="flex items-center gap-2 self-end md:self-center shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                 <button
-                  onClick={() => handleMoveSlide(index, 'up')}
-                  disabled={index === 0}
-                  className="p-1.5 rounded-lg text-[#666] hover:text-white disabled:opacity-20"
-                  title="Move slide earlier"
+                  onClick={() => moveSlide(idx, -1)}
+                  disabled={idx === 0}
+                  className="p-2 rounded-[6px] bg-white border border-[#E9E9E9] text-[#666666] hover:text-[#252525] disabled:opacity-40"
+                  title="Move up"
                 >
-                  <ArrowUp className="w-4 h-4" />
+                  <ArrowUp className="w-3.5 h-3.5" />
                 </button>
                 <button
-                  onClick={() => handleMoveSlide(index, 'down')}
-                  disabled={index === content.heroSlides.length - 1}
-                  className="p-1.5 rounded-lg text-[#666] hover:text-white disabled:opacity-20"
-                  title="Move slide later"
+                  onClick={() => moveSlide(idx, 1)}
+                  disabled={idx === content.heroSlides.length - 1}
+                  className="p-2 rounded-[6px] bg-white border border-[#E9E9E9] text-[#666666] hover:text-[#252525] disabled:opacity-40"
+                  title="Move down"
                 >
-                  <ArrowDown className="w-4 h-4" />
+                  <ArrowDown className="w-3.5 h-3.5" />
                 </button>
-
-                <button
-                  onClick={() => updateHeroSlide(slide.id, { isActive: !slide.isActive })}
-                  className="p-1.5 rounded-lg text-[#717171] hover:text-white"
-                  title={slide.isActive !== false ? 'Hide slide' : 'Show slide'}
-                >
-                  {slide.isActive !== false ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-                </button>
-
-                <button
-                  onClick={() => handleOpenEditSlide(slide)}
-                  className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-xs font-semibold text-white"
-                >
-                  Edit
-                </button>
-
                 <button
                   onClick={() => {
-                    if (confirm(`Delete slide "${slide.title}"?`)) {
-                      deleteHeroSlide(slide.id);
-                      toast.success('Slide removed.');
-                    }
+                    updateHeroSlide(slide.id, { isActive: !slide.isActive });
+                    toast.success(slide.isActive ? 'Slide hidden' : 'Slide activated');
                   }}
-                  className="p-1.5 rounded-lg text-[#666] hover:text-[#FF4D4F]"
+                  className="p-2 rounded-[6px] bg-white border border-[#E9E9E9] text-[#666666] hover:text-[#B5122A]"
+                  title={slide.isActive ? 'Hide slide' : 'Show slide'}
                 >
-                  <Trash2 className="w-4 h-4" />
+                  {slide.isActive ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                </button>
+                <button
+                  onClick={() => openEditSlideModal(slide)}
+                  className="px-3 py-1.5 rounded-[6px] bg-white border border-[#E9E9E9] text-xs font-semibold text-[#252525] hover:border-[#B5122A]/40 flex items-center gap-1"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  Edit
+                </button>
+                <button
+                  onClick={() => {
+                    if (content.heroSlides.length <= 1) {
+                      toast.error('At least one hero slide is required');
+                      return;
+                    }
+                    deleteHeroSlide(slide.id);
+                    toast.success('Hero slide removed');
+                  }}
+                  className="p-2 rounded-[6px] bg-[#FDECEC] border border-[#C62828]/15 text-[#C62828] hover:bg-[#FADADA]"
+                  title="Delete slide"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
@@ -353,215 +391,168 @@ export default function WebContentTab() {
         </div>
       </div>
 
-      {/* Section Visibility Switches */}
-      <div className="p-5 rounded-2xl bg-[#0E0E0E] border border-white/[0.08] space-y-4">
-        <div>
-          <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-            Homepage Section Visibility
-          </h3>
-          <p className="text-[11px] text-[#717171]">Toggle layout sections on the live storefront</p>
+      {/* 3. Homepage Sections Visibility */}
+      <div className="p-5 rounded-[10px] bg-white border border-[#E9E9E9] space-y-4">
+        <div className="flex items-center gap-2">
+          <div className="w-8 h-8 rounded-[8px] bg-[#FFF1F2] text-[#B5122A] flex items-center justify-center">
+            <Layers className="w-4 h-4" />
+          </div>
+          <div>
+            <h2 className="text-sm font-bold text-[#252525]">Homepage Layout Sections</h2>
+            <p className="text-[11px] text-[#666666]">Enable or temporarily hide sections across the storefront homepage</p>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-          {[
-            { key: 'announcementBar', label: 'Top Announcement Marquee' },
-            { key: 'hero', label: 'Hero Showcase Carousel' },
-            { key: 'trustServices', label: 'Authorized Showroom Badges' },
-            { key: 'categories', label: 'Device Category Tiles' },
-            { key: 'newLaunches', label: 'New Launches Spotlight' },
-            { key: 'collections', label: 'Curated Collections' },
-            { key: 'bestsellers', label: 'Bestseller Devices' },
-            { key: 'audioBanner', label: 'Audio Spotlight Banner' },
-            { key: 'showroom', label: 'Showroom Visit Experience' },
-          ].map((sec) => (
-            <label
-              key={sec.key}
-              className="p-3.5 rounded-xl bg-[#141414] border border-white/[0.04] flex items-center justify-between cursor-pointer"
-            >
-              <span className="text-xs font-semibold text-white">{sec.label}</span>
-              <input
-                type="checkbox"
-                checked={content.sectionsVisibility?.[sec.key as keyof SiteContent['sectionsVisibility']] ?? true}
-                onChange={() => {
-                  toggleSectionVisibility(sec.key as keyof SiteContent['sectionsVisibility']);
-                  toast.success(`Section ${sec.label} updated.`);
-                }}
-                className="w-4 h-4 accent-[#E50924]"
-              />
-            </label>
-          ))}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {SECTION_LABELS.map((sec) => {
+            const visible = content.sectionsVisibility[sec.key];
+            return (
+              <div
+                key={sec.key}
+                className="p-3.5 rounded-[8px] bg-[#FAFAFA] border border-[#E9E9E9] flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#252525] truncate">{sec.label}</p>
+                  <p className="text-[11px] text-[#666666] truncate">{sec.desc}</p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleSectionVisibility(sec.key);
+                    toast.success(`${sec.label} ${visible ? 'hidden' : 'shown'}`);
+                  }}
+                  className={`px-2.5 py-1 rounded-[6px] text-[11px] font-semibold shrink-0 border transition-colors ${
+                    visible
+                      ? 'bg-[#E8F5EC] text-[#198754] border-[#198754]/20'
+                      : 'bg-white text-[#666666] border-[#E9E9E9]'
+                  }`}
+                >
+                  {visible ? 'Visible' : 'Hidden'}
+                </button>
+              </div>
+            );
+          })}
         </div>
       </div>
 
-      {/* Slide Add/Edit Modal */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            onClick={() => setModalOpen(false)}
-            className="fixed inset-0 bg-black/80 backdrop-blur-sm"
-          />
-          <div className="relative w-full max-w-lg bg-[#121212] border border-white/[0.1] rounded-2xl p-6 shadow-2xl z-10 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between pb-4 border-b border-white/[0.08] mb-4">
-              <h3 className="text-sm font-bold text-white tracking-wide uppercase">
-                {editingSlide ? 'Edit Hero Slide' : 'Create Hero Slide'}
-              </h3>
+      {/* Hero Slide Add/Edit Modal */}
+      {slideModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-[12px] bg-white border border-[#E9E9E9] shadow-xl">
+            <div className="px-5 py-4 border-b border-[#E9E9E9] bg-[#F7F7F7] flex items-center justify-between sticky top-0 z-10">
+              <h2 className="text-sm font-bold text-[#252525]">
+                {editingSlide ? `Edit Hero Slide — ${editingSlide.title}` : 'Create New Hero Slide'}
+              </h2>
               <button
-                onClick={() => setModalOpen(false)}
-                className="text-[#666] hover:text-white"
+                onClick={() => setSlideModalOpen(false)}
+                className="p-1.5 rounded-[6px] text-[#666666] hover:text-[#252525] hover:bg-white"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveSlide} className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
+            <form onSubmit={handleSaveSlide} className="p-5 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
-                    Eyebrow Tag
-                  </label>
-                  <input
-                    type="text"
-                    value={eyebrow}
-                    onChange={(e) => setEyebrow(e.target.value)}
-                    placeholder="e.g. TITANIUM REVOLUTION"
-                    className="w-full bg-[#181818] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E50924]"
-                  />
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Eyebrow</label>
+                  <input type="text" value={eyebrow} onChange={(e) => setEyebrow(e.target.value)} className="w-full px-3 py-2 bg-white border border-[#E9E9E9] rounded-[8px] text-xs text-[#252525] focus:outline-none focus:border-[#B5122A]" />
                 </div>
-
                 <div>
-                  <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
-                    Brand
-                  </label>
-                  <input
-                    type="text"
-                    value={brand}
-                    onChange={(e) => setBrand(e.target.value)}
-                    placeholder="e.g. Apple"
-                    className="w-full bg-[#181818] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E50924]"
-                  />
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Brand</label>
+                  <input type="text" value={brand} onChange={(e) => setBrand(e.target.value)} required className="w-full px-3 py-2 bg-white border border-[#E9E9E9] rounded-[8px] text-xs text-[#252525] focus:outline-none focus:border-[#B5122A]" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Product Slug</label>
+                  <input type="text" value={slug} onChange={(e) => setSlug(e.target.value)} className="w-full px-3 py-2 bg-white border border-[#E9E9E9] rounded-[8px] text-xs text-[#252525] focus:outline-none focus:border-[#B5122A]" />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Main Title</label>
+                  <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} required className="w-full px-3 py-2 bg-white border border-[#E9E9E9] rounded-[8px] text-xs text-[#252525] focus:outline-none focus:border-[#B5122A]" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Cherry Highlight Word</label>
+                  <input type="text" value={highlight} onChange={(e) => setHighlight(e.target.value)} className="w-full px-3 py-2 bg-white border border-[#E9E9E9] rounded-[8px] text-xs text-[#252525] focus:outline-none focus:border-[#B5122A]" />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
-                  Headline Title *
-                </label>
-                <input
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. iPhone 15 Pro Max"
-                  required
-                  className="w-full bg-[#181818] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white font-bold focus:outline-none focus:border-[#E50924]"
-                />
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Subtitle</label>
+                <input type="text" value={subtitle} onChange={(e) => setSubtitle(e.target.value)} className="w-full px-3 py-2 bg-white border border-[#E9E9E9] rounded-[8px] text-xs text-[#252525] focus:outline-none focus:border-[#B5122A]" />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
-                  Subheadline Description
-                </label>
-                <textarea
-                  rows={2}
-                  value={subtitle}
-                  onChange={(e) => setSubtitle(e.target.value)}
-                  placeholder="Supporting luxury description..."
-                  className="w-full bg-[#181818] border border-white/[0.08] rounded-xl p-3 text-xs text-white focus:outline-none focus:border-[#E50924]"
-                />
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Description</label>
+                <textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} className="w-full px-3 py-2 bg-white border border-[#E9E9E9] rounded-[8px] text-xs text-[#252525] focus:outline-none focus:border-[#B5122A]" />
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
-                  Device Image URL (Transparent WebP) *
-                </label>
-                <input
-                  type="text"
-                  value={image}
-                  onChange={(e) => setImage(e.target.value)}
-                  placeholder="/products/apple/iphone-15-pro-max/front.webp"
-                  required
-                  className="w-full bg-[#181818] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#E50924]"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
-                    Display Badge Spec
-                  </label>
-                  <input
-                    type="text"
-                    value={badgeDisplay}
-                    onChange={(e) => setBadgeDisplay(e.target.value)}
-                    placeholder='e.g. 6.7" OLED 120Hz'
-                    className="w-full bg-[#181818] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white"
-                  />
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Display Price (INR)</label>
+                  <input type="text" value={price} onChange={(e) => setPrice(e.target.value)} required className="w-full px-3 py-2 bg-white border border-[#E9E9E9] rounded-[8px] text-xs text-[#252525] focus:outline-none focus:border-[#B5122A]" />
                 </div>
-
                 <div>
-                  <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
-                    Camera Badge Spec
-                  </label>
-                  <input
-                    type="text"
-                    value={badgeCamera}
-                    onChange={(e) => setBadgeCamera(e.target.value)}
-                    placeholder="e.g. 48MP Triple Lens"
-                    className="w-full bg-[#181818] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white"
-                  />
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">MRP / Original</label>
+                  <input type="text" value={originalPrice} onChange={(e) => setOriginalPrice(e.target.value)} className="w-full px-3 py-2 bg-white border border-[#E9E9E9] rounded-[8px] text-xs text-[#252525] focus:outline-none focus:border-[#B5122A]" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Discount Badge</label>
+                  <input type="text" value={discount} onChange={(e) => setDiscount(e.target.value)} className="w-full px-3 py-2 bg-white border border-[#E9E9E9] rounded-[8px] text-xs text-[#252525] focus:outline-none focus:border-[#B5122A]" />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
-                    Product URL Slug
-                  </label>
-                  <input
-                    type="text"
-                    value={slug}
-                    onChange={(e) => setSlug(e.target.value)}
-                    placeholder="iphone-15-pro-max"
-                    className="w-full bg-[#181818] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white font-mono"
-                  />
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Product Image URL</label>
+                  <input type="text" value={image} onChange={(e) => setImage(e.target.value)} className="w-full px-3 py-2 bg-white border border-[#E9E9E9] rounded-[8px] text-xs text-[#252525] focus:outline-none focus:border-[#B5122A]" />
                 </div>
-
                 <div>
-                  <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
-                    Price Tag
-                  </label>
-                  <input
-                    type="text"
-                    value={price}
-                    onChange={(e) => setPrice(e.target.value)}
-                    placeholder="₹1,34,900"
-                    className="w-full bg-[#181818] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white font-mono"
-                  />
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">CTA Link</label>
+                  <input type="text" value={buttonLink} onChange={(e) => setButtonLink(e.target.value)} className="w-full px-3 py-2 bg-white border border-[#E9E9E9] rounded-[8px] text-xs text-[#252525] focus:outline-none focus:border-[#B5122A]" />
                 </div>
               </div>
 
-              <div className="flex items-center justify-between p-3 rounded-xl bg-[#181818] border border-white/[0.06]">
-                <span className="text-xs font-semibold text-white">Active in Carousel</span>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Display Spec Badge</label>
+                  <input type="text" value={badgeDisplay} onChange={(e) => setBadgeDisplay(e.target.value)} className="w-full px-3 py-2 bg-white border border-[#E9E9E9] rounded-[8px] text-xs text-[#252525] focus:outline-none focus:border-[#B5122A]" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Camera Spec Badge</label>
+                  <input type="text" value={badgeCamera} onChange={(e) => setBadgeCamera(e.target.value)} className="w-full px-3 py-2 bg-white border border-[#E9E9E9] rounded-[8px] text-xs text-[#252525] focus:outline-none focus:border-[#B5122A]" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">CTA Label</label>
+                  <input type="text" value={buttonText} onChange={(e) => setButtonText(e.target.value)} className="w-full px-3 py-2 bg-white border border-[#E9E9E9] rounded-[8px] text-xs text-[#252525] focus:outline-none focus:border-[#B5122A]" />
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 text-xs font-medium text-[#252525] cursor-pointer pt-1">
                 <input
                   type="checkbox"
                   checked={isActive}
                   onChange={(e) => setIsActive(e.target.checked)}
-                  className="w-4 h-4 accent-[#E50924]"
+                  className="w-4 h-4 accent-[#B5122A] rounded"
                 />
-              </div>
+                Slide Active on Storefront
+              </label>
 
-              <div className="flex items-center justify-end gap-2 pt-2">
+              <div className="pt-3 border-t border-[#E9E9E9] flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-white/[0.04] text-xs font-semibold text-[#A1A1A1] hover:text-white"
+                  onClick={() => setSlideModalOpen(false)}
+                  className="px-4 py-2 rounded-[8px] border border-[#E9E9E9] text-xs font-semibold text-[#666666] hover:bg-[#F7F7F7]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-[#E50924] hover:bg-[#C8081F] text-xs font-semibold text-white"
+                  className="px-5 py-2 rounded-[8px] bg-[#B5122A] hover:bg-[#8F1024] text-white text-xs font-semibold transition-colors"
                 >
-                  Save Slide
+                  Save Hero Slide
                 </button>
               </div>
             </form>

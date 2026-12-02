@@ -477,20 +477,20 @@ export default function ProductEditorDrawer({
       {/* Backdrop */}
       <div 
         onClick={handleCloseAttempt}
-        className="fixed inset-0 bg-black/80 backdrop-blur-sm transition-opacity" 
+        className="fixed inset-0 bg-black/40 backdrop-blur-xs transition-opacity" 
       />
 
       {/* Editor Modal / Drawer */}
-      <div className="relative ml-auto w-full max-w-5xl 2xl:max-w-6xl bg-[#0C0C0C] border-l border-white/[0.1] h-full flex flex-col shadow-2xl z-10 animate-in slide-in-from-right duration-200">
+      <div className="relative ml-auto w-full max-w-5xl 2xl:max-w-6xl bg-white border-l border-[#E9E9E9] h-full flex flex-col shadow-xl z-10 animate-in slide-in-from-right duration-200">
         {/* Header Bar */}
-        <div className="h-16 px-6 border-b border-white/[0.08] flex items-center justify-between shrink-0 bg-[#121212]">
+        <div className="h-16 px-6 border-b border-[#E9E9E9] flex items-center justify-between shrink-0 bg-white">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="p-2.5 rounded-xl bg-gradient-to-br from-[#E50924]/20 to-[#E50924]/5 text-[#E50924] border border-[#E50924]/30 shadow-lg shadow-[#E50924]/10 shrink-0">
+            <div className="p-2.5 rounded-xl bg-[#FFF1F2] text-[#B5122A] border border-[#B5122A]/20 shrink-0">
               <Sliders className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-white tracking-tight truncate">
+                <h2 className="text-base font-bold text-[#252525] tracking-tight truncate">
                   {product ? `Edit: ${product.name}` : 'Create New Device'}
                 </h2>
                 {status === 'published' ? (
@@ -507,12 +507,12 @@ export default function ProductEditorDrawer({
                   </span>
                 )}
                 {isDirty && (
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#E50924]/15 text-[#FF3048] border border-[#E50924]/30 shrink-0 animate-pulse">
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#FFF6E5] text-[#B7791F] border border-[#B7791F]/25 shrink-0">
                     Unsaved
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-[#8E8E93] truncate">
+              <p className="text-[11px] text-[#666666] truncate">
                 Full product specifications, pricing, gallery and live storefront sync
               </p>
             </div>
@@ -521,14 +521,14 @@ export default function ProductEditorDrawer({
           <div className="flex items-center gap-2.5 shrink-0">
             <button
               onClick={handleCloseAttempt}
-              className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-[#8E8E93] hover:text-white border border-white/[0.06] transition-colors cursor-pointer"
+              className="p-2 rounded-xl bg-[#F7F7F7] hover:bg-[#EFEFEF] text-[#666666] hover:text-[#252525] border border-[#E9E9E9] transition-colors cursor-pointer"
               title="Close editor"
             >
               <X className="w-4 h-4" />
             </button>
             <button
               onClick={handleSave}
-              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#E50924] hover:bg-[#C8081F] text-white text-xs font-semibold tracking-wide transition-all shadow-lg shadow-[#E50924]/20 cursor-pointer active:scale-95"
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#B5122A] hover:bg-[#8F1024] text-white text-xs font-semibold tracking-wide transition-all shadow-sm cursor-pointer active:scale-95"
             >
               <Save className="w-4 h-4" />
               <span>Save Product</span>
@@ -537,7 +537,7 @@ export default function ProductEditorDrawer({
         </div>
 
         {/* Tab Navigation (Zero ugly OS scrollbars, sleek luxury indicator) */}
-        <div className="flex items-center px-4 sm:px-6 border-b border-white/[0.08] bg-[#0E0E0E] overflow-x-auto scrollbar-none scrollbar-hide no-scrollbar shrink-0 gap-1">
+        <div className="flex items-center px-4 sm:px-6 border-b border-[#E9E9E9] bg-[#F7F7F7] overflow-x-auto scrollbar-none scrollbar-hide no-scrollbar shrink-0 gap-1">
           {[
             { id: 'basics', label: 'Basics', icon: Tag },
             { id: 'pricing', label: 'Pricing & Stock', icon: DollarSign },
@@ -557,14 +557,14 @@ export default function ProductEditorDrawer({
                 onClick={() => setActiveTab(tab.id as any)}
                 className={`relative flex items-center gap-2 py-3.5 px-3.5 text-xs font-semibold transition-all whitespace-nowrap cursor-pointer select-none ${
                   isActive
-                    ? 'text-white'
-                    : 'text-[#8E8E93] hover:text-white hover:bg-white/[0.02]'
+                    ? 'text-[#B5122A] bg-white'
+                    : 'text-[#666666] hover:text-[#252525] hover:bg-white/60'
                 }`}
               >
-                <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-[#E50924]' : 'text-[#71717A]'}`} />
+                <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-[#B5122A]' : 'text-[#858585]'}`} />
                 <span>{tab.label}</span>
                 {isActive && (
-                  <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#E50924] shadow-[0_0_10px_rgba(229,9,36,0.9)]" />
+                  <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#B5122A]" />
                 )}
               </button>
             );
@@ -572,13 +572,13 @@ export default function ProductEditorDrawer({
         </div>
 
         {/* Tab Body */}
-        <div className="flex-1 overflow-y-auto p-6 lg:p-8 space-y-6 custom-scrollbar bg-[#090909]">
+        <div className="flex-1 overflow-y-auto p-6 lg:p-8 space-y-6 custom-scrollbar bg-[#FAFAFA]">
           {/* TAB 1: BASICS */}
           {activeTab === 'basics' && (
             <div className="space-y-5">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#8E8E93] uppercase tracking-[0.08em] mb-1.5">
+                  <label className="block text-[11px] font-semibold text-[#666666] uppercase tracking-[0.08em] mb-1.5">
                     Product Title *
                   </label>
                   <input
@@ -586,13 +586,13 @@ export default function ProductEditorDrawer({
                     value={name}
                     onChange={(e) => handleNameChange(e.target.value)}
                     placeholder="e.g. iPhone 15 Pro Max"
-                    className="w-full bg-[#121212] hover:bg-[#161616] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#E50924] focus:ring-1 focus:ring-[#E50924]/30 rounded-lg px-4 py-2.5 text-sm text-white placeholder:text-[#555] transition-all focus:outline-none"
+                    className="w-full bg-white hover:border-[#D0D0D0] border border-[#E9E9E9] focus:border-[#B5122A] focus:ring-1 focus:ring-[#B5122A]/25 rounded-[8px] px-4 py-2.5 text-sm text-[#252525] placeholder:text-[#858585] transition-all focus:outline-none"
                   />
-                  {errors.name && <p className="text-[11px] text-[#FF4D4F] mt-1">{errors.name}</p>}
+                  {errors.name && <p className="text-[11px] text-[#C62828] mt-1">{errors.name}</p>}
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#8E8E93] uppercase tracking-[0.08em] mb-1.5">
+                  <label className="block text-[11px] font-semibold text-[#666666] uppercase tracking-[0.08em] mb-1.5">
                     URL Slug Identifier *
                   </label>
                   <input
@@ -603,15 +603,15 @@ export default function ProductEditorDrawer({
                       setIsDirty(true);
                     }}
                     placeholder="e.g. iphone-15-pro-max"
-                    className="w-full bg-[#121212] hover:bg-[#161616] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#E50924] focus:ring-1 focus:ring-[#E50924]/30 rounded-lg px-4 py-2.5 text-sm text-white font-mono placeholder:text-[#555] transition-all focus:outline-none"
+                    className="w-full bg-white hover:border-[#D0D0D0] border border-[#E9E9E9] focus:border-[#B5122A] focus:ring-1 focus:ring-[#B5122A]/25 rounded-[8px] px-4 py-2.5 text-sm text-[#252525] font-mono placeholder:text-[#858585] transition-all focus:outline-none"
                   />
-                  {errors.slug && <p className="text-[11px] text-[#FF4D4F] mt-1">{errors.slug}</p>}
+                  {errors.slug && <p className="text-[11px] text-[#C62828] mt-1">{errors.slug}</p>}
                 </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#8E8E93] uppercase tracking-[0.08em] mb-1.5">
+                  <label className="block text-[11px] font-semibold text-[#666666] uppercase tracking-[0.08em] mb-1.5">
                     Brand
                   </label>
                   <select
@@ -620,16 +620,16 @@ export default function ProductEditorDrawer({
                       setBrand(e.target.value);
                       setIsDirty(true);
                     }}
-                    className="w-full bg-[#121212] hover:bg-[#161616] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#E50924] focus:ring-1 focus:ring-[#E50924]/30 rounded-lg px-4 py-2.5 text-sm text-white transition-all focus:outline-none"
+                    className="w-full bg-white hover:border-[#D0D0D0] border border-[#E9E9E9] focus:border-[#B5122A] focus:ring-1 focus:ring-[#B5122A]/25 rounded-[8px] px-4 py-2.5 text-sm text-[#252525] transition-all focus:outline-none"
                   >
                     {brands.map((b) => (
-                      <option key={b.id} value={b.name} className="bg-[#181818] text-white">{b.name}</option>
+                      <option key={b.id} value={b.name} className="bg-white text-[#252525]">{b.name}</option>
                     ))}
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#8E8E93] uppercase tracking-[0.08em] mb-1.5">
+                  <label className="block text-[11px] font-semibold text-[#666666] uppercase tracking-[0.08em] mb-1.5">
                     Primary Category
                   </label>
                   <select
@@ -638,16 +638,16 @@ export default function ProductEditorDrawer({
                       setCategory(e.target.value);
                       setIsDirty(true);
                     }}
-                    className="w-full bg-[#121212] hover:bg-[#161616] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#E50924] focus:ring-1 focus:ring-[#E50924]/30 rounded-lg px-4 py-2.5 text-sm text-white transition-all focus:outline-none"
+                    className="w-full bg-white hover:border-[#D0D0D0] border border-[#E9E9E9] focus:border-[#B5122A] focus:ring-1 focus:ring-[#B5122A]/25 rounded-[8px] px-4 py-2.5 text-sm text-[#252525] transition-all focus:outline-none"
                   >
                     {categories.map((c) => (
-                      <option key={c.id} value={c.slug} className="bg-[#181818] text-white">{c.name}</option>
+                      <option key={c.id} value={c.slug} className="bg-white text-[#252525]">{c.name}</option>
                     ))}
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#8E8E93] uppercase tracking-[0.08em] mb-1.5">
+                  <label className="block text-[11px] font-semibold text-[#666666] uppercase tracking-[0.08em] mb-1.5">
                     Publication Status
                   </label>
                   <select
@@ -656,17 +656,17 @@ export default function ProductEditorDrawer({
                       setStatus(e.target.value as any);
                       setIsDirty(true);
                     }}
-                    className="w-full bg-[#121212] hover:bg-[#161616] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#E50924] focus:ring-1 focus:ring-[#E50924]/30 rounded-lg px-4 py-2.5 text-sm text-white transition-all focus:outline-none"
+                    className="w-full bg-white hover:border-[#D0D0D0] border border-[#E9E9E9] focus:border-[#B5122A] focus:ring-1 focus:ring-[#B5122A]/25 rounded-[8px] px-4 py-2.5 text-sm text-[#252525] transition-all focus:outline-none"
                   >
-                    <option value="published" className="bg-[#181818] text-white">Published (Visible on storefront)</option>
-                    <option value="draft" className="bg-[#181818] text-white">Draft (Admin eyes only)</option>
-                    <option value="archived" className="bg-[#181818] text-white">Archived (Delisted from catalog)</option>
+                    <option value="published" className="bg-white text-[#252525]">Published (Visible on storefront)</option>
+                    <option value="draft" className="bg-white text-[#252525]">Draft (Admin eyes only)</option>
+                    <option value="archived" className="bg-white text-[#252525]">Archived (Delisted from catalog)</option>
                   </select>
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-[#8E8E93] uppercase tracking-[0.08em] mb-1.5">
+                <label className="block text-[11px] font-semibold text-[#666666] uppercase tracking-[0.08em] mb-1.5">
                   Short Tagline / Punchline
                 </label>
                 <input
@@ -677,12 +677,12 @@ export default function ProductEditorDrawer({
                     setIsDirty(true);
                   }}
                   placeholder="e.g. Titanium Architecture. A17 Pro Chip. 48MP Telephoto System."
-                  className="w-full bg-[#121212] hover:bg-[#161616] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#E50924] focus:ring-1 focus:ring-[#E50924]/30 rounded-lg px-4 py-2.5 text-sm text-white placeholder:text-[#555] transition-all focus:outline-none"
+                  className="w-full bg-white hover:border-[#D0D0D0] border border-[#E9E9E9] focus:border-[#B5122A] focus:ring-1 focus:ring-[#B5122A]/25 rounded-[8px] px-4 py-2.5 text-sm text-[#252525] placeholder:text-[#858585] transition-all focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-[#8E8E93] uppercase tracking-[0.08em] mb-1.5">
+                <label className="block text-[11px] font-semibold text-[#666666] uppercase tracking-[0.08em] mb-1.5">
                   Full Luxury Overview Description
                 </label>
                 <textarea
@@ -693,7 +693,7 @@ export default function ProductEditorDrawer({
                     setIsDirty(true);
                   }}
                   placeholder="Comprehensive description for detail page..."
-                  className="w-full bg-[#121212] hover:bg-[#161616] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#E50924] focus:ring-1 focus:ring-[#E50924]/30 rounded-lg p-4 text-sm text-white placeholder:text-[#555] transition-all focus:outline-none leading-relaxed resize-y"
+                  className="w-full bg-white hover:border-[#D0D0D0] border border-[#E9E9E9] focus:border-[#B5122A] focus:ring-1 focus:ring-[#B5122A]/25 rounded-[8px] p-4 text-sm text-[#252525] placeholder:text-[#858585] transition-all focus:outline-none leading-relaxed resize-y"
                 />
               </div>
             </div>
@@ -704,7 +704,7 @@ export default function ProductEditorDrawer({
             <div className="space-y-5">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#8E8E93] uppercase tracking-[0.08em] mb-1.5">
+                  <label className="block text-[11px] font-semibold text-[#666666] uppercase tracking-[0.08em] mb-1.5">
                     Selling Price (₹) *
                   </label>
                   <input
@@ -715,13 +715,13 @@ export default function ProductEditorDrawer({
                       setIsDirty(true);
                     }}
                     placeholder="134900"
-                    className="w-full bg-[#121212] hover:bg-[#161616] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#E50924] focus:ring-1 focus:ring-[#E50924]/30 rounded-lg px-4 py-2.5 text-sm text-white font-mono placeholder:text-[#555] transition-all focus:outline-none"
+                    className="w-full bg-white hover:border-[#D0D0D0] border border-[#E9E9E9] focus:border-[#B5122A] focus:ring-1 focus:ring-[#B5122A]/25 rounded-[8px] px-4 py-2.5 text-sm text-[#252525] font-mono placeholder:text-[#858585] transition-all focus:outline-none"
                   />
-                  {errors.price && <p className="text-[11px] text-[#FF4D4F] mt-1">{errors.price}</p>}
+                  {errors.price && <p className="text-[11px] text-[#C62828] mt-1">{errors.price}</p>}
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#8E8E93] uppercase tracking-[0.08em] mb-1.5">
+                  <label className="block text-[11px] font-semibold text-[#666666] uppercase tracking-[0.08em] mb-1.5">
                     Maximum Retail Price / MRP (₹)
                   </label>
                   <input
@@ -732,13 +732,13 @@ export default function ProductEditorDrawer({
                       setIsDirty(true);
                     }}
                     placeholder="159900"
-                    className="w-full bg-[#121212] hover:bg-[#161616] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#E50924] focus:ring-1 focus:ring-[#E50924]/30 rounded-lg px-4 py-2.5 text-sm text-white font-mono placeholder:text-[#555] transition-all focus:outline-none"
+                    className="w-full bg-white hover:border-[#D0D0D0] border border-[#E9E9E9] focus:border-[#B5122A] focus:ring-1 focus:ring-[#B5122A]/25 rounded-[8px] px-4 py-2.5 text-sm text-[#252525] font-mono placeholder:text-[#858585] transition-all focus:outline-none"
                   />
-                  {errors.originalPrice && <p className="text-[11px] text-[#FF4D4F] mt-1">{errors.originalPrice}</p>}
+                  {errors.originalPrice && <p className="text-[11px] text-[#C62828] mt-1">{errors.originalPrice}</p>}
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#8E8E93] uppercase tracking-[0.08em] mb-1.5">
+                  <label className="block text-[11px] font-semibold text-[#666666] uppercase tracking-[0.08em] mb-1.5">
                     Calculated Discount
                   </label>
                   <div className="w-full bg-emerald-500/10 border border-emerald-500/20 rounded-lg px-4 py-2.5 text-sm text-emerald-400 font-bold flex items-center justify-between">
@@ -750,7 +750,7 @@ export default function ProductEditorDrawer({
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#8E8E93] uppercase tracking-[0.08em] mb-1.5">
+                  <label className="block text-[11px] font-semibold text-[#666666] uppercase tracking-[0.08em] mb-1.5">
                     Showroom Stock Available
                   </label>
                   <input
@@ -760,13 +760,13 @@ export default function ProductEditorDrawer({
                       setStockCount(Math.max(0, Number(e.target.value)));
                       setIsDirty(true);
                     }}
-                    className="w-full bg-[#121212] hover:bg-[#161616] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#E50924] focus:ring-1 focus:ring-[#E50924]/30 rounded-lg px-4 py-2.5 text-sm text-white font-mono placeholder:text-[#555] transition-all focus:outline-none"
+                    className="w-full bg-white hover:border-[#D0D0D0] border border-[#E9E9E9] focus:border-[#B5122A] focus:ring-1 focus:ring-[#B5122A]/25 rounded-[8px] px-4 py-2.5 text-sm text-[#252525] font-mono placeholder:text-[#858585] transition-all focus:outline-none"
                   />
-                  <p className="text-[10px] text-[#71717A] mt-1">If set to 0, storefront displays &quot;Out of Stock&quot;.</p>
+                  <p className="text-[10px] text-[#858585] mt-1">If set to 0, storefront displays &quot;Out of Stock&quot;.</p>
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#8E8E93] uppercase tracking-[0.08em] mb-1.5">
+                  <label className="block text-[11px] font-semibold text-[#666666] uppercase tracking-[0.08em] mb-1.5">
                     Low Stock Threshold
                   </label>
                   <input
@@ -776,13 +776,13 @@ export default function ProductEditorDrawer({
                       setLowStockThreshold(Math.max(1, Number(e.target.value)));
                       setIsDirty(true);
                     }}
-                    className="w-full bg-[#121212] hover:bg-[#161616] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#E50924] focus:ring-1 focus:ring-[#E50924]/30 rounded-lg px-4 py-2.5 text-sm text-white font-mono placeholder:text-[#555] transition-all focus:outline-none"
+                    className="w-full bg-white hover:border-[#D0D0D0] border border-[#E9E9E9] focus:border-[#B5122A] focus:ring-1 focus:ring-[#B5122A]/25 rounded-[8px] px-4 py-2.5 text-sm text-[#252525] font-mono placeholder:text-[#858585] transition-all focus:outline-none"
                   />
-                  <p className="text-[10px] text-[#71717A] mt-1">Alert triggers when count &le; this number (default 5).</p>
+                  <p className="text-[10px] text-[#858585] mt-1">Alert triggers when count &le; this number (default 5).</p>
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#8E8E93] uppercase tracking-[0.08em] mb-1.5">
+                  <label className="block text-[11px] font-semibold text-[#666666] uppercase tracking-[0.08em] mb-1.5">
                     Tax / Invoice Note
                   </label>
                   <input
@@ -792,7 +792,7 @@ export default function ProductEditorDrawer({
                       setTaxNote(e.target.value);
                       setIsDirty(true);
                     }}
-                    className="w-full bg-[#121212] hover:bg-[#161616] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#E50924] focus:ring-1 focus:ring-[#E50924]/30 rounded-lg px-4 py-2.5 text-sm text-white placeholder:text-[#555] transition-all focus:outline-none"
+                    className="w-full bg-white hover:border-[#D0D0D0] border border-[#E9E9E9] focus:border-[#B5122A] focus:ring-1 focus:ring-[#B5122A]/25 rounded-[8px] px-4 py-2.5 text-sm text-[#252525] placeholder:text-[#858585] transition-all focus:outline-none"
                   />
                 </div>
               </div>
@@ -804,8 +804,8 @@ export default function ProductEditorDrawer({
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-sm font-bold text-white">Storage & Hardware Configurations</h3>
-                  <p className="text-xs text-[#717171]">Each option can specify individual pricing and SKU</p>
+                  <h3 className="text-sm font-bold text-[#252525]">Storage & Hardware Configurations</h3>
+                  <p className="text-xs text-[#666666]">Each option can specify individual pricing and SKU</p>
                 </div>
                 <button
                   type="button"
@@ -824,7 +824,7 @@ export default function ProductEditorDrawer({
                     ]);
                     setIsDirty(true);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-xs font-semibold text-white border border-white/[0.08]"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-[#F7F7F7] text-xs font-semibold text-[#252525] border border-[#E9E9E9]"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add Variant</span>
@@ -833,9 +833,9 @@ export default function ProductEditorDrawer({
 
               <div className="space-y-3">
                 {variants.map((v, i) => (
-                  <div key={v.id || i} className="p-4 rounded-xl bg-[#121212] border border-white/[0.06] grid grid-cols-1 sm:grid-cols-5 gap-3 items-center">
+                  <div key={v.id || i} className="p-4 rounded-xl bg-white border border-[#E9E9E9] grid grid-cols-1 sm:grid-cols-5 gap-3 items-center">
                     <div>
-                      <label className="block text-[10px] text-[#717171] uppercase mb-1">Variant Name</label>
+                      <label className="block text-[10px] text-[#666666] uppercase mb-1">Variant Name</label>
                       <input
                         type="text"
                         value={v.name}
@@ -846,12 +846,12 @@ export default function ProductEditorDrawer({
                           setIsDirty(true);
                         }}
                         placeholder="256GB"
-                        className="w-full bg-[#1A1A1A] border border-white/[0.06] rounded-lg px-2.5 py-1.5 text-xs text-white"
+                        className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] px-2.5 py-1.5 text-xs text-[#252525]"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[10px] text-[#717171] uppercase mb-1">Price (₹)</label>
+                      <label className="block text-[10px] text-[#666666] uppercase mb-1">Price (₹)</label>
                       <input
                         type="number"
                         value={v.price}
@@ -861,12 +861,12 @@ export default function ProductEditorDrawer({
                           setVariants(updated);
                           setIsDirty(true);
                         }}
-                        className="w-full bg-[#1A1A1A] border border-white/[0.06] rounded-lg px-2.5 py-1.5 text-xs text-white font-mono"
+                        className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] px-2.5 py-1.5 text-xs text-[#252525] font-mono"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[10px] text-[#717171] uppercase mb-1">SKU Code</label>
+                      <label className="block text-[10px] text-[#666666] uppercase mb-1">SKU Code</label>
                       <input
                         type="text"
                         value={v.sku}
@@ -877,12 +877,12 @@ export default function ProductEditorDrawer({
                           setIsDirty(true);
                         }}
                         placeholder="SKU"
-                        className="w-full bg-[#1A1A1A] border border-white/[0.06] rounded-lg px-2.5 py-1.5 text-xs text-white font-mono"
+                        className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] px-2.5 py-1.5 text-xs text-[#252525] font-mono"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[10px] text-[#717171] uppercase mb-1">Available Units</label>
+                      <label className="block text-[10px] text-[#666666] uppercase mb-1">Available Units</label>
                       <input
                         type="number"
                         value={v.stockCount}
@@ -892,7 +892,7 @@ export default function ProductEditorDrawer({
                           setVariants(updated);
                           setIsDirty(true);
                         }}
-                        className="w-full bg-[#1A1A1A] border border-white/[0.06] rounded-lg px-2.5 py-1.5 text-xs text-white font-mono"
+                        className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] px-2.5 py-1.5 text-xs text-[#252525] font-mono"
                       />
                     </div>
 
@@ -903,7 +903,7 @@ export default function ProductEditorDrawer({
                           setVariants(variants.filter((_, idx) => idx !== i));
                           setIsDirty(true);
                         }}
-                        className="p-2 rounded-lg bg-white/[0.03] hover:bg-[#E50924]/10 text-[#666] hover:text-[#E50924] transition-colors"
+                        className="p-2 rounded-lg bg-[#FDECEC]/60 hover:bg-[#FDECEC] text-[#666666] hover:text-[#C62828] transition-colors"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -919,8 +919,8 @@ export default function ProductEditorDrawer({
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-sm font-bold text-white">Chassis & Finish Colors</h3>
-                  <p className="text-xs text-[#717171]">Define hex swatches for client-side live color selector</p>
+                  <h3 className="text-sm font-bold text-[#252525]">Chassis & Finish Colors</h3>
+                  <p className="text-xs text-[#666666]">Define hex swatches for client-side live color selector</p>
                 </div>
                 <button
                   type="button"
@@ -931,7 +931,7 @@ export default function ProductEditorDrawer({
                     ]);
                     setIsDirty(true);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-xs font-semibold text-white border border-white/[0.08]"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-[#F7F7F7] text-xs font-semibold text-[#252525] border border-[#E9E9E9]"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add Finish</span>
@@ -940,7 +940,7 @@ export default function ProductEditorDrawer({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {colorVariants.map((c, i) => (
-                  <div key={i} className="p-3.5 rounded-xl bg-[#121212] border border-white/[0.06] flex items-center justify-between gap-3">
+                  <div key={i} className="p-3.5 rounded-xl bg-white border border-[#E9E9E9] flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 flex-1 min-w-0">
                       <input
                         type="color"
@@ -951,7 +951,7 @@ export default function ProductEditorDrawer({
                           setColorVariants(updated);
                           setIsDirty(true);
                         }}
-                        className="w-8 h-8 rounded-lg bg-transparent border border-white/20 cursor-pointer shrink-0"
+                        className="w-8 h-8 rounded-lg bg-transparent border border-[#D5D5D5] cursor-pointer shrink-0"
                       />
                       <div className="flex-1 min-w-0 space-y-1">
                         <input
@@ -964,9 +964,9 @@ export default function ProductEditorDrawer({
                             setIsDirty(true);
                           }}
                           placeholder="Finish name"
-                          className="w-full bg-[#1A1A1A] border border-white/[0.06] rounded-md px-2 py-1 text-xs text-white font-medium"
+                          className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] px-2 py-1 text-xs text-[#252525] font-medium"
                         />
-                        <div className="text-[10px] text-[#666] font-mono">{c.hex}</div>
+                        <div className="text-[10px] text-[#858585] font-mono">{c.hex}</div>
                       </div>
                     </div>
 
@@ -976,7 +976,7 @@ export default function ProductEditorDrawer({
                         setColorVariants(colorVariants.filter((_, idx) => idx !== i));
                         setIsDirty(true);
                       }}
-                      className="p-1.5 rounded-lg text-[#666] hover:text-[#E50924] transition-colors"
+                      className="p-1.5 rounded-lg text-[#858585] hover:text-[#C62828] transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -990,12 +990,12 @@ export default function ProductEditorDrawer({
           {activeTab === 'images' && (
             <div className="space-y-6">
               {/* Image Input Options */}
-              <div className="p-5 rounded-2xl bg-[#121212] border border-white/[0.08] space-y-4">
+              <div className="p-5 rounded-2xl bg-white border border-[#E9E9E9] space-y-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold text-white uppercase tracking-wider">
+                  <h3 className="text-xs font-bold text-[#252525] uppercase tracking-wider">
                     Add Media to Gallery
                   </h3>
-                  <div className="text-[11px] text-[#888]">
+                  <div className="text-[11px] text-[#666666]">
                     {images.length}/5 Recommended angles added
                   </div>
                 </div>
@@ -1008,7 +1008,7 @@ export default function ProductEditorDrawer({
                       value={urlInput}
                       onChange={(e) => handleValidateUrl(e.target.value)}
                       placeholder="Paste image URL (WebP/PNG/JPG)..."
-                      className="w-full bg-[#181818] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E50924]"
+                      className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] px-3 py-2 text-xs text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white"
                     />
                   </div>
 
@@ -1016,7 +1016,7 @@ export default function ProductEditorDrawer({
                     <select
                       value={urlAngle}
                       onChange={(e) => setUrlAngle(e.target.value as any)}
-                      className="w-full bg-[#181818] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E50924]"
+                      className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] px-3 py-2 text-xs text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white"
                     >
                       <option value="front">Front Angle</option>
                       <option value="back">Back Chassis</option>
@@ -1032,7 +1032,7 @@ export default function ProductEditorDrawer({
                       type="button"
                       onClick={handleAddUrlImage}
                       disabled={!urlInput.trim()}
-                      className="w-full py-2 px-3 rounded-xl bg-[#E50924] hover:bg-[#C8081F] text-white text-xs font-semibold disabled:opacity-40 transition-colors"
+                      className="w-full py-2 px-3 rounded-xl bg-[#B5122A] hover:bg-[#8F1024] text-white text-xs font-semibold disabled:opacity-40 transition-colors"
                     >
                       Add by URL
                     </button>
@@ -1040,17 +1040,17 @@ export default function ProductEditorDrawer({
                 </div>
 
                 {urlPreviewSuccess === false && (
-                  <p className="text-[11px] text-[#FF4D4F] flex items-center gap-1">
+                  <p className="text-[11px] text-[#C62828] flex items-center gap-1">
                     <AlertTriangle className="w-3.5 h-3.5" />
                     Failed to load image preview from URL.
                   </p>
                 )}
 
                 {/* Local Canvas File Upload */}
-                <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between flex-wrap gap-3">
+                <div className="pt-2 border-t border-[#E9E9E9] flex items-center justify-between flex-wrap gap-3">
                   <div>
-                    <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-semibold text-white cursor-pointer transition-colors">
-                      <Upload className="w-3.5 h-3.5 text-[#E50924]" />
+                    <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-[#F7F7F7] border border-[#E9E9E9] text-xs font-semibold text-[#252525] cursor-pointer transition-colors">
+                      <Upload className="w-3.5 h-3.5 text-[#B5122A]" />
                       <span>{isCompressing ? 'Compressing WebP...' : 'Upload Device Image'}</span>
                       <input
                         type="file"
@@ -1060,14 +1060,14 @@ export default function ProductEditorDrawer({
                       />
                     </label>
                   </div>
-                  <div className="text-[11px] text-[#666]">
+                  <div className="text-[11px] text-[#858585]">
                     Auto-compressed to WebP &bull; Max 1400px &bull; Limit 600 KB
                   </div>
                 </div>
               </div>
 
               {errors.images && (
-                <div className="p-3 rounded-xl bg-[#E50924]/10 border border-[#E50924]/20 text-[#FF4D4F] text-xs">
+                <div className="p-3 rounded-xl bg-[#FDECEC] border border-[#C62828]/20 text-[#C62828] text-xs">
                   {errors.images}
                 </div>
               )}
@@ -1079,12 +1079,12 @@ export default function ProductEditorDrawer({
                     key={img.id || idx}
                     className={`relative rounded-xl border p-2 flex flex-col justify-between group transition-all ${
                       img.isPrimary
-                        ? 'border-[#E50924] bg-[#E50924]/5 ring-1 ring-[#E50924]'
-                        : 'border-white/[0.08] bg-[#121212]'
+                        ? 'border-[#B5122A] bg-[#FFF1F2]/60 ring-1 ring-[#B5122A]'
+                        : 'border-[#E9E9E9] bg-white'
                     }`}
                   >
                     {/* Fixed aspect ratio box with object-fit: contain */}
-                    <div className="relative w-full aspect-square rounded-lg bg-[#080808] overflow-hidden flex items-center justify-center mb-2">
+                    <div className="relative w-full aspect-square rounded-lg bg-[#F7F7F7] overflow-hidden flex items-center justify-center mb-2">
                       <Image
                         src={img.url}
                         alt={img.alt || 'Product Image'}
@@ -1097,22 +1097,22 @@ export default function ProductEditorDrawer({
                         }}
                       />
                       {img.isPrimary && (
-                        <span className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded text-[9px] font-bold bg-[#E50924] text-white uppercase tracking-wider">
+                        <span className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded text-[9px] font-bold bg-[#B5122A] text-white uppercase tracking-wider">
                           Primary
                         </span>
                       )}
-                      <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded text-[9px] font-semibold bg-black/80 text-[#AAA] uppercase">
+                      <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded text-[9px] font-semibold bg-white/95 text-[#252525] border border-[#E9E9E9] uppercase">
                         {img.angle}
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between pt-1 border-t border-white/[0.04]">
+                    <div className="flex items-center justify-between pt-1 border-t border-[#EEEEEE]">
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => handleMoveImage(idx, 'up')}
                           disabled={idx === 0}
-                          className="p-1 text-[#666] hover:text-white disabled:opacity-20"
+                          className="p-1 text-[#666666] hover:text-[#252525] disabled:opacity-20"
                           title="Move left"
                         >
                           <ArrowUp className="w-3 h-3 -rotate-90" />
@@ -1121,7 +1121,7 @@ export default function ProductEditorDrawer({
                           type="button"
                           onClick={() => handleMoveImage(idx, 'down')}
                           disabled={idx === images.length - 1}
-                          className="p-1 text-[#666] hover:text-white disabled:opacity-20"
+                          className="p-1 text-[#666666] hover:text-[#252525] disabled:opacity-20"
                           title="Move right"
                         >
                           <ArrowDown className="w-3 h-3 -rotate-90" />
@@ -1133,7 +1133,7 @@ export default function ProductEditorDrawer({
                           <button
                             type="button"
                             onClick={() => handleSetPrimary(idx)}
-                            className="text-[10px] text-[#A1A1A1] hover:text-[#E50924] font-medium"
+                            className="text-[10px] text-[#A1A1A1] hover:text-[#B5122A] font-medium"
                           >
                             Make Primary
                           </button>
@@ -1141,7 +1141,7 @@ export default function ProductEditorDrawer({
                         <button
                           type="button"
                           onClick={() => handleDeleteImage(img.id)}
-                          className="p-1 text-[#666] hover:text-[#FF4D4F]"
+                          className="p-1 text-[#858585] hover:text-[#C62828]"
                           title="Delete"
                         >
                           <Trash2 className="w-3 h-3" />
@@ -1159,13 +1159,13 @@ export default function ProductEditorDrawer({
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-sm font-bold text-white">Technical Specifications Matrix</h3>
-                  <p className="text-xs text-[#717171]">Key-value specifications rendered on the detail page</p>
+                  <h3 className="text-sm font-bold text-[#252525]">Technical Specifications Matrix</h3>
+                  <p className="text-xs text-[#666666]">Key-value specifications rendered on the detail page</p>
                 </div>
                 <button
                   type="button"
                   onClick={handleAddSpec}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-xs font-semibold text-white border border-white/[0.08]"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-[#F7F7F7] text-xs font-semibold text-[#252525] border border-[#E9E9E9]"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add Spec Row</span>
@@ -1180,19 +1180,19 @@ export default function ProductEditorDrawer({
                       value={s.key}
                       onChange={(e) => handleUpdateSpec(i, 'key', e.target.value)}
                       placeholder="Specification (e.g. Display)"
-                      className="w-1/3 bg-[#121212] hover:bg-[#161616] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#E50924] focus:ring-1 focus:ring-[#E50924]/30 rounded-lg px-3.5 py-2 text-xs text-white transition-all focus:outline-none"
+                      className="w-1/3 bg-white hover:border-[#D0D0D0] border border-[#E9E9E9] focus:border-[#B5122A] focus:ring-1 focus:ring-[#B5122A]/25 rounded-[8px] px-3.5 py-2 text-xs text-[#252525] transition-all focus:outline-none"
                     />
                     <input
                       type="text"
                       value={s.value}
                       onChange={(e) => handleUpdateSpec(i, 'value', e.target.value)}
                       placeholder="Value (e.g. 6.7-inch OLED 120Hz)"
-                      className="flex-1 bg-[#121212] hover:bg-[#161616] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#E50924] focus:ring-1 focus:ring-[#E50924]/30 rounded-lg px-3.5 py-2 text-xs text-white transition-all focus:outline-none"
+                      className="flex-1 bg-white hover:border-[#D0D0D0] border border-[#E9E9E9] focus:border-[#B5122A] focus:ring-1 focus:ring-[#B5122A]/25 rounded-[8px] px-3.5 py-2 text-xs text-[#252525] transition-all focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => handleDeleteSpec(i)}
-                      className="p-2 text-[#71717A] hover:text-[#FF4D4F] transition-colors cursor-pointer"
+                      className="p-2 text-[#858585] hover:text-[#C62828] transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -1206,8 +1206,8 @@ export default function ProductEditorDrawer({
           {activeTab === 'highlights' && (
             <div className="space-y-5">
               <div>
-                <h3 className="text-sm font-bold text-white">Editorial Highlights & Badges</h3>
-                <p className="text-xs text-[#717171]">Curated bullet points presented prominently on the product page</p>
+                <h3 className="text-sm font-bold text-[#252525]">Editorial Highlights & Badges</h3>
+                <p className="text-xs text-[#666666]">Curated bullet points presented prominently on the product page</p>
               </div>
 
               <div className="flex items-center gap-2">
@@ -1222,7 +1222,7 @@ export default function ProductEditorDrawer({
                     }
                   }}
                   placeholder="e.g. 5x Optical Telephoto Lens with Sensor Shift..."
-                  className="flex-1 bg-[#121212] hover:bg-[#161616] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#E50924] focus:ring-1 focus:ring-[#E50924]/30 rounded-lg px-4 py-2.5 text-xs text-white placeholder:text-[#555] transition-all focus:outline-none"
+                  className="flex-1 bg-white hover:border-[#D0D0D0] border border-[#E9E9E9] focus:border-[#B5122A] focus:ring-1 focus:ring-[#B5122A]/25 rounded-[8px] px-4 py-2.5 text-xs text-[#252525] placeholder:text-[#858585] transition-all focus:outline-none"
                 />
                 <button
                   type="button"
@@ -1235,15 +1235,15 @@ export default function ProductEditorDrawer({
 
               <div className="space-y-2">
                 {highlights.map((h, i) => (
-                  <div key={i} className="flex items-center justify-between p-3.5 rounded-lg bg-[#121212] border border-white/[0.08]">
-                    <div className="flex items-center gap-2.5 text-xs text-[#D4D4D8]">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#E50924]" />
+                  <div key={i} className="flex items-center justify-between p-3.5 rounded-lg bg-white border border-[#E9E9E9]">
+                    <div className="flex items-center gap-2.5 text-xs text-[#252525]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#B5122A]" />
                       <span>{h}</span>
                     </div>
                     <button
                       type="button"
                       onClick={() => handleDeleteHighlight(i)}
-                      className="p-1 text-[#71717A] hover:text-[#FF4D4F] transition-colors cursor-pointer"
+                      className="p-1 text-[#858585] hover:text-[#C62828] transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1257,15 +1257,15 @@ export default function ProductEditorDrawer({
           {activeTab === 'merchandising' && (
             <div className="space-y-5">
               <div>
-                <h3 className="text-sm font-bold text-white">Homepage Merchandising & Curation</h3>
-                <p className="text-xs text-[#717171]">Toggle device placement across storefront landing sections</p>
+                <h3 className="text-sm font-bold text-[#252525]">Homepage Merchandising & Curation</h3>
+                <p className="text-xs text-[#666666]">Toggle device placement across storefront landing sections</p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <label className="p-4 rounded-xl bg-[#121212] border border-white/[0.08] hover:border-white/[0.15] flex items-center justify-between cursor-pointer transition-colors">
+                <label className="p-4 rounded-xl bg-white border border-[#E9E9E9] hover:border-[#B5122A]/40 flex items-center justify-between cursor-pointer transition-colors">
                   <div>
-                    <span className="text-xs font-bold text-white block">New Launch Flag</span>
-                    <span className="text-[11px] text-[#8E8E93]">Displays in the New Launches section</span>
+                    <span className="text-xs font-bold text-[#252525] block">New Launch Flag</span>
+                    <span className="text-[11px] text-[#666666]">Displays in the New Launches section</span>
                   </div>
                   <input
                     type="checkbox"
@@ -1274,14 +1274,14 @@ export default function ProductEditorDrawer({
                       setIsNewLaunch(e.target.checked);
                       setIsDirty(true);
                     }}
-                    className="w-4 h-4 accent-[#E50924] cursor-pointer"
+                    className="w-4 h-4 accent-[#B5122A] cursor-pointer"
                   />
                 </label>
 
-                <label className="p-4 rounded-xl bg-[#121212] border border-white/[0.08] hover:border-white/[0.15] flex items-center justify-between cursor-pointer transition-colors">
+                <label className="p-4 rounded-xl bg-white border border-[#E9E9E9] hover:border-[#B5122A]/40 flex items-center justify-between cursor-pointer transition-colors">
                   <div>
-                    <span className="text-xs font-bold text-white block">Hero Banner Presentation</span>
-                    <span className="text-[11px] text-[#8E8E93]">Available for hero slide spotlight</span>
+                    <span className="text-xs font-bold text-[#252525] block">Hero Banner Presentation</span>
+                    <span className="text-[11px] text-[#666666]">Available for hero slide spotlight</span>
                   </div>
                   <input
                     type="checkbox"
@@ -1290,14 +1290,14 @@ export default function ProductEditorDrawer({
                       setShowInHero(e.target.checked);
                       setIsDirty(true);
                     }}
-                    className="w-4 h-4 accent-[#E50924] cursor-pointer"
+                    className="w-4 h-4 accent-[#B5122A] cursor-pointer"
                   />
                 </label>
 
-                <label className="p-4 rounded-xl bg-[#121212] border border-white/[0.08] hover:border-white/[0.15] flex items-center justify-between cursor-pointer transition-colors">
+                <label className="p-4 rounded-xl bg-white border border-[#E9E9E9] hover:border-[#B5122A]/40 flex items-center justify-between cursor-pointer transition-colors">
                   <div>
-                    <span className="text-xs font-bold text-white block">Featured Device</span>
-                    <span className="text-[11px] text-[#8E8E93]">Pinned on catalog recommendations</span>
+                    <span className="text-xs font-bold text-[#252525] block">Featured Device</span>
+                    <span className="text-[11px] text-[#666666]">Pinned on catalog recommendations</span>
                   </div>
                   <input
                     type="checkbox"
@@ -1306,14 +1306,14 @@ export default function ProductEditorDrawer({
                       setIsFeatured(e.target.checked);
                       setIsDirty(true);
                     }}
-                    className="w-4 h-4 accent-[#E50924] cursor-pointer"
+                    className="w-4 h-4 accent-[#B5122A] cursor-pointer"
                   />
                 </label>
 
-                <label className="p-4 rounded-xl bg-[#121212] border border-white/[0.08] hover:border-white/[0.15] flex items-center justify-between cursor-pointer transition-colors">
+                <label className="p-4 rounded-xl bg-white border border-[#E9E9E9] hover:border-[#B5122A]/40 flex items-center justify-between cursor-pointer transition-colors">
                   <div>
-                    <span className="text-xs font-bold text-white block">Best Seller Badge</span>
-                    <span className="text-[11px] text-[#8E8E93]">Shows luxury bestseller badge</span>
+                    <span className="text-xs font-bold text-[#252525] block">Best Seller Badge</span>
+                    <span className="text-[11px] text-[#666666]">Shows luxury bestseller badge</span>
                   </div>
                   <input
                     type="checkbox"
@@ -1322,14 +1322,14 @@ export default function ProductEditorDrawer({
                       setIsBestSeller(e.target.checked);
                       setIsDirty(true);
                     }}
-                    className="w-4 h-4 accent-[#E50924] cursor-pointer"
+                    className="w-4 h-4 accent-[#B5122A] cursor-pointer"
                   />
                 </label>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#8E8E93] uppercase tracking-[0.08em] mb-1.5">
+                  <label className="block text-[11px] font-semibold text-[#666666] uppercase tracking-[0.08em] mb-1.5">
                     Curated Collection
                   </label>
                   <select
@@ -1338,18 +1338,18 @@ export default function ProductEditorDrawer({
                       setCollection(e.target.value);
                       setIsDirty(true);
                     }}
-                    className="w-full bg-[#121212] hover:bg-[#161616] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#E50924] focus:ring-1 focus:ring-[#E50924]/30 rounded-lg px-4 py-2.5 text-sm text-white transition-all focus:outline-none"
+                    className="w-full bg-white hover:border-[#D0D0D0] border border-[#E9E9E9] focus:border-[#B5122A] focus:ring-1 focus:ring-[#B5122A]/25 rounded-[8px] px-4 py-2.5 text-sm text-[#252525] transition-all focus:outline-none"
                   >
-                    <option value="flagship" className="bg-[#181818] text-white">Flagship Smartphones</option>
-                    <option value="everyday" className="bg-[#181818] text-white">Everyday Essentials</option>
-                    <option value="audio" className="bg-[#181818] text-white">Premium Audio</option>
-                    <option value="smart-living" className="bg-[#181818] text-white">Smart Living & Wearables</option>
-                    <option value="accessories" className="bg-[#181818] text-white">Accessories & Peripherals</option>
+                    <option value="flagship" className="bg-white text-[#252525]">Flagship Smartphones</option>
+                    <option value="everyday" className="bg-white text-[#252525]">Everyday Essentials</option>
+                    <option value="audio" className="bg-white text-[#252525]">Premium Audio</option>
+                    <option value="smart-living" className="bg-white text-[#252525]">Smart Living & Wearables</option>
+                    <option value="accessories" className="bg-white text-[#252525]">Accessories & Peripherals</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#8E8E93] uppercase tracking-[0.08em] mb-1.5">
+                  <label className="block text-[11px] font-semibold text-[#666666] uppercase tracking-[0.08em] mb-1.5">
                     Sort Order Priority
                   </label>
                   <input
@@ -1360,7 +1360,7 @@ export default function ProductEditorDrawer({
                       setIsDirty(true);
                     }}
                     placeholder="1 (Highest priority)"
-                    className="w-full bg-[#121212] hover:bg-[#161616] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#E50924] focus:ring-1 focus:ring-[#E50924]/30 rounded-lg px-4 py-2.5 text-sm text-white font-mono placeholder:text-[#555] transition-all focus:outline-none"
+                    className="w-full bg-white hover:border-[#D0D0D0] border border-[#E9E9E9] focus:border-[#B5122A] focus:ring-1 focus:ring-[#B5122A]/25 rounded-[8px] px-4 py-2.5 text-sm text-[#252525] font-mono placeholder:text-[#858585] transition-all focus:outline-none"
                   />
                 </div>
               </div>
@@ -1372,7 +1372,7 @@ export default function ProductEditorDrawer({
             <div className="space-y-6">
               <div className="space-y-4">
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#8E8E93] uppercase tracking-[0.08em] mb-1.5">
+                  <label className="block text-[11px] font-semibold text-[#666666] uppercase tracking-[0.08em] mb-1.5">
                     Meta Title
                   </label>
                   <input
@@ -1383,12 +1383,12 @@ export default function ProductEditorDrawer({
                       setIsDirty(true);
                     }}
                     placeholder={`${name || 'Product'} | Saitronics Showroom`}
-                    className="w-full bg-[#121212] hover:bg-[#161616] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#E50924] focus:ring-1 focus:ring-[#E50924]/30 rounded-lg px-4 py-2.5 text-sm text-white placeholder:text-[#555] transition-all focus:outline-none"
+                    className="w-full bg-white hover:border-[#D0D0D0] border border-[#E9E9E9] focus:border-[#B5122A] focus:ring-1 focus:ring-[#B5122A]/25 rounded-[8px] px-4 py-2.5 text-sm text-[#252525] placeholder:text-[#858585] transition-all focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#8E8E93] uppercase tracking-[0.08em] mb-1.5">
+                  <label className="block text-[11px] font-semibold text-[#666666] uppercase tracking-[0.08em] mb-1.5">
                     Meta Description
                   </label>
                   <textarea
@@ -1399,18 +1399,18 @@ export default function ProductEditorDrawer({
                       setIsDirty(true);
                     }}
                     placeholder="Search engine summary..."
-                    className="w-full bg-[#121212] hover:bg-[#161616] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#E50924] focus:ring-1 focus:ring-[#E50924]/30 rounded-lg p-3.5 text-sm text-white placeholder:text-[#555] transition-all focus:outline-none resize-y"
+                    className="w-full bg-white hover:border-[#D0D0D0] border border-[#E9E9E9] focus:border-[#B5122A] focus:ring-1 focus:ring-[#B5122A]/25 rounded-[8px] p-3.5 text-sm text-[#252525] placeholder:text-[#858585] transition-all focus:outline-none resize-y"
                   />
                 </div>
               </div>
 
               {/* Live Preview Card Mirroring Storefront ProductCard */}
-              <div className="pt-4 border-t border-white/[0.08]">
-                <h4 className="text-xs font-bold text-white uppercase tracking-wider mb-3">
+              <div className="pt-4 border-t border-[#E9E9E9]">
+                <h4 className="text-xs font-bold text-[#252525] uppercase tracking-wider mb-3">
                   Live Storefront Card Preview
                 </h4>
-                <div className="max-w-xs mx-auto p-4 rounded-2xl bg-[#0F0F0F] border border-white/[0.08] shadow-2xl">
-                  <div className="relative aspect-square w-full rounded-xl bg-[#080808] overflow-hidden mb-3 flex items-center justify-center">
+                <div className="max-w-xs mx-auto p-4 rounded-2xl bg-white border border-[#E9E9E9] shadow-sm">
+                  <div className="relative aspect-square w-full rounded-xl bg-[#F7F7F7] overflow-hidden mb-3 flex items-center justify-center">
                     <Image
                       src={images[0]?.url || '/products/apple/iphone-15-pro-max/front.webp'}
                       alt={name || 'Preview'}
@@ -1419,29 +1419,29 @@ export default function ProductEditorDrawer({
                       unoptimized
                     />
                     {isNewLaunch && (
-                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded text-[10px] font-bold bg-[#E50924] text-white uppercase">
+                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded text-[10px] font-bold bg-[#B5122A] text-white uppercase">
                         New Launch
                       </span>
                     )}
                   </div>
 
-                  <div className="text-[10px] text-[#717171] uppercase font-bold tracking-wider">
+                  <div className="text-[10px] text-[#666666] uppercase font-bold tracking-wider">
                     {brand || 'Brand'} &bull; {category || 'Category'}
                   </div>
-                  <h5 className="text-sm font-bold text-white truncate mt-0.5">
+                  <h5 className="text-sm font-bold text-[#252525] truncate mt-0.5">
                     {name || 'Device Title'}
                   </h5>
-                  <p className="text-[11px] text-[#888] line-clamp-1 mt-1">
+                  <p className="text-[11px] text-[#666666] line-clamp-1 mt-1">
                     {shortDescription || 'Short specification highlights'}
                   </p>
 
                   <div className="mt-3 flex items-center justify-between">
                     <div>
-                      <span className="text-sm font-black text-white">
+                      <span className="text-sm font-bold text-[#252525]">
                         ₹{price.toLocaleString('en-IN')}
                       </span>
                       {originalPrice && originalPrice > price && (
-                        <span className="text-xs text-[#666] line-through ml-2">
+                        <span className="text-xs text-[#858585] line-through ml-2">
                           ₹{originalPrice.toLocaleString('en-IN')}
                         </span>
                       )}

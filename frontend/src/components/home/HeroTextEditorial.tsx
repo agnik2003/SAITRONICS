@@ -19,7 +19,6 @@ export default function HeroTextEditorial({
   slideIndex,
   reducedMotion = false,
 }: HeroTextEditorialProps) {
-  // Parse numeric price for count-up animation
   const numericPrice = parseInt(slide.price?.replace(/[^0-9]/g, '') || '0', 10);
   const [displayPrice, setDisplayPrice] = useState(numericPrice);
 
@@ -29,14 +28,13 @@ export default function HeroTextEditorial({
       return;
     }
 
-    const durationMs = 600;
+    const durationMs = 500;
     const startTimestamp = performance.now();
     let frameId: number;
 
     const animateCounter = (now: number) => {
       const elapsed = now - startTimestamp;
       const progress = Math.min(1, elapsed / durationMs);
-      // Ease out cubic
       const easedProgress = 1 - Math.pow(1 - progress, 3);
       const current = Math.round(numericPrice * easedProgress);
       setDisplayPrice(current);
@@ -52,7 +50,6 @@ export default function HeroTextEditorial({
 
   const formattedDisplayPrice = `₹${displayPrice.toLocaleString('en-IN')}`;
 
-  // Ensure every slide features a prominent NEW LAUNCH beacon paired with its architectural tagline
   const eyebrowRaw = slide.eyebrow || 'FLAGSHIP ARCHITECTURE';
   const cleanedEyebrow = eyebrowRaw
     .replace(/NEW\s*LAUNCH/gi, '')
@@ -61,174 +58,117 @@ export default function HeroTextEditorial({
   const subBadgeText = cleanedEyebrow || 'FLAGSHIP ARCHITECTURE';
 
   return (
-    <div className="flex flex-col justify-center min-h-[400px] xs:min-h-[430px] sm:min-h-[460px] lg:min-h-[500px] text-left">
+    <div className="flex flex-col justify-center min-h-[380px] xs:min-h-[410px] sm:min-h-[440px] lg:min-h-[470px] text-left">
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.div
           key={`content-${slide.id || slideIndex}`}
-          initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 14 }}
+          initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
           animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
           exit={
             reducedMotion
               ? { opacity: 0 }
-              : { opacity: 0, y: -14, transition: { duration: 0.28, ease: EASE_OUT } }
+              : { opacity: 0, y: -12, transition: { duration: 0.24, ease: EASE_OUT } }
           }
-          transition={{ duration: 0.55, ease: EASE_OUT }}
-          className="space-y-3 sm:space-y-4 lg:space-y-5"
+          transition={{ duration: 0.45, ease: EASE_OUT }}
+          className="space-y-4 sm:space-y-5"
         >
-          {/* 1. EYE-CATCHING NEW LAUNCH ILLUMINATED BEACON */}
-          <div className="overflow-hidden">
-            <motion.div
-              initial={reducedMotion ? {} : { y: 20, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              transition={{ duration: 0.45, ease: EASE_OUT }}
-              className="inline-flex items-center"
-            >
-              <div className="inline-flex items-center gap-2 sm:gap-2.5 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full bg-gradient-to-r from-[#E50924]/25 via-[#1A0A0C] to-[#121212] border border-[#E50924]/60 shadow-[0_0_20px_rgba(229,9,36,0.35)]">
-                {/* Radiant Glowing LED Beacon with Ping Ripple */}
-                <span className="relative flex h-2.5 w-2.5 shrink-0">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#FF3048] opacity-80" />
-                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#E50924] shadow-[0_0_10px_#FF3048]" />
-                </span>
-
-                {/* Primary High-Impact "NEW LAUNCH" Badge Text */}
-                <span className="text-[11px] sm:text-xs font-black uppercase tracking-[0.22em] text-[#FF3048] drop-shadow-[0_0_8px_rgba(229,9,36,0.5)]">
-                  NEW LAUNCH
-                </span>
-
-                {subBadgeText && (
-                  <>
-                    <span className="w-1 h-1 rounded-full bg-white/40 shrink-0" />
-                    <span className="text-[10px] sm:text-[11px] font-mono uppercase tracking-[0.16em] text-white/90 font-bold">
-                      {subBadgeText}
-                    </span>
-                  </>
-                )}
-              </div>
-            </motion.div>
-          </div>
-
-          {/* 2. MASSIVE HEADLINE (EDITORIAL MASK REVEAL WITH DRAWN UNDERLINE) */}
-          <div className="space-y-2">
-            <div className="overflow-hidden">
-              <motion.h1
-                initial={reducedMotion ? {} : { y: '100%' }}
-                animate={{ y: '0%' }}
-                transition={{ duration: 0.55, ease: EASE_OUT, delay: 0.08 }}
-                className="font-heading text-2xl xs:text-3xl sm:text-5xl lg:text-7xl font-extrabold tracking-tight text-white leading-[1.06]"
-              >
-                <span>{slide.title} </span>
-                <span className="relative inline-block text-[#E50924]">
-                  {slide.highlight}
-                  {/* Underline drawing in left-to-right */}
-                  {!reducedMotion && (
-                    <motion.span
-                      initial={{ scaleX: 0 }}
-                      animate={{ scaleX: 1 }}
-                      transition={{ duration: 0.45, delay: 0.35, ease: EASE_OUT }}
-                      className="absolute left-0 -bottom-1 sm:-bottom-2 w-full h-[3px] sm:h-[4px] bg-[#E50924] origin-left rounded-full shadow-[0_0_10px_#E50924]"
-                    />
-                  )}
-                </span>
-              </motion.h1>
-            </div>
-
-            {/* PROMINENT LUXURY MODEL NAME SHOWCASE */}
-            <div className="overflow-hidden pt-1.5 sm:pt-2.5">
-              <motion.div
-                initial={reducedMotion ? {} : { y: 20, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ duration: 0.5, ease: EASE_OUT, delay: 0.16 }}
-                className="inline-flex flex-wrap items-center gap-2 sm:gap-3 px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg bg-gradient-to-r from-white/[0.08] to-white/[0.02] border border-white/[0.12] shadow-lg shadow-black/40 backdrop-blur-md"
-              >
-                {/* Brand Tag Emblem */}
-                <span className="px-2.5 py-1 rounded bg-gradient-to-r from-[#E50924] to-[#B90820] text-white text-[10px] sm:text-xs font-mono font-black tracking-widest uppercase shadow-md shadow-[#E50924]/40 shrink-0">
-                  {slide.brand || 'FLAGSHIP'}
-                </span>
-
-                {/* Large High-Contrast Model Name */}
-                <h2 className="text-base xs:text-lg sm:text-2xl lg:text-3xl font-heading font-black text-white tracking-tight leading-snug drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)]">
-                  {slide.subtitle}
-                </h2>
-              </motion.div>
+          {/* 1. CLEAN CHERRY RED LAUNCH BADGE */}
+          <div className="inline-flex items-center">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-[6px] bg-[#FFF1F2] border border-[#B5122A]/20">
+              <span className="w-2 h-2 rounded-full bg-[#B5122A] shrink-0" />
+              <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#B5122A]">
+                New Launch
+              </span>
+              {subBadgeText && (
+                <>
+                  <span className="w-1 h-1 rounded-full bg-[#B5122A]/30 shrink-0" />
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#666666]">
+                    {subBadgeText}
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
-          {/* 3. DESCRIPTIVE STORY */}
-          <div className="overflow-hidden max-w-xl">
-            <motion.p
-              initial={reducedMotion ? {} : { y: '100%', opacity: 0 }}
-              animate={{ y: '0%', opacity: 1 }}
-              transition={{ duration: 0.5, ease: EASE_OUT, delay: 0.22 }}
-              className="text-xs sm:text-sm text-[#8E8E93] leading-relaxed line-clamp-3 sm:line-clamp-none font-sans"
-            >
-              {slide.description}
-            </motion.p>
+          {/* 2. EDITORIAL HEADLINE & PROMINENT MODEL TITLE */}
+          <div className="space-y-2.5">
+            <h1 className="font-heading text-3xl xs:text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-[#252525] leading-[1.08]">
+              <span>{slide.title} </span>
+              <span className="relative inline-block text-[#B5122A]">
+                {slide.highlight}
+                <span className="block w-full h-[3px] bg-[#B5122A]/85 rounded-full mt-1" />
+              </span>
+            </h1>
+
+            {/* Brand & Model Showcase Strip */}
+            <div className="pt-1 flex flex-wrap items-center gap-2.5">
+              <span className="px-2.5 py-1 rounded-[5px] bg-[#B5122A] text-white text-[11px] font-bold tracking-wider uppercase shrink-0">
+                {slide.brand || 'FLAGSHIP'}
+              </span>
+              <h2 className="text-base xs:text-lg sm:text-xl lg:text-2xl font-heading font-bold text-[#252525] tracking-tight">
+                {slide.subtitle}
+              </h2>
+            </div>
           </div>
+
+          {/* 3. DESCRIPTION */}
+          <p className="text-xs sm:text-sm text-[#666666] leading-relaxed max-w-xl line-clamp-3 sm:line-clamp-none font-sans">
+            {slide.description}
+          </p>
 
           {/* 4. TECHNICAL SPEC CHIPS */}
           {slide.specs && slide.specs.length > 0 && (
-            <motion.div
-              initial={reducedMotion ? {} : { opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, ease: EASE_OUT, delay: 0.28 }}
-              className="flex flex-wrap items-center gap-1.5 sm:gap-2 pt-0.5"
-            >
+            <div className="flex flex-wrap items-center gap-2">
               {slide.specs.map((spec) => (
                 <span
                   key={spec}
-                  className="px-2 py-1 sm:px-3 sm:py-1.5 rounded-[2px] bg-[#141414] border border-white/[0.08] text-[9px] sm:text-[11px] font-mono text-[#D4D4D8] shadow-sm hover:border-white/20 transition-colors"
+                  className="px-3 py-1.5 rounded-[6px] bg-[#F7F7F7] border border-[#E9E9E9] text-xs font-medium text-[#252525]"
                 >
                   {spec}
                 </span>
               ))}
-            </motion.div>
+            </div>
           )}
 
-          {/* 5. PRICING & CTA BUTTON */}
-          <motion.div
-            initial={reducedMotion ? {} : { opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, ease: EASE_OUT, delay: 0.32 }}
-            className="pt-1 sm:pt-2 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-8"
-          >
-            {/* Showroom Price Section */}
+          {/* 5. PRICING & PRIMARY ACTION */}
+          <div className="pt-2 flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-8">
             <div>
-              <span className="text-[9px] sm:text-[10px] uppercase tracking-wider text-[#71717A] block font-semibold">
+              <span className="text-[11px] uppercase tracking-wider text-[#666666] block font-semibold">
                 Showroom Price
               </span>
-              <div className="flex items-baseline gap-2 mt-0.5">
-                <span className="font-heading text-xl sm:text-3xl font-black text-white tabular-nums tracking-tight">
+              <div className="flex items-baseline gap-2.5 mt-0.5">
+                <span className="font-heading text-2xl sm:text-3xl font-extrabold text-[#B5122A] tabular-nums tracking-tight">
                   {formattedDisplayPrice}
                 </span>
                 {slide.originalPrice && (
-                  <span className="text-xs text-[#71717A] line-through font-mono hidden xs:inline">
+                  <span className="text-xs sm:text-sm text-[#858585] line-through tabular-nums">
                     {slide.originalPrice}
                   </span>
                 )}
                 {slide.discount && (
-                  <motion.span
-                    initial={reducedMotion ? {} : { scale: 0.82 }}
-                    animate={{ scale: 1 }}
-                    transition={{ delay: 0.38, duration: 0.3, ease: EASE_OUT }}
-                    className="px-2 py-0.5 rounded-[2px] bg-[#E50924]/20 border border-[#E50924]/40 text-[#FF3048] text-[10px] font-extrabold uppercase tracking-wider"
-                  >
+                  <span className="px-2 py-0.5 rounded-[5px] bg-[#FFF1F2] border border-[#B5122A]/20 text-[#B5122A] text-[11px] font-bold uppercase">
                     {slide.discount}
-                  </motion.span>
+                  </span>
                 )}
               </div>
             </div>
 
-            {/* Glowing Action Button */}
-            <div>
+            <div className="flex items-center gap-3">
               <Link
                 href={slide.buttonLink || `/products/${slide.slug}`}
-                className="btn-primary text-xs sm:text-xs tracking-wider font-bold py-3 px-5 sm:py-3.5 sm:px-7 shadow-xl shadow-[#E50924]/30 hover:shadow-[#E50924]/50 group"
+                className="btn-primary text-xs font-semibold py-3.5 px-6 group"
               >
                 <span>{slide.buttonText || 'Discover Device'}</span>
-                <ArrowRight className="w-4 h-4 ml-1 transition-transform group-hover:translate-x-1" />
+                <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+              </Link>
+              <Link
+                href="/products"
+                className="btn-secondary hidden xs:inline-flex text-xs font-semibold py-3.5 px-5"
+              >
+                All Models
               </Link>
             </div>
-          </motion.div>
+          </div>
         </motion.div>
       </AnimatePresence>
     </div>

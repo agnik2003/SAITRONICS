@@ -1,8 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ShieldCheck, Lock, User, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
+import Link from 'next/link';
+import { Lock, User, ArrowRight, AlertCircle, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { useAdminSessionStore } from '@/store/adminSessionStore';
+import SaitronicsLogo from '@/components/ui/SaitronicsLogo';
 import toast from 'react-hot-toast';
 
 export default function AdminLogin() {
@@ -36,44 +38,36 @@ export default function AdminLogin() {
   };
 
   return (
-    <div className="min-h-screen bg-[#060606] flex items-center justify-center p-4 relative overflow-hidden">
-      {/* Background radial glow */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-[#E50924]/5 blur-[140px] pointer-events-none rounded-full" />
-      <div className="absolute top-0 right-0 w-96 h-96 bg-white/[0.02] blur-[100px] pointer-events-none" />
-
+    <div className="min-h-screen bg-[#F7F7F7] flex items-center justify-center p-4">
       <div className="relative w-full max-w-md">
         {/* Brand Card Header */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-[#1C1C1C] to-[#0D0D0D] border border-white/[0.08] shadow-2xl mb-4">
-            <ShieldCheck className="w-7 h-7 text-[#E50924]" />
+        <div className="text-center mb-7">
+          <div className="flex justify-center mb-3">
+            <SaitronicsLogo href="/" size="lg" subtitle="Control Center" />
           </div>
-          <div className="flex items-center justify-center gap-2 mb-1">
-            <span className="text-xl font-black tracking-[0.25em] text-white uppercase">SAITRONICS</span>
-            <span className="px-2 py-0.5 text-[10px] font-bold tracking-widest uppercase bg-[#E50924]/15 text-[#E50924] border border-[#E50924]/30 rounded">
-              CONTROL
+          <div className="inline-flex items-center gap-2">
+            <span className="px-2.5 py-0.5 text-[10px] font-bold tracking-wider uppercase bg-[#FFF1F2] text-[#B5122A] border border-[#B5122A]/20 rounded-[5px]">
+              Retail Management Portal
             </span>
           </div>
-          <p className="text-xs text-[#7A7A7A] uppercase tracking-wider font-medium">
-            Flagship Retail Management Portal
-          </p>
         </div>
 
         {/* Login Panel */}
-        <div className="bg-[#0E0E0E] border border-white/[0.08] rounded-2xl p-7 shadow-2xl backdrop-blur-xl">
+        <div className="bg-white border border-[#E9E9E9] rounded-[10px] p-7 sm:p-8 shadow-[0_8px_24px_rgba(0,0,0,0.05)]">
           <form onSubmit={handleLogin} className="space-y-5">
             {error && (
-              <div className="flex items-center gap-2.5 p-3.5 rounded-lg bg-[#E50924]/10 border border-[#E50924]/20 text-[#FF4D4F] text-xs">
-                <AlertCircle className="w-4 h-4 shrink-0 text-[#E50924]" />
+              <div className="flex items-center gap-2.5 p-3.5 rounded-[8px] bg-[#FDECEC] border border-[#C62828]/25 text-[#C62828] text-xs font-medium">
+                <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{error}</span>
               </div>
             )}
 
             <div>
-              <label className="block text-[11px] font-semibold tracking-wider text-[#A1A1A1] uppercase mb-2">
+              <label className="block text-[11px] font-bold tracking-wider text-[#666666] uppercase mb-2">
                 Administrator Identifier
               </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#555]">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#858585]">
                   <User className="w-4 h-4" />
                 </div>
                 <input
@@ -83,17 +77,17 @@ export default function AdminLogin() {
                   placeholder="Enter admin ID"
                   required
                   autoFocus
-                  className="w-full bg-[#141414] border border-white/[0.08] rounded-xl pl-10 pr-4 py-3 text-sm text-white placeholder-[#4A4A4A] focus:outline-none focus:border-[#E50924] focus:ring-1 focus:ring-[#E50924] transition-all"
+                  className="w-full bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] pl-10 pr-4 py-3 text-sm text-[#252525] placeholder-[#858585] focus:bg-white focus:outline-none focus:border-[#B5122A] focus:ring-2 focus:ring-[#B5122A]/15 transition-all"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold tracking-wider text-[#A1A1A1] uppercase mb-2">
+              <label className="block text-[11px] font-bold tracking-wider text-[#666666] uppercase mb-2">
                 Secure Passcode
               </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#555]">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#858585]">
                   <Lock className="w-4 h-4" />
                 </div>
                 <input
@@ -102,7 +96,7 @@ export default function AdminLogin() {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter passcode"
                   required
-                  className="w-full bg-[#141414] border border-white/[0.08] rounded-xl pl-10 pr-4 py-3 text-sm text-white placeholder-[#4A4A4A] focus:outline-none focus:border-[#E50924] focus:ring-1 focus:ring-[#E50924] transition-all"
+                  className="w-full bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] pl-10 pr-4 py-3 text-sm text-[#252525] placeholder-[#858585] focus:bg-white focus:outline-none focus:border-[#B5122A] focus:ring-2 focus:ring-[#B5122A]/15 transition-all"
                 />
               </div>
             </div>
@@ -110,7 +104,7 @@ export default function AdminLogin() {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full flex items-center justify-center gap-2 bg-[#E50924] hover:bg-[#C8081F] active:scale-[0.99] text-white font-semibold py-3.5 px-4 rounded-xl text-sm tracking-wide transition-all shadow-lg shadow-[#E50924]/20 disabled:opacity-50"
+              className="w-full flex items-center justify-center gap-2 bg-[#B5122A] hover:bg-[#8F1024] active:scale-[0.99] text-white font-semibold py-3.5 px-4 rounded-[6px] text-sm tracking-wide transition-all shadow-sm disabled:opacity-50 cursor-pointer"
             >
               {isLoading ? (
                 <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -124,34 +118,35 @@ export default function AdminLogin() {
           </form>
 
           {/* Discreet Demo Credential Hint */}
-          <div className="mt-6 pt-5 border-t border-white/[0.06] text-center">
-            <div className="flex items-center justify-center gap-1.5 text-xs text-[#6E6E6E] mb-2.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-              <span>Demo access credentials pre-configured:</span>
+          <div className="mt-6 pt-5 border-t border-[#EEEEEE] text-center">
+            <div className="flex items-center justify-center gap-1.5 text-xs text-[#666666] mb-2.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#198754]" />
+              <span>Demo access: admin / credentials pre-configured</span>
             </div>
             <button
               type="button"
               onClick={handleUseDemo}
-              className="group inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.06] hover:border-white/10 text-xs text-[#B5B5B5] transition-all"
+              className="group inline-flex items-center gap-2 px-3.5 py-1.5 rounded-[6px] bg-[#F7F7F7] hover:bg-[#FFF1F2] border border-[#E9E9E9] hover:border-[#B5122A]/30 text-xs text-[#252525] transition-all cursor-pointer"
             >
-              <span className="font-mono text-white group-hover:text-[#E50924] transition-colors">
+              <span className="font-mono font-semibold text-[#252525] group-hover:text-[#B5122A] transition-colors">
                 saitronics
               </span>
-              <span className="text-[#555]">/</span>
-              <span className="font-mono text-white group-hover:text-[#E50924] transition-colors">
+              <span className="text-[#858585]">/</span>
+              <span className="font-mono font-semibold text-[#252525] group-hover:text-[#B5122A] transition-colors">
                 saitronics
               </span>
-              <span className="text-[10px] text-[#666] ml-1 uppercase tracking-wider font-semibold">
+              <span className="text-[10px] text-[#666666] ml-1 uppercase tracking-wider font-semibold">
                 (Click to autofill)
               </span>
             </button>
           </div>
         </div>
 
-        {/* Security Notice */}
-        <p className="text-center text-[11px] text-[#4A4A4A] mt-6 tracking-wide">
-          Saitronics Luxury Retail Systems &copy; 2026. Authorized showroom access only.
-        </p>
+        <div className="mt-5 text-center">
+          <Link href="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#666666] hover:text-[#B5122A] transition-colors">
+            <ArrowLeft className="w-3.5 h-3.5" /> Return to Storefront
+          </Link>
+        </div>
       </div>
     </div>
   );

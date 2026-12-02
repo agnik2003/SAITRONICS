@@ -3,22 +3,20 @@
 import Link from 'next/link';
 import { useState, useEffect, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { 
-  ShoppingCart, Heart, Search, Menu, User, ShieldCheck, 
-  ChevronDown, MapPin, Phone, Package, Tag, LayoutGrid,
-  Clock, X, ArrowRight, Store
+import {
+  ShoppingCart, Heart, Search, Menu, User,
+  ChevronDown, Package, X
 } from 'lucide-react';
 import { useCartStore } from '@/store/cartStore';
 import { useWishlistStore } from '@/store/wishlistStore';
 import { useSiteContentStore } from '@/store/siteContentStore';
-import { useStoreSettingsStore } from '@/store/storeSettingsStore';
-import { useTaxonomyStore } from '@/store/taxonomyStore';
+import SaitronicsLogo from '@/components/ui/SaitronicsLogo';
 import MobileMenu from './MobileMenu';
 
 const navigationLinks = [
   { name: 'Home', href: '/' },
-  { 
-    name: 'Smartphones', 
+  {
+    name: 'Smartphones',
     href: '/category/smartphones',
     children: [
       { name: 'All Flagships', href: '/category/smartphones', desc: 'Browse all verified smartphones' },
@@ -29,24 +27,10 @@ const navigationLinks = [
     ]
   },
   { name: 'Laptops', href: '/category/laptops' },
-  { name: 'Tablets', href: '/category/tablets' },
   { name: 'Audio', href: '/category/audio' },
-  { name: 'Smartwatches', href: '/category/smartwatches' },
   { name: 'Accessories', href: '/category/accessories' },
-  { name: 'New Launches', href: '/products?filter=new' },
-];
-
-const allCategoriesList = [
-  { name: 'Smartphones & Flagships', href: '/category/smartphones', count: '10 Models' },
-  { name: 'Apple iPhones', href: '/category/iphones', count: 'Pro & Pro Max' },
-  { name: 'Android Flagships', href: '/category/android-phones', count: '8 Flagships' },
-  { name: 'Laptops & MacBooks', href: '/category/laptops', count: 'M3 & OLED' },
-  { name: 'Tablets & iPads', href: '/category/tablets', count: 'M4 Tandem OLED' },
-  { name: 'Headphones & ANC', href: '/category/audio', count: 'Hi-Res Wireless' },
-  { name: 'Spatial Earbuds', href: '/category/audio', count: 'Adaptive Audio' },
-  { name: 'Smartwatches', href: '/category/smartwatches', count: 'Titanium & Sapphire' },
-  { name: 'Hi-Fi Speakers', href: '/category/audio', count: 'Marshall & Studio' },
-  { name: 'Fast Chargers & GaN', href: '/category/accessories', count: '240W Multi-Port' },
+  { name: 'All Products', href: '/products' },
+  { name: 'Contact', href: '/contact' },
 ];
 
 const popularSearches = [
@@ -62,35 +46,30 @@ export default function Header() {
   const router = useRouter();
   const pathname = usePathname();
   const siteContent = useSiteContentStore((state) => state.content);
-  const settings = useStoreSettingsStore((state) => state.settings);
-  const categories = useTaxonomyStore((state) => state.categories);
 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isHeaderVisible, setIsHeaderVisible] = useState(true);
   const [isScrolledPastTop, setIsScrolledPastTop] = useState(false);
   const lastScrollYRef = useRef(0);
+
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedSearchCategory, setSelectedSearchCategory] = useState('all');
-  const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
-  const [isAllCategoriesOpen, setIsAllCategoriesOpen] = useState(false);
 
   const closeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const cartCount = useCartStore(state => state.items.reduce((acc, i) => acc + i.quantity, 0));
-  const cartSubtotal = useCartStore(state => state.items.reduce((acc, i) => acc + i.product.price * i.quantity, 0));
   const wishlistCount = useWishlistStore(state => state.items.length);
 
-
-
-  // Smart Headroom Navbar: Hides smoothly on scroll down, reveals instantly on scroll up
+  // Smart Headroom Navbar: Hides smoothly on scroll down, reveals on scroll up
   useEffect(() => {
     let ticking = false;
 
     const handleScroll = () => {
-      if (isMobileMenuOpen || isSearchFocused) return;
+      if (isMobileMenuOpen || isSearchOpen) return;
       const currentScrollY = window.scrollY;
 
       if (!ticking) {
@@ -101,16 +80,12 @@ export default function Header() {
           setIsScrolledPastTop(currentScrollY > 40);
 
           if (currentScrollY <= 20) {
-            // At the top of the page: always visible
             setIsHeaderVisible(true);
           } else if (diff > 8 && currentScrollY > 80) {
-            // Scrolling down: hide navbar
             setIsHeaderVisible(false);
             setActiveDropdown(null);
             setIsAccountOpen(false);
-            setIsAllCategoriesOpen(false);
           } else if (diff < -5) {
-            // Scrolling up even slightly: reveal navbar immediately
             setIsHeaderVisible(true);
           }
 
@@ -123,13 +98,18 @@ export default function Header() {
 
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
-  }, [isMobileMenuOpen, isSearchFocused]);
+  }, [isMobileMenuOpen, isSearchOpen]);
 
-  // Close search suggestions on click outside
+  useEffect(() => {
+    if (isSearchOpen) {
+      setTimeout(() => searchInputRef.current?.focus(), 60);
+    }
+  }, [isSearchOpen]);
+
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (searchContainerRef.current && !searchContainerRef.current.contains(e.target as Node)) {
-        setIsSearchFocused(false);
+        setIsSearchOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -157,411 +137,111 @@ export default function Header() {
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!searchQuery.trim() && selectedSearchCategory === 'all') return;
-    setIsSearchFocused(false);
-    const params = new URLSearchParams();
-    if (searchQuery.trim()) params.set('search', searchQuery.trim());
-    if (selectedSearchCategory !== 'all') params.set('category', selectedSearchCategory);
-    router.push(`/products?${params.toString()}`);
+    if (!searchQuery.trim()) return;
+    setIsSearchOpen(false);
+    router.push(`/products?search=${encodeURIComponent(searchQuery.trim())}`);
   };
 
   const handleQuickSearch = (term: string) => {
     setSearchQuery(term);
-    setIsSearchFocused(false);
+    setIsSearchOpen(false);
     router.push(`/products?search=${encodeURIComponent(term)}`);
   };
 
   return (
     <>
-      {/* ===================== ANNOUNCEMENT BAR ===================== */}
+      {/* Slim Announcement Strip */}
       {siteContent?.sectionsVisibility?.announcementBar && siteContent?.announcementBar?.isVisible && (
-        <div className="bg-[#E50924] text-white text-[11px] font-bold uppercase tracking-[0.16em] py-2 px-4 text-center select-none shadow-md">
+        <div className="bg-[#B5122A] text-white text-[11px] font-semibold tracking-wide py-2 px-4 text-center select-none">
           <div className="container-custom flex items-center justify-center gap-2">
-            <span>{siteContent.announcementBar.text}</span>
+            <span className="truncate">{siteContent.announcementBar.text}</span>
             {siteContent.announcementBar.link && (
-              <Link href={siteContent.announcementBar.link} className="underline ml-2 hover:text-black transition-colors font-black">
-                Details →
+              <Link
+                href={siteContent.announcementBar.link}
+                className="underline hover:text-[#FFE4E8] transition-colors font-bold whitespace-nowrap shrink-0"
+              >
+                Explore →
               </Link>
             )}
           </div>
         </div>
       )}
 
-      {/* ===================== TOP SERVICE & UTILITY RIBBON ===================== */}
-      <div className="bg-[#050505] border-b border-white/[0.08] text-white text-xs py-2 px-4 select-none">
-        <div className="container-custom flex items-center justify-between">
-          
-          {/* Left: Showroom Status & Helpline */}
-          <div className="flex items-center gap-3 sm:gap-5 text-[11px] text-[#B8B8B8]">
-            <Link 
-              href="/contact" 
-              className="flex items-center gap-1.5 hover:text-white transition-colors"
-              title="Showroom Location"
-            >
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="font-semibold text-white">{settings.storeName} Showroom</span>
-              <span className="hidden sm:inline text-[#858585]">• {settings.address} ({settings.hours})</span>
-            </Link>
-
-            <span className="hidden md:inline text-white/10">|</span>
-
-            <a 
-              href={`tel:${settings.phone}`} 
-              className="hidden md:flex items-center gap-1.5 text-[#B8B8B8] hover:text-[#FF3048] transition-colors"
-            >
-              <Phone className="w-3.5 h-3.5 text-[#E50924]" />
-              <span className="tabular-nums font-mono font-medium">{settings.phone}</span>
-            </a>
-          </div>
-
-          {/* Right: Order Tracking & Support */}
-          <div className="flex items-center gap-3 sm:gap-5 text-[#858585] text-[11px]">
-            <Link 
-              href="/my-orders" 
-              className="hover:text-white transition-colors flex items-center gap-1.5"
-            >
-              <Package className="w-3.5 h-3.5 text-[#E50924]" />
-              <span className="hidden sm:inline">Track</span> Order
-            </Link>
-
-            <span className="text-white/10">|</span>
-
-            <Link 
-              href="/contact" 
-              className="hover:text-white transition-colors flex items-center gap-1.5"
-            >
-              <MapPin className="w-3.5 h-3.5 text-[#E50924]" />
-              <span>Store Map</span>
-            </Link>
-          </div>
-
-        </div>
-      </div>
-
-      {/* ===================== MAIN HEADER ROW (SMART REVEAL NAVBAR) ===================== */}
+      {/* Single Minimal Editorial Navigation Header */}
       <header
-        className={`sticky top-0 z-50 transition-transform duration-300 ease-in-out border-b border-white/[0.08] ${
+        ref={searchContainerRef}
+        className={`sticky top-0 z-50 transition-transform duration-300 ease-in-out border-b border-[#E9E9E9] ${
           isHeaderVisible ? 'translate-y-0' : '-translate-y-full'
         } ${
           isScrolledPastTop
-            ? 'bg-[#090909]/95 backdrop-blur-md shadow-2xl shadow-black/80'
-            : 'bg-[#090909]'
-        } py-3 sm:py-3.5`}
+            ? 'bg-white/95 backdrop-blur-md shadow-[0_4px_24px_rgba(0,0,0,0.04)]'
+            : 'bg-white'
+        }`}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             setActiveDropdown(null);
             setIsAccountOpen(false);
-            setIsAllCategoriesOpen(false);
-            setIsSearchFocused(false);
+            setIsSearchOpen(false);
           }
         }}
       >
-        <div className="container-custom">
-          <div className="flex items-center justify-between gap-3 sm:gap-6">
-            
-            {/* BRAND LOGO */}
-            <Link href="/" className="flex items-center gap-2.5 flex-shrink-0 group">
-              <div className="relative w-8 h-8 sm:w-9 sm:h-9 bg-gradient-to-br from-[#E50924] to-[#B90820] rounded-[4px] flex items-center justify-center shadow-md shadow-[#E50924]/20 group-hover:shadow-[#E50924]/40 transition-all duration-300">
-                <span className="font-heading font-black text-white text-base sm:text-lg tracking-tighter">S</span>
-                <span className="absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 bg-white rounded-full" />
-              </div>
-              <div className="flex flex-col">
-                <span className="font-heading text-lg sm:text-xl font-extrabold tracking-tight text-white leading-none">
-                  SAI<span className="text-[#E50924]">TRONICS</span>
-                </span>
-                <span className="text-[8px] uppercase tracking-[0.25em] text-[#858585] font-semibold mt-0.5 hidden xs:block">
-                  Technology. Style. Experience.
-                </span>
-              </div>
-            </Link>
+        <div className="container-custom h-16 sm:h-[74px] flex items-center justify-between gap-4">
+          {/* Clean Brand Identity */}
+          <SaitronicsLogo href="/" size="md" showTagline={false} />
 
-            {/* EXPANDED OMNI SEARCH BAR WITH CATEGORY SELECTOR & SUGGESTIONS */}
-            <div ref={searchContainerRef} className="hidden md:flex flex-1 max-w-2xl relative mx-2">
-              <form 
-                onSubmit={handleSearchSubmit}
-                className="w-full flex items-center bg-[#141414] border border-white/[0.08] focus-within:border-[#E50924] rounded-[4px] overflow-hidden transition-all shadow-inner"
-              >
-                {/* Category Scope Selector */}
-                <select
-                  value={selectedSearchCategory}
-                  onChange={e => setSelectedSearchCategory(e.target.value)}
-                  className="bg-[#1A1A1A] text-[#B8B8B8] text-[11px] font-semibold uppercase tracking-wider px-3 py-2.5 border-r border-white/[0.08] focus:outline-none cursor-pointer hover:text-white transition-colors"
-                >
-                  <option value="all">All Store</option>
-                  <option value="smartphones">Phones</option>
-                  <option value="laptops">Laptops</option>
-                  <option value="audio">Audio</option>
-                  <option value="tablets">Tablets</option>
-                  <option value="smartwatches">Watches</option>
-                  <option value="accessories">Power</option>
-                </select>
+          {/* Spacious Center Navigation Links */}
+          <nav className="hidden lg:flex items-center gap-8" aria-label="Main Navigation">
+            {navigationLinks.map((item) => {
+              const isActive =
+                item.href === '/'
+                  ? pathname === '/'
+                  : pathname?.startsWith(item.href.split('?')[0]);
 
-                {/* Input Field */}
-                <div className="relative flex-1 flex items-center">
-                  <Search className="w-4 h-4 text-[#858585] ml-3 flex-shrink-0" />
-                  <input
-                    type="text"
-                    placeholder="Search flagship phones, OLED laptops, spatial audio..."
-                    value={searchQuery}
-                    onFocus={() => setIsSearchFocused(true)}
-                    onChange={e => setSearchQuery(e.target.value)}
-                    className="w-full bg-transparent px-3 py-2 text-xs text-white placeholder-[#777] focus:outline-none"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery('')}
-                      className="p-1 mr-2 text-[#858585] hover:text-white"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-
-                {/* Search Button */}
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-[#E50924] hover:bg-[#FF3048] text-white text-xs font-bold uppercase tracking-wider transition-colors flex items-center justify-center cursor-pointer"
-                  aria-label="Search"
-                >
-                  <Search className="w-3.5 h-3.5" />
-                </button>
-              </form>
-
-              {/* SEARCH SUGGESTIONS & POPULAR QUERIES FLYOUT */}
-              {isSearchFocused && (
-                <div className="absolute top-full left-0 right-0 mt-1 bg-[#111111] border border-white/[0.1] rounded-[4px] shadow-2xl p-4 z-50 backdrop-blur-xl animate-in fade-in duration-150">
-                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-white/[0.08]">
-                    <span className="text-[10px] uppercase font-bold tracking-widest text-[#858585]">
-                      Popular Flagship Searches
-                    </span>
-                    <span className="text-[10px] text-[#FF3048] font-bold">Press Enter to Search</span>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {popularSearches.map(term => (
-                      <button
-                        key={term}
-                        type="button"
-                        onClick={() => handleQuickSearch(term)}
-                        className="px-2.5 py-1 rounded-[2px] bg-[#181818] hover:bg-[#E50924] hover:text-white text-[#B8B8B8] text-[11px] font-medium transition-colors cursor-pointer border border-white/[0.05]"
-                      >
-                        {term}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* RIGHT E-COMMERCE UTILITY ACTIONS */}
-            <div className="flex items-center gap-1.5 sm:gap-3">
-              
-              {/* Showroom Direct Pill */}
-              <Link
-                href="/contact"
-                className="hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-[4px] bg-[#161616] border border-white/[0.08] hover:border-[#E50924]/40 text-xs text-[#B8B8B8] hover:text-white transition-all group"
-                title="Uttarpara Flagship Showroom"
-              >
-                <MapPin className="w-3.5 h-3.5 text-[#E50924] group-hover:scale-110 transition-transform" />
-                <div className="text-left text-[11px] leading-tight">
-                  <span className="font-bold text-white block">Uttarpara</span>
-                  <span className="text-[9px] text-[#858585]">Showroom</span>
-                </div>
-              </Link>
-
-              {/* USER ACCOUNT DROPDOWN */}
-              <div 
-                className="relative"
-                onMouseEnter={() => setIsAccountOpen(true)}
-                onMouseLeave={() => setIsAccountOpen(false)}
-              >
-                <Link
-                  href="/account"
-                  className="flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-[4px] hover:bg-white/[0.05] text-[#B8B8B8] hover:text-white transition-colors"
-                  aria-label="User Account"
-                >
-                  <User className="w-5 h-5 text-[#E50924]" />
-                  <div className="hidden lg:flex flex-col text-left leading-tight">
-                    <span className="text-[9px] text-[#858585] uppercase tracking-wider font-semibold">Account</span>
-                    <span className="text-xs font-bold text-white flex items-center gap-0.5">
-                      Sign In <ChevronDown className="w-3 h-3 opacity-60" />
-                    </span>
-                  </div>
-                </Link>
-
-                {/* Account Menu Dropdown with smooth hover bridge */}
-                {isAccountOpen && (
-                  <div className="absolute top-full right-0 pt-2 w-56 z-50 animate-in fade-in duration-150">
-                    <div className="bg-[#111111] border border-white/[0.1] rounded-[4px] shadow-2xl p-2 backdrop-blur-xl">
-                      <div className="px-3 py-2 border-b border-white/[0.08] mb-1">
-                        <span className="text-[10px] text-[#858585] uppercase tracking-widest block font-bold">Welcome</span>
-                        <span className="text-xs font-bold text-white">Saitronics Customer</span>
-                      </div>
-                      <Link
-                        href="/my-orders"
-                        onClick={() => setIsAccountOpen(false)}
-                        className="flex items-center gap-2.5 px-3 py-2 rounded-[2px] text-xs font-medium text-[#B8B8B8] hover:text-white hover:bg-white/[0.04] transition-colors"
-                      >
-                        <Package className="w-3.5 h-3.5 text-[#E50924]" /> My Orders & History
-                      </Link>
-                      <Link
-                        href="/wishlist"
-                        onClick={() => setIsAccountOpen(false)}
-                        className="flex items-center gap-2.5 px-3 py-2 rounded-[2px] text-xs font-medium text-[#B8B8B8] hover:text-white hover:bg-white/[0.04] transition-colors"
-                      >
-                        <Heart className="w-3.5 h-3.5 text-[#E50924]" /> Saved Wishlist ({wishlistCount})
-                      </Link>
-                      <Link
-                        href="/account"
-                        onClick={() => setIsAccountOpen(false)}
-                        className="flex items-center gap-2.5 px-3 py-2 rounded-[2px] text-xs font-medium text-[#B8B8B8] hover:text-white hover:bg-white/[0.04] transition-colors"
-                      >
-                        <User className="w-3.5 h-3.5 text-[#E50924]" /> VIP Member Profile
-                      </Link>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* WISHLIST BUTTON */}
-              <Link
-                href="/wishlist"
-                className="relative flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-[4px] hover:bg-white/[0.05] text-[#B8B8B8] hover:text-white transition-colors"
-                aria-label={`Wishlist (${wishlistCount})`}
-              >
-                <div className="relative">
-                  <Heart className="w-5 h-5" />
-                  {wishlistCount > 0 && (
-                    <span className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-[#E50924] text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-md tabular-nums">
-                      {wishlistCount}
-                    </span>
-                  )}
-                </div>
-                <div className="hidden lg:flex flex-col text-left leading-tight">
-                  <span className="text-[9px] text-[#858585] uppercase tracking-wider font-semibold">Saved</span>
-                  <span className="text-xs font-bold text-white">Wishlist</span>
-                </div>
-              </Link>
-
-              {/* SHOPPING CART BUTTON WITH LIVE TOTAL */}
-              <Link
-                href="/cart"
-                className="relative flex items-center gap-2 px-3 py-2 rounded-[4px] bg-[#161616] border border-white/[0.08] hover:border-[#E50924] hover:bg-[#1A1A1A] text-white transition-all group"
-                aria-label={`Cart (${cartCount})`}
-              >
-                <div className="relative">
-                  <ShoppingCart className="w-5 h-5 text-[#FF3048]" />
-                  {cartCount > 0 && (
-                    <span className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-[#E50924] text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-md tabular-nums">
-                      {cartCount}
-                    </span>
-                  )}
-                </div>
-                <div className="hidden sm:flex flex-col text-left leading-tight">
-                  <span className="text-[9px] text-[#858585] uppercase tracking-wider font-semibold">Your Bag</span>
-                  <span className="text-xs font-bold text-white tabular-nums">
-                    ₹{cartSubtotal.toLocaleString('en-IN')}
-                  </span>
-                </div>
-              </Link>
-
-              {/* MOBILE MENU TOGGLE */}
-              <button
-                className="p-2 rounded-[4px] hover:bg-white/[0.05] text-[#B8B8B8] hover:text-white lg:hidden transition-colors"
-                onClick={() => setIsMobileMenuOpen(true)}
-                aria-label="Open Navigation Menu"
-              >
-                <Menu className="w-6 h-6" />
-              </button>
-            </div>
-
-          </div>
-
-          {/* ===================== SECONDARY CATEGORY & STORE BAR ===================== */}
-          <div className="hidden lg:flex items-center justify-between pt-3 mt-2 border-t border-white/[0.06] text-xs font-semibold uppercase tracking-wider select-none">
-            
-            {/* Left Category Navigation with "All Categories" Button */}
-            <div className="flex items-center gap-6">
-              
-              {/* ALL CATEGORIES FLYOUT BUTTON */}
-              <div
-                className="relative"
-                onMouseEnter={() => setIsAllCategoriesOpen(true)}
-                onMouseLeave={() => setIsAllCategoriesOpen(false)}
-              >
-                <button
-                  type="button"
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-[3px] bg-[#E50924] text-white hover:bg-[#FF3048] text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
-                >
-                  <LayoutGrid className="w-3.5 h-3.5" />
-                  <span>All Categories</span>
-                  <ChevronDown className="w-3 h-3 opacity-80" />
-                </button>
-
-                {/* All Categories Mega Dropdown */}
-                {isAllCategoriesOpen && (
-                  <div className="absolute top-full left-0 pt-2 w-72 z-50 animate-in fade-in duration-150">
-                    <div className="bg-[#111111] border border-white/[0.1] rounded-[4px] shadow-2xl p-2 backdrop-blur-xl">
-                      <div className="px-3 py-1.5 border-b border-white/[0.08] mb-1">
-                        <span className="text-[10px] text-[#FF3048] font-bold uppercase tracking-widest">
-                          Electronics Showroom Index
-                        </span>
-                      </div>
-                      {categories.filter(c => c.isVisible).map(cat => (
-                        <Link
-                          key={cat.id}
-                          href={`/category/${cat.slug}`}
-                          onClick={() => setIsAllCategoriesOpen(false)}
-                          className="flex items-center justify-between px-3 py-2 rounded-[2px] text-xs font-medium text-[#B8B8B8] hover:text-white hover:bg-white/[0.04] transition-colors group/item"
-                        >
-                          <span>{cat.name}</span>
-                          <span className="text-[10px] text-[#858585] group-hover/item:text-[#FF3048]">
-                            {cat.productCount ? `${cat.productCount} Models` : 'Browse'}
-                          </span>
-                        </Link>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Main Category Links with Dropdowns */}
-              {navigationLinks.map(item => (
-                <div 
-                  key={item.name} 
-                  className="relative py-1 group"
+              return (
+                <div
+                  key={item.name}
+                  className="relative py-2 group"
                   onMouseEnter={() => item.children && handleMouseEnter(item.name)}
                   onMouseLeave={handleMouseLeave}
                 >
                   <Link
                     href={item.href}
-                    className="inline-flex items-center gap-1 text-[#B8B8B8] group-hover:text-[#FF3048] hover:text-[#FF3048] transition-colors"
+                    className={`inline-flex items-center gap-1 text-[13px] font-bold tracking-tight transition-colors ${
+                      isActive
+                        ? 'text-[#B5122A]'
+                        : 'text-[#252525] hover:text-[#B5122A]'
+                    }`}
                   >
                     {item.name}
-                    {item.children && <ChevronDown className="w-3 h-3 opacity-60 transition-transform group-hover:rotate-180" />}
+                    {item.children && (
+                      <ChevronDown className="w-3.5 h-3.5 opacity-55 transition-transform group-hover:rotate-180" />
+                    )}
                   </Link>
 
-                  {/* Dropdown Menu with continuous invisible hit-box bridge & 150ms delay */}
+                  {isActive && (
+                    <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#B5122A] rounded-full" />
+                  )}
+
                   {item.children && activeDropdown === item.name && (
-                    <div 
+                    <div
                       className="absolute top-full left-0 pt-2 w-72 z-50 animate-in fade-in slide-in-from-top-1 duration-150"
                       onMouseEnter={() => handleMouseEnter(item.name)}
                       onMouseLeave={handleMouseLeave}
                     >
-                      <div className="bg-[#111111] border border-white/[0.1] rounded-[4px] shadow-2xl p-2 backdrop-blur-xl">
-                        {item.children.map(sub => (
+                      <div className="bg-white border border-[#E9E9E9] rounded-[10px] shadow-[0_16px_40px_rgba(0,0,0,0.08)] p-2">
+                        {item.children.map((sub) => (
                           <Link
                             key={sub.name}
                             href={sub.href}
                             onClick={() => setActiveDropdown(null)}
-                            className="flex flex-col px-3 py-2 rounded-[2px] text-xs font-medium text-[#B8B8B8] hover:text-white hover:bg-white/[0.04] hover:border-l-2 hover:border-[#E50924] transition-all group/sub"
+                            className="flex flex-col px-3.5 py-2.5 rounded-[8px] text-xs font-medium text-[#666666] hover:text-[#B5122A] hover:bg-[#FFF1F2]/60 transition-all group/sub"
                           >
-                            <span className="font-semibold text-white group-hover/sub:text-[#FF3048] flex items-center justify-between">
+                            <span className="font-bold text-[#252525] group-hover/sub:text-[#B5122A] flex items-center justify-between">
                               {sub.name}
-                              <span className="text-[10px] opacity-0 group-hover/sub:opacity-100 transition-opacity">→</span>
+                              <span className="opacity-0 group-hover/sub:opacity-100 transition-opacity">→</span>
                             </span>
                             {sub.desc && (
-                              <span className="text-[10px] text-[#858585] mt-0.5">{sub.desc}</span>
+                              <span className="text-[11px] text-[#858585] mt-0.5">{sub.desc}</span>
                             )}
                           </Link>
                         ))}
@@ -569,38 +249,158 @@ export default function Header() {
                     </div>
                   )}
                 </div>
-              ))}
+              );
+            })}
+          </nav>
 
-            </div>
+          {/* Clean Minimalist Utility Icons */}
+          <div className="flex items-center gap-1 sm:gap-2">
+            {/* Search Toggle */}
+            <button
+              type="button"
+              onClick={() => setIsSearchOpen((prev) => !prev)}
+              className={`p-2.5 rounded-[8px] transition-colors cursor-pointer ${
+                isSearchOpen
+                  ? 'bg-[#FFF1F2] text-[#B5122A]'
+                  : 'text-[#252525] hover:bg-[#F7F7F7] hover:text-[#B5122A]'
+              }`}
+              aria-label="Search Products"
+            >
+              {isSearchOpen ? <X className="w-5 h-5" /> : <Search className="w-5 h-5" />}
+            </button>
 
-            {/* Right Promotional & Store Links */}
-            <div className="flex items-center gap-4">
-              
+            {/* User Account Dropdown */}
+            <div
+              className="relative"
+              onMouseEnter={() => setIsAccountOpen(true)}
+              onMouseLeave={() => setIsAccountOpen(false)}
+            >
               <Link
-                href="/products?filter=offers"
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] bg-[#E50924]/10 border border-[#E50924]/30 text-[#FF3048] hover:bg-[#E50924] hover:text-white text-[11px] font-bold tracking-wider transition-colors"
+                href="/account"
+                className="flex items-center p-2.5 rounded-[8px] text-[#252525] hover:bg-[#F7F7F7] hover:text-[#B5122A] transition-colors"
+                aria-label="User Account"
               >
-                <Tag className="w-3 h-3" />
-                <span>HOT DEALS</span>
-                <span className="text-[9px] bg-[#E50924] text-white px-1 rounded-sm ml-0.5">10% OFF</span>
+                <User className="w-5 h-5" />
               </Link>
 
-              <Link
-                href="/contact"
-                className="flex items-center gap-1.5 text-[#B8B8B8] hover:text-white text-[11px] tracking-wider transition-colors"
-              >
-                <Store className="w-3.5 h-3.5 text-[#E50924]" />
-                <span>Showroom Map</span>
-              </Link>
-
+              {isAccountOpen && (
+                <div className="absolute top-full right-0 pt-2 w-56 z-50 animate-in fade-in duration-150">
+                  <div className="bg-white border border-[#E9E9E9] rounded-[10px] shadow-[0_16px_40px_rgba(0,0,0,0.08)] p-2">
+                    <div className="px-3 py-2 border-b border-[#EEEEEE] mb-1">
+                      <span className="text-[10px] text-[#858585] uppercase tracking-wider block font-bold">Account</span>
+                      <span className="text-xs font-bold text-[#252525]">Saitronics Member</span>
+                    </div>
+                    <Link
+                      href="/my-orders"
+                      onClick={() => setIsAccountOpen(false)}
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-[8px] text-xs font-semibold text-[#666666] hover:text-[#252525] hover:bg-[#F7F7F7] transition-colors"
+                    >
+                      <Package className="w-4 h-4 text-[#B5122A]" /> Track Orders
+                    </Link>
+                    <Link
+                      href="/wishlist"
+                      onClick={() => setIsAccountOpen(false)}
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-[8px] text-xs font-semibold text-[#666666] hover:text-[#252525] hover:bg-[#F7F7F7] transition-colors"
+                    >
+                      <Heart className="w-4 h-4 text-[#B5122A]" /> Wishlist ({wishlistCount})
+                    </Link>
+                    <Link
+                      href="/account"
+                      onClick={() => setIsAccountOpen(false)}
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-[8px] text-xs font-semibold text-[#666666] hover:text-[#252525] hover:bg-[#F7F7F7] transition-colors"
+                    >
+                      <User className="w-4 h-4 text-[#B5122A]" /> Member Profile
+                    </Link>
+                  </div>
+                </div>
+              )}
             </div>
 
+            {/* Wishlist Icon */}
+            <Link
+              href="/wishlist"
+              className="relative p-2.5 rounded-[8px] text-[#252525] hover:bg-[#F7F7F7] hover:text-[#B5122A] transition-colors"
+              aria-label={`Wishlist (${wishlistCount})`}
+            >
+              <Heart className="w-5 h-5" />
+              {wishlistCount > 0 && (
+                <span className="absolute top-1 right-1 w-4 h-4 bg-[#B5122A] text-white text-[10px] font-bold rounded-full flex items-center justify-center tabular-nums">
+                  {wishlistCount}
+                </span>
+              )}
+            </Link>
+
+            {/* Cart Icon */}
+            <Link
+              href="/cart"
+              className="relative p-2.5 rounded-[8px] text-[#252525] hover:bg-[#FFF1F2] hover:text-[#B5122A] transition-colors"
+              aria-label={`Cart (${cartCount})`}
+            >
+              <ShoppingCart className="w-5 h-5" />
+              {cartCount > 0 && (
+                <span className="absolute top-1 right-1 w-4 h-4 bg-[#B5122A] text-white text-[10px] font-bold rounded-full flex items-center justify-center tabular-nums">
+                  {cartCount}
+                </span>
+              )}
+            </Link>
+
+            {/* Mobile Hamburger */}
+            <button
+              type="button"
+              className="p-2.5 rounded-[8px] hover:bg-[#F7F7F7] text-[#252525] lg:hidden transition-colors"
+              onClick={() => setIsMobileMenuOpen(true)}
+              aria-label="Open Navigation Menu"
+            >
+              <Menu className="w-6 h-6" />
+            </button>
           </div>
-
         </div>
+
+        {/* Clean Expandable Search Bar Overlay */}
+        {isSearchOpen && (
+          <div className="border-t border-[#E9E9E9] bg-[#FAFAFA] py-5 px-4 animate-in fade-in slide-in-from-top-1 duration-150">
+            <div className="container-custom max-w-3xl">
+              <form onSubmit={handleSearchSubmit} className="flex items-center gap-3">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-[#858585] absolute left-4 top-1/2 -translate-y-1/2" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    placeholder="Search smartphones, laptops, headphones..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full pl-11 pr-4 py-3 bg-white border border-[#E9E9E9] focus:border-[#B5122A] rounded-[8px] text-sm font-medium text-[#252525] placeholder-[#858585] focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="px-6 py-3 rounded-[8px] bg-[#B5122A] hover:bg-[#8F1024] text-white text-sm font-bold transition-colors cursor-pointer shrink-0"
+                >
+                  Search
+                </button>
+              </form>
+
+              <div className="flex flex-wrap items-center gap-2 mt-3.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#858585] mr-1">
+                  Trending:
+                </span>
+                {popularSearches.map((term) => (
+                  <button
+                    key={term}
+                    type="button"
+                    onClick={() => handleQuickSearch(term)}
+                    className="px-3 py-1 rounded-full bg-white border border-[#E9E9E9] hover:border-[#B5122A] hover:text-[#B5122A] text-xs font-semibold text-[#666666] transition-colors cursor-pointer"
+                  >
+                    {term}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </header>
 
-      {/* MOBILE SLIDE-OUT MENU */}
+      {/* Mobile Slide-Out Menu */}
       <MobileMenu
         isOpen={isMobileMenuOpen}
         onClose={() => setIsMobileMenuOpen(false)}

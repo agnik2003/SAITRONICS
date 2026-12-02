@@ -9,7 +9,6 @@ import AdminLogin from '@/components/admin/AdminLogin';
 import AdminSidebar, { AdminTab } from '@/components/admin/AdminSidebar';
 import AdminTopBar from '@/components/admin/AdminTopBar';
 
-// Modular Tabs
 import DashboardTab from '@/components/admin/tabs/DashboardTab';
 import ProductsTab from '@/components/admin/tabs/ProductsTab';
 import ProductEditorDrawer from '@/components/admin/tabs/ProductEditorDrawer';
@@ -33,11 +32,9 @@ export default function AdminPage() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState('');
 
-  // Product Editor Drawer State
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
 
-  // If unauthenticated, display the login gate
   if (!isAuthenticated) {
     return <AdminLogin />;
   }
@@ -56,7 +53,7 @@ export default function AdminPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#070707] text-white flex">
+    <div className="min-h-screen bg-[#F7F7F7] text-[#252525] flex">
       {/* 1. Admin Sidebar Navigation */}
       <AdminSidebar
         activeTab={activeTab}

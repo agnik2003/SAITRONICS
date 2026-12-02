@@ -2,10 +2,8 @@
 
 import React, { useState } from 'react';
 import Image from 'next/image';
-import { 
-  Warehouse, Plus, Minus, History, Download, AlertTriangle, 
-  CheckCircle2, X, Search, Sliders, CheckSquare, Square, 
-  ArrowUpDown, RefreshCw 
+import {
+  Plus, Minus, History, Download, X, Search
 } from 'lucide-react';
 import { Product, StockAdjustment } from '@/types';
 import { useProductStore } from '@/store/productStore';
@@ -18,20 +16,13 @@ export default function InventoryTab() {
 
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'in_stock' | 'low_stock' | 'out_of_stock'>('all');
-  
-  // Stock Adjustment Modal
+
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [adjustAmount, setAdjustAmount] = useState<number>(5);
   const [adjustReason, setAdjustReason] = useState<StockAdjustment['reason']>('Restock');
   const [adjustNote, setAdjustNote] = useState('');
 
-  // History Log Modal
   const [historyProduct, setHistoryProduct] = useState<Product | null>(null);
-
-  // Bulk Edit
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [bulkStockVal, setBulkStockVal] = useState<number>(10);
-  const [bulkModalOpen, setBulkModalOpen] = useState(false);
 
   const filtered = products.filter((p) => {
     if (searchTerm && !p.name.toLowerCase().includes(searchTerm.toLowerCase()) && !p.brand.toLowerCase().includes(searchTerm.toLowerCase())) {
@@ -44,7 +35,6 @@ export default function InventoryTab() {
     return true;
   });
 
-  // Inline Quick Adjust (+1 / -1)
   const handleQuickDelta = (p: Product, delta: number) => {
     const newQty = Math.max(0, p.stockCount + delta);
     if (newQty === p.stockCount) return;
@@ -52,7 +42,6 @@ export default function InventoryTab() {
     toast.success(`${p.name} count updated to ${newQty}.`);
   };
 
-  // Inline Direct Number Change
   const handleInlineInput = (p: Product, newTotalStr: string) => {
     const newTotal = parseInt(newTotalStr, 10);
     if (isNaN(newTotal) || newTotal < 0) return;
@@ -62,12 +51,10 @@ export default function InventoryTab() {
     toast.success(`${p.name} updated to ${newTotal}.`);
   };
 
-  // Submit Detailed Adjustment Dialog
   const handlePerformAdjustment = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedProduct) return;
-    
-    // Amount can be positive or negative depending on reason
+
     const multiplier = (adjustReason === 'Damaged' || adjustReason === 'Correction' && adjustAmount < 0) ? -1 : 1;
     const finalChange = adjustAmount * multiplier;
 
@@ -84,7 +71,6 @@ export default function InventoryTab() {
     setAdjustNote('');
   };
 
-  // CSV Export
   const handleExportCSV = () => {
     const headers = ['Product ID', 'Name', 'Brand', 'Category', 'Selling Price', 'Stock Count', 'Low Stock Threshold', 'Status'];
     const rows = products.map((p) => [
@@ -112,32 +98,31 @@ export default function InventoryTab() {
   return (
     <div className="space-y-4">
       {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl bg-[#0E0E0E] border border-white/[0.08]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-[10px] bg-white border border-[#E9E9E9] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
         <div>
-          <h2 className="text-base font-bold text-white tracking-tight">
+          <h2 className="text-base font-bold text-[#252525] tracking-tight">
             Showroom Real-Time Inventory
           </h2>
-          <p className="text-xs text-[#717171]">
+          <p className="text-xs text-[#666666]">
             Inline count controls, automated low-stock warnings, and historical adjustment logs
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <button
-            onClick={handleExportCSV}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.08] text-white text-xs font-semibold border border-white/[0.08] transition-all"
-          >
-            <Download className="w-4 h-4 text-[#A1A1A1]" />
-            <span>Export CSV</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={handleExportCSV}
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[6px] bg-[#F7F7F7] hover:bg-[#FFF1F2] text-[#252525] hover:text-[#B5122A] text-xs font-semibold border border-[#E9E9E9] hover:border-[#B5122A]/30 transition-all cursor-pointer"
+        >
+          <Download className="w-4 h-4 text-[#B5122A]" />
+          <span>Export CSV</span>
+        </button>
       </div>
 
-      {/* Filter and Quick Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-[#0E0E0E] border border-white/[0.08]">
+      {/* Filter Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-[10px] bg-white border border-[#E9E9E9] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
         <div className="flex items-center gap-2 flex-1 max-w-md">
           <div className="relative flex-1">
-            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#555]">
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#858585]">
               <Search className="w-3.5 h-3.5" />
             </div>
             <input
@@ -145,33 +130,33 @@ export default function InventoryTab() {
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search inventory items..."
-              className="w-full bg-[#141414] border border-white/[0.08] rounded-xl pl-9 pr-3 py-1.5 text-xs text-white placeholder-[#555] focus:outline-none focus:border-[#E50924]"
+              className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] pl-9 pr-3 py-2 text-xs text-[#252525] placeholder-[#858585] focus:bg-white focus:outline-none focus:border-[#B5122A]"
             />
           </div>
 
           <select
             value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value as any)}
-            className="bg-[#141414] border border-white/[0.08] rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#E50924]"
+            onChange={(e) => setFilterStatus(e.target.value as typeof filterStatus)}
+            className="bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] px-3 py-2 text-xs text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
           >
             <option value="all">All Levels</option>
             <option value="in_stock">In Stock (&gt;5)</option>
-            <option value="low_stock">Low Stock (&le;5)</option>
+            <option value="low_stock">Low Stock (≤5)</option>
             <option value="out_of_stock">Out of Stock (0)</option>
           </select>
         </div>
 
-        <div className="text-xs text-[#717171]">
-          Showing <strong className="text-white font-bold">{filtered.length}</strong> showroom devices
+        <div className="text-xs text-[#666666]">
+          Showing <strong className="text-[#252525] font-bold tabular-nums">{filtered.length}</strong> showroom devices
         </div>
       </div>
 
       {/* Inventory Table */}
-      <div className="rounded-2xl bg-[#0E0E0E] border border-white/[0.08] overflow-hidden">
+      <div className="rounded-[10px] bg-white border border-[#E9E9E9] overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-white/[0.06] bg-[#121212] text-[#717171] uppercase tracking-wider text-[10px]">
+              <tr className="border-b border-[#E9E9E9] bg-[#F7F7F7] text-[#666666] uppercase tracking-wider text-[10px]">
                 <th className="py-3.5 px-4 font-semibold">Device / SKU</th>
                 <th className="py-3.5 px-4 font-semibold">Brand / Category</th>
                 <th className="py-3.5 px-4 font-semibold">Unit Price</th>
@@ -181,17 +166,17 @@ export default function InventoryTab() {
                 <th className="py-3.5 px-4 font-semibold text-right">Adjustment</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.04]">
+            <tbody className="divide-y divide-[#EEEEEE]">
               {filtered.map((p) => {
                 const threshold = p.lowStockThreshold || 5;
                 const isOut = p.stockCount === 0;
                 const isLow = p.stockCount > 0 && p.stockCount <= threshold;
 
                 return (
-                  <tr key={p.id} className="hover:bg-white/[0.02] transition-colors">
+                  <tr key={p.id} className="hover:bg-[#F7F7F7] transition-colors">
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-3">
-                        <div className="relative w-10 h-10 rounded-lg bg-[#080808] border border-white/[0.06] overflow-hidden shrink-0 flex items-center justify-center">
+                        <div className="relative w-10 h-10 rounded-[6px] bg-[#FAFAFA] border border-[#E9E9E9] overflow-hidden shrink-0 flex items-center justify-center">
                           <Image
                             src={p.images[0]?.url || '/products/apple/iphone-15-pro-max/front.webp'}
                             alt={p.name}
@@ -201,10 +186,10 @@ export default function InventoryTab() {
                           />
                         </div>
                         <div className="min-w-0">
-                          <span className="font-bold text-white block truncate max-w-[220px]">
+                          <span className="font-bold text-[#252525] block truncate max-w-[220px]">
                             {p.name}
                           </span>
-                          <span className="text-[10px] text-[#666] font-mono block">
+                          <span className="text-[10px] text-[#666666] font-mono block">
                             SKU: {p.variants?.[0]?.sku || p.id.toUpperCase()}
                           </span>
                         </div>
@@ -212,22 +197,21 @@ export default function InventoryTab() {
                     </td>
 
                     <td className="py-3 px-4">
-                      <span className="text-white font-medium block">{p.brand}</span>
-                      <span className="text-[10px] text-[#717171] uppercase">{p.category}</span>
+                      <span className="text-[#252525] font-semibold block">{p.brand}</span>
+                      <span className="text-[10px] text-[#666666] uppercase">{p.category}</span>
                     </td>
 
-                    <td className="py-3 px-4 font-mono font-medium text-white">
+                    <td className="py-3 px-4 font-mono font-semibold text-[#252525] tabular-nums">
                       ₹{p.price.toLocaleString('en-IN')}
                     </td>
 
-                    {/* Quick Inline Stock Editing */}
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => handleQuickDelta(p, -1)}
                           disabled={p.stockCount === 0}
-                          className="w-7 h-7 rounded-lg bg-[#181818] hover:bg-white/[0.1] text-white disabled:opacity-20 flex items-center justify-center transition-colors border border-white/[0.06]"
+                          className="w-7 h-7 rounded-[6px] bg-[#F7F7F7] hover:bg-[#E9E9E9] text-[#252525] disabled:opacity-30 flex items-center justify-center transition-colors border border-[#E9E9E9] cursor-pointer"
                         >
                           <Minus className="w-3.5 h-3.5" />
                         </button>
@@ -236,20 +220,19 @@ export default function InventoryTab() {
                           type="number"
                           value={p.stockCount}
                           onChange={(e) => handleInlineInput(p, e.target.value)}
-                          className="w-16 bg-[#141414] border border-white/[0.08] rounded-lg py-1 text-center font-mono font-bold text-xs text-white focus:outline-none focus:border-[#E50924]"
+                          className="w-16 bg-white border border-[#E9E9E9] rounded-[6px] py-1 text-center font-mono font-bold text-xs text-[#252525] focus:outline-none focus:border-[#B5122A]"
                         />
 
                         <button
                           type="button"
                           onClick={() => handleQuickDelta(p, 1)}
-                          className="w-7 h-7 rounded-lg bg-[#181818] hover:bg-white/[0.1] text-white flex items-center justify-center transition-colors border border-white/[0.06]"
+                          className="w-7 h-7 rounded-[6px] bg-[#F7F7F7] hover:bg-[#E9E9E9] text-[#252525] flex items-center justify-center transition-colors border border-[#E9E9E9] cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </td>
 
-                    {/* Low Stock Threshold Inline */}
                     <td className="py-3 px-4">
                       <input
                         type="number"
@@ -258,18 +241,18 @@ export default function InventoryTab() {
                           const val = Math.max(1, parseInt(e.target.value, 10) || 1);
                           updateProduct(p.id, { lowStockThreshold: val });
                         }}
-                        className="w-14 bg-[#141414] border border-white/[0.08] rounded-lg py-1 text-center font-mono text-xs text-[#888] focus:text-white focus:outline-none focus:border-[#E50924]"
+                        className="w-14 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] py-1 text-center font-mono text-xs text-[#666666] focus:bg-white focus:text-[#252525] focus:outline-none focus:border-[#B5122A]"
                       />
                     </td>
 
                     <td className="py-3 px-4">
                       <span
-                        className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
+                        className={`inline-block px-2 py-0.5 rounded-[5px] text-[10px] font-bold border ${
                           isOut
-                            ? 'bg-[#E50924]/20 text-[#FF4D4F] border border-[#E50924]/30'
+                            ? 'bg-[#FDECEC] text-[#C62828] border-[#C62828]/25'
                             : isLow
-                            ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-                            : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                            ? 'bg-[#FFF6E5] text-[#B7791F] border-[#B7791F]/25'
+                            : 'bg-[#E8F5EC] text-[#198754] border-[#198754]/25'
                         }`}
                       >
                         {isOut ? 'Out of Stock' : isLow ? 'Low Stock' : 'In Stock'}
@@ -279,16 +262,18 @@ export default function InventoryTab() {
                     <td className="py-3 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
                         <button
+                          type="button"
                           onClick={() => setSelectedProduct(p)}
-                          className="px-2.5 py-1 rounded-lg bg-[#E50924]/10 hover:bg-[#E50924]/20 text-[#E50924] border border-[#E50924]/20 text-xs font-semibold transition-colors"
+                          className="px-2.5 py-1 rounded-[6px] bg-[#FFF1F2] hover:bg-[#B5122A] text-[#B5122A] hover:text-white border border-[#B5122A]/25 text-xs font-semibold transition-colors cursor-pointer"
                         >
                           Adjust
                         </button>
 
                         <button
+                          type="button"
                           onClick={() => setHistoryProduct(p)}
                           title="Adjustment Audit Log"
-                          className="p-1.5 rounded-lg text-[#717171] hover:text-white hover:bg-white/[0.05] transition-colors"
+                          className="p-1.5 rounded-[6px] text-[#666666] hover:text-[#252525] hover:bg-[#F1F1F1] transition-colors cursor-pointer"
                         >
                           <History className="w-4 h-4" />
                         </button>
@@ -307,40 +292,41 @@ export default function InventoryTab() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
             onClick={() => setSelectedProduct(null)}
-            className="fixed inset-0 bg-black/80 backdrop-blur-sm"
+            className="fixed inset-0 bg-[#252525]/40 backdrop-blur-sm"
           />
-          <div className="relative w-full max-w-md bg-[#121212] border border-white/[0.1] rounded-2xl p-6 shadow-2xl z-10 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between pb-4 border-b border-white/[0.08] mb-4">
+          <div className="relative w-full max-w-md bg-white border border-[#E9E9E9] rounded-[10px] p-6 shadow-2xl z-10 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between pb-4 border-b border-[#E9E9E9] mb-4">
               <div>
-                <h3 className="text-sm font-bold text-white tracking-wide uppercase">
+                <h3 className="text-sm font-bold text-[#252525] tracking-wide uppercase">
                   Adjust Inventory
                 </h3>
-                <p className="text-xs text-[#888]">{selectedProduct.name}</p>
+                <p className="text-xs text-[#666666]">{selectedProduct.name}</p>
               </div>
               <button
+                type="button"
                 onClick={() => setSelectedProduct(null)}
-                className="text-[#666] hover:text-white"
+                className="text-[#858585] hover:text-[#252525] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <form onSubmit={handlePerformAdjustment} className="space-y-4">
-              <div className="p-3 rounded-xl bg-[#181818] border border-white/[0.06] flex items-center justify-between">
-                <span className="text-xs text-[#A1A1A1]">Current Showroom Stock:</span>
-                <span className="text-sm font-black text-white font-mono">
+              <div className="p-3 rounded-[8px] bg-[#F7F7F7] border border-[#E9E9E9] flex items-center justify-between">
+                <span className="text-xs text-[#666666]">Current Showroom Stock:</span>
+                <span className="text-sm font-extrabold text-[#252525] font-mono">
                   {selectedProduct.stockCount} units
                 </span>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
+                <label className="block text-xs font-semibold text-[#666666] uppercase mb-1.5">
                   Adjustment Reason
                 </label>
                 <select
                   value={adjustReason}
-                  onChange={(e) => setAdjustReason(e.target.value as any)}
-                  className="w-full bg-[#181818] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E50924]"
+                  onChange={(e) => setAdjustReason(e.target.value as StockAdjustment['reason'])}
+                  className="w-full bg-white border border-[#E9E9E9] rounded-[6px] px-3 py-2 text-xs text-[#252525] focus:outline-none focus:border-[#B5122A]"
                 >
                   <option value="Restock">Restock (Received shipment)</option>
                   <option value="Correction">Correction (Inventory count discrepancy)</option>
@@ -350,7 +336,7 @@ export default function InventoryTab() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
+                <label className="block text-xs font-semibold text-[#666666] uppercase mb-1.5">
                   Quantity Units
                 </label>
                 <input
@@ -359,12 +345,12 @@ export default function InventoryTab() {
                   value={adjustAmount}
                   onChange={(e) => setAdjustAmount(Math.max(1, Number(e.target.value)))}
                   required
-                  className="w-full bg-[#181818] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#E50924]"
+                  className="w-full bg-white border border-[#E9E9E9] rounded-[6px] px-3 py-2 text-xs text-[#252525] font-mono focus:outline-none focus:border-[#B5122A]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
+                <label className="block text-xs font-semibold text-[#666666] uppercase mb-1.5">
                   Internal Showroom Note (Optional)
                 </label>
                 <input
@@ -372,7 +358,7 @@ export default function InventoryTab() {
                   value={adjustNote}
                   onChange={(e) => setAdjustNote(e.target.value)}
                   placeholder="e.g. Verified by showroom manager"
-                  className="w-full bg-[#181818] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E50924]"
+                  className="w-full bg-white border border-[#E9E9E9] rounded-[6px] px-3 py-2 text-xs text-[#252525] focus:outline-none focus:border-[#B5122A]"
                 />
               </div>
 
@@ -380,13 +366,13 @@ export default function InventoryTab() {
                 <button
                   type="button"
                   onClick={() => setSelectedProduct(null)}
-                  className="px-4 py-2 rounded-xl bg-white/[0.04] text-xs font-semibold text-[#A1A1A1] hover:text-white"
+                  className="px-4 py-2 rounded-[6px] bg-[#F7F7F7] border border-[#E9E9E9] text-xs font-semibold text-[#666666] hover:text-[#252525] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-[#E50924] hover:bg-[#C8081F] text-xs font-semibold text-white"
+                  className="px-4 py-2 rounded-[6px] bg-[#B5122A] hover:bg-[#8F1024] text-xs font-semibold text-white cursor-pointer"
                 >
                   Confirm Adjustment
                 </button>
@@ -401,19 +387,20 @@ export default function InventoryTab() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
             onClick={() => setHistoryProduct(null)}
-            className="fixed inset-0 bg-black/80 backdrop-blur-sm"
+            className="fixed inset-0 bg-[#252525]/40 backdrop-blur-sm"
           />
-          <div className="relative w-full max-w-lg bg-[#121212] border border-white/[0.1] rounded-2xl p-6 shadow-2xl z-10 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between pb-4 border-b border-white/[0.08] mb-4">
+          <div className="relative w-full max-w-lg bg-white border border-[#E9E9E9] rounded-[10px] p-6 shadow-2xl z-10 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between pb-4 border-b border-[#E9E9E9] mb-4">
               <div>
-                <h3 className="text-sm font-bold text-white tracking-wide uppercase">
+                <h3 className="text-sm font-bold text-[#252525] tracking-wide uppercase">
                   Stock Adjustment Audit Log
                 </h3>
-                <p className="text-xs text-[#888]">{historyProduct.name}</p>
+                <p className="text-xs text-[#666666]">{historyProduct.name}</p>
               </div>
               <button
+                type="button"
                 onClick={() => setHistoryProduct(null)}
-                className="text-[#666] hover:text-white"
+                className="text-[#858585] hover:text-[#252525] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -421,33 +408,33 @@ export default function InventoryTab() {
 
             <div className="max-h-72 overflow-y-auto space-y-2.5 custom-scrollbar">
               {!historyProduct.stockAdjustments || historyProduct.stockAdjustments.length === 0 ? (
-                <p className="text-xs text-[#717171] text-center py-6">
+                <p className="text-xs text-[#666666] text-center py-6">
                   No adjustments recorded for this device yet.
                 </p>
               ) : (
                 historyProduct.stockAdjustments.map((adj) => (
                   <div
                     key={adj.id}
-                    className="p-3 rounded-xl bg-[#161616] border border-white/[0.04] flex items-center justify-between"
+                    className="p-3 rounded-[8px] bg-[#F7F7F7] border border-[#EEEEEE] flex items-center justify-between"
                   >
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-white">{adj.reason}</span>
-                        <span className="text-[10px] text-[#666]">{adj.date}</span>
+                        <span className="text-xs font-bold text-[#252525]">{adj.reason}</span>
+                        <span className="text-[10px] text-[#666666]">{adj.date}</span>
                       </div>
                       {adj.note && (
-                        <p className="text-[11px] text-[#888] mt-0.5">{adj.note}</p>
+                        <p className="text-[11px] text-[#666666] mt-0.5">{adj.note}</p>
                       )}
                     </div>
                     <div className="text-right">
                       <span
                         className={`text-xs font-mono font-bold block ${
-                          adj.change >= 0 ? 'text-emerald-400' : 'text-[#FF4D4F]'
+                          adj.change >= 0 ? 'text-[#198754]' : 'text-[#C62828]'
                         }`}
                       >
                         {adj.change >= 0 ? `+${adj.change}` : adj.change} units
                       </span>
-                      <span className="text-[10px] text-[#666]">
+                      <span className="text-[10px] text-[#666666]">
                         Result: {adj.resultingQuantity}
                       </span>
                     </div>

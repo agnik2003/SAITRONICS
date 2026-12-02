@@ -24,10 +24,10 @@ function ProductsContent() {
   const [selectedCategory, setSelectedCategory] = useState(queryCategory);
   const [selectedBrand, setSelectedBrand] = useState(queryBrand);
   const [sortBy, setSortBy] = useState<'featured' | 'low-high' | 'high-low' | 'rating'>('featured');
-  const [viewTheme, setViewTheme] = useState<'dark' | 'light'>('dark');
 
   useEffect(() => {
     if (querySearch) setSearchTerm(querySearch);
+    else setSearchTerm('');
     if (queryCategory) setSelectedCategory(queryCategory);
     if (queryBrand) setSelectedBrand(queryBrand);
   }, [querySearch, queryCategory, queryBrand]);
@@ -52,72 +52,45 @@ function ProductsContent() {
   }, [productList, searchTerm, selectedCategory, selectedBrand, sortBy]);
 
   return (
-    <div className={`min-h-screen py-6 sm:py-8 px-4 transition-colors duration-300 ${viewTheme === 'dark' ? 'bg-[#090909] text-white' : 'bg-[#F5F5F5] text-gray-900'}`}>
+    <div className="min-h-screen py-12 sm:py-16 px-4 bg-[#FFFFFF] text-[#252525]">
       <div className="container-custom">
-        
-        {/* Compact Luxury Header Banner */}
-        <div className={`rounded-lg py-4 px-5 sm:py-5 sm:px-7 mb-6 border relative overflow-hidden border-l-2 border-l-[#E50924] ${
-          viewTheme === 'dark' 
-            ? 'bg-gradient-to-r from-[#14080A]/90 via-[#101010] to-[#141414] border-white/[0.08] shadow-xl shadow-black/40' 
-            : 'bg-white border-[#E6E6E6] shadow-sm'
-        }`}>
-          <div className="absolute top-0 right-0 w-64 h-64 bg-radial-red opacity-25 blur-3xl pointer-events-none" />
 
-          <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-3 sm:gap-4">
-            <div className="min-w-0 max-w-2xl">
-              <div className="flex items-center gap-1.5 mb-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#E50924] animate-pulse" />
-                <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.18em] text-[#FF3048]">
-                  Saitronics Showroom Catalogue
-                </span>
-              </div>
-              <h1 className="font-heading text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight leading-snug">
-                All Electronics & Flagships
-              </h1>
-              <p className={`text-[11px] sm:text-xs mt-1 leading-relaxed max-w-xl font-sans ${viewTheme === 'dark' ? 'text-[#8E8E93]' : 'text-gray-600'}`}>
-                Browse our verified inventory of factory-sealed smartphones, creator laptops, audiophile acoustics, and fast chargers.
-              </p>
-            </div>
-
-            {/* Inventory Count Badge */}
-            <div className="flex items-center gap-2 shrink-0 self-start md:self-center">
-              <div className="px-3.5 py-1.5 rounded-full bg-[#141414] border border-white/[0.08] text-xs font-mono text-[#D4D4D8] flex items-center gap-2 shadow-inner">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                <span>
-                  <strong className="text-white font-bold tabular-nums">{filteredProducts.length}</strong> Available
-                </span>
-              </div>
-            </div>
+        {/* Minimal Editorial Page Header */}
+        <div className="mb-10 pb-8 border-b border-[#E9E9E9] flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+          <div className="max-w-2xl">
+            <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#B5122A] mb-2">
+              Saitronics Catalog
+            </p>
+            <h1 className="font-heading text-4xl sm:text-6xl font-black tracking-tight text-[#252525]">
+              All Electronics
+            </h1>
+            <p className="text-sm sm:text-base mt-3 leading-relaxed text-[#666666]">
+              Factory-sealed flagship smartphones, workstations, audio, and fast-charging gear.
+            </p>
           </div>
+
+          <p className="text-sm font-bold text-[#666666] tabular-nums shrink-0">
+            <span className="text-[#B5122A] font-black">{filteredProducts.length}</span> Models Available
+          </p>
         </div>
 
-        {/* Filter & Search Bar */}
-        <div className={`rounded-[4px] p-4 mb-8 border flex flex-col md:flex-row items-center gap-4 ${
-          viewTheme === 'dark' ? 'bg-[#111111] border-white/[0.08]' : 'bg-white border-[#E6E6E6]'
-        }`}>
-          {/* Search Input */}
+        {/* Clean Unboxed Search & Filter Row */}
+        <div className="mb-10 flex flex-col md:flex-row items-center gap-3">
           <div className="relative flex-1 w-full">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#858585]" />
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#858585]" />
             <input
               type="text"
-              placeholder="Search by model, brand, or specifications..."
+              placeholder="Search model or brand..."
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
-              className={`w-full pl-10 pr-4 py-2.5 rounded-[4px] text-xs focus:outline-none transition-all ${
-                viewTheme === 'dark'
-                  ? 'bg-[#141414] text-white border border-white/[0.08] focus:border-[#E50924]'
-                  : 'bg-gray-100 text-gray-900 border border-gray-200 focus:border-[#E50924]'
-              }`}
+              className="w-full pl-11 pr-4 py-3 rounded-[8px] text-sm font-medium bg-[#F7F7F7] text-[#252525] placeholder-[#858585] border border-transparent focus:bg-white focus:border-[#B5122A] focus:outline-none transition-all"
             />
           </div>
 
-          {/* Category Dropdown */}
           <select
             value={selectedCategory}
             onChange={e => setSelectedCategory(e.target.value)}
-            className={`px-3 py-2.5 rounded-[4px] text-xs font-semibold uppercase tracking-wider focus:outline-none cursor-pointer ${
-              viewTheme === 'dark' ? 'bg-[#141414] text-white border border-white/[0.08]' : 'bg-gray-100 text-gray-900 border border-gray-200'
-            }`}
+            className="w-full md:w-auto px-4 py-3 rounded-[8px] text-sm font-bold bg-[#F7F7F7] text-[#252525] border border-transparent focus:border-[#B5122A] focus:outline-none cursor-pointer"
           >
             {categories.map(c => (
               <option key={c} value={c} className="capitalize">
@@ -126,13 +99,10 @@ function ProductsContent() {
             ))}
           </select>
 
-          {/* Brand Dropdown */}
           <select
             value={selectedBrand}
             onChange={e => setSelectedBrand(e.target.value)}
-            className={`px-3 py-2.5 rounded-[4px] text-xs font-semibold uppercase tracking-wider focus:outline-none cursor-pointer ${
-              viewTheme === 'dark' ? 'bg-[#141414] text-white border border-white/[0.08]' : 'bg-gray-100 text-gray-900 border border-gray-200'
-            }`}
+            className="w-full md:w-auto px-4 py-3 rounded-[8px] text-sm font-bold bg-[#F7F7F7] text-[#252525] border border-transparent focus:border-[#B5122A] focus:outline-none cursor-pointer"
           >
             {brands.map(b => (
               <option key={b} value={b} className="capitalize">
@@ -141,63 +111,67 @@ function ProductsContent() {
             ))}
           </select>
 
-          {/* Sort By Dropdown */}
           <select
             value={sortBy}
             onChange={e => setSortBy(e.target.value as 'featured' | 'low-high' | 'high-low' | 'rating')}
-            className={`px-3 py-2.5 rounded-[4px] text-xs font-semibold uppercase tracking-wider focus:outline-none cursor-pointer ${
-              viewTheme === 'dark' ? 'bg-[#141414] text-white border border-white/[0.08]' : 'bg-gray-100 text-gray-900 border border-gray-200'
-            }`}
+            className="w-full md:w-auto px-4 py-3 rounded-[8px] text-sm font-bold bg-[#F7F7F7] text-[#252525] border border-transparent focus:border-[#B5122A] focus:outline-none cursor-pointer"
           >
             <option value="featured">Featured Order</option>
             <option value="low-high">Price: Low to High</option>
             <option value="high-low">Price: High to Low</option>
             <option value="rating">Top Customer Rating</option>
           </select>
+        </div>
 
-          {/* Theme Toggle (Dark / Light View) */}
-          <div className="flex items-center gap-1 bg-[#141414] p-1 rounded-[4px] border border-white/[0.08]">
+        {/* Active Brand / Search Pill Indicator */}
+        {(selectedBrand !== 'all' || selectedCategory !== 'all' || searchTerm) && (
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-6 text-xs text-[#666666]">
+            <div className="flex flex-wrap items-center gap-2">
+              <span>
+                Showing <strong className="text-[#252525] tabular-nums">{filteredProducts.length}</strong> results
+              </span>
+              {selectedCategory !== 'all' && (
+                <span className="px-2.5 py-1 rounded-[5px] bg-[#FFF1F2] text-[#B5122A] border border-[#B5122A]/20 font-semibold capitalize">
+                  Category: {selectedCategory}
+                </span>
+              )}
+              {selectedBrand !== 'all' && (
+                <span className="px-2.5 py-1 rounded-[5px] bg-[#FFF1F2] text-[#B5122A] border border-[#B5122A]/20 font-semibold">
+                  Brand: {selectedBrand}
+                </span>
+              )}
+              {searchTerm && (
+                <span className="px-2.5 py-1 rounded-[5px] bg-[#FFF1F2] text-[#B5122A] border border-[#B5122A]/20 font-semibold">
+                  Query: &ldquo;{searchTerm}&rdquo;
+                </span>
+              )}
+            </div>
             <button
-              onClick={() => setViewTheme('dark')}
-              className={`px-3 py-1.5 rounded-[2px] text-[10px] font-bold uppercase transition-all cursor-pointer ${
-                viewTheme === 'dark' ? 'bg-[#E50924] text-white' : 'text-[#858585] hover:text-white'
-              }`}
+              type="button"
+              onClick={() => { setSearchTerm(''); setSelectedCategory('all'); setSelectedBrand('all'); }}
+              className="text-xs font-semibold text-[#B5122A] hover:underline cursor-pointer"
             >
-              Dark
-            </button>
-            <button
-              onClick={() => setViewTheme('light')}
-              className={`px-3 py-1.5 rounded-[2px] text-[10px] font-bold uppercase transition-all cursor-pointer ${
-                viewTheme === 'light' ? 'bg-white text-black' : 'text-[#858585] hover:text-white'
-              }`}
-            >
-              Light
+              Reset Filters
             </button>
           </div>
-        </div>
-
-        {/* Results Counter */}
-        <div className="flex items-center justify-between mb-6 text-xs text-[#858585]">
-          <p>
-            Showing <span className="font-bold text-white tabular-nums">{filteredProducts.length}</span> verified electronics models
-          </p>
-        </div>
+        )}
 
         {/* Product Cards Grid */}
         {filteredProducts.length === 0 ? (
-          <div className="text-center py-24 rounded-[4px] border border-white/[0.08] bg-[#111111]">
-            <p className="text-sm text-[#858585]">No electronics matched your search or filters.</p>
+          <div className="text-center py-20 rounded-[8px] border border-[#E9E9E9] bg-[#F7F7F7]">
+            <p className="text-sm text-[#666666]">No electronics matched your search or filters.</p>
             <button
+              type="button"
               onClick={() => { setSearchTerm(''); setSelectedCategory('all'); setSelectedBrand('all'); }}
-              className="mt-4 btn-primary text-xs font-bold"
+              className="mt-4 btn-primary text-xs font-semibold"
             >
               Clear All Filters
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
             {filteredProducts.map(p => (
-              <ProductCard key={p.id} product={p} theme={viewTheme} />
+              <ProductCard key={p.id} product={p} theme="light" />
             ))}
           </div>
         )}
@@ -209,7 +183,7 @@ function ProductsContent() {
 
 export default function ProductsPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#090909] text-white p-12 text-center text-xs">Loading catalogue...</div>}>
+    <Suspense fallback={<div className="min-h-screen bg-[#FFFFFF] text-[#666666] p-12 text-center text-xs">Loading catalogue...</div>}>
       <ProductsContent />
     </Suspense>
   );

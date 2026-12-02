@@ -1,7 +1,6 @@
 import { getProductsByCategory } from '@/data/products';
 import ProductCard from '@/components/ui/ProductCard';
 import { Metadata } from 'next';
-import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 
@@ -73,63 +72,49 @@ export default function CategoryPage({ params }: Props) {
   const categoryProducts = getProductsByCategory(catKey);
 
   return (
-    <div className="bg-[#090909] text-white min-h-screen py-6 sm:py-8 px-4">
+    <div className="bg-[#FFFFFF] text-[#252525] min-h-screen py-12 sm:py-16 px-4">
       <div className="container-custom">
 
-        {/* Breadcrumb Navigation */}
-        <div className="flex items-center gap-2 text-xs text-[#71717A] mb-4">
-          <Link href="/" className="hover:text-white transition-colors">Home</Link>
+        {/* Breadcrumb */}
+        <div className="flex items-center gap-2 text-xs font-semibold text-[#858585] mb-6">
+          <Link href="/" className="hover:text-[#B5122A] transition-colors">Home</Link>
           <span>/</span>
-          <Link href="/products" className="hover:text-white transition-colors">Categories</Link>
+          <Link href="/products" className="hover:text-[#B5122A] transition-colors">Categories</Link>
           <span>/</span>
-          <span className="text-[#E50924] font-medium capitalize">{meta.title}</span>
+          <span className="text-[#B5122A] capitalize">{meta.title}</span>
         </div>
 
-        {/* Compact Luxury Category Header */}
-        <div className="rounded-lg py-4 px-5 sm:py-5 sm:px-7 mb-6 sm:mb-8 bg-gradient-to-r from-[#14080A]/90 via-[#101010] to-[#141414] border border-white/[0.08] relative overflow-hidden shadow-xl shadow-black/40 border-l-2 border-l-[#E50924]">
-          <div className="absolute top-0 right-0 w-64 h-64 bg-radial-red opacity-25 blur-3xl pointer-events-none" />
-
-          <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-3 sm:gap-4">
-            <div className="min-w-0 max-w-2xl">
-              <div className="flex items-center gap-1.5 mb-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#E50924] animate-pulse" />
-                <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.18em] text-[#FF3048]">
-                  {meta.subtitle}
-                </span>
-              </div>
-              <h1 className="font-heading text-xl sm:text-2xl lg:text-3xl font-extrabold text-white tracking-tight leading-snug">
-                {meta.title}
-              </h1>
-              <p className="text-[11px] sm:text-xs text-[#8E8E93] mt-1 leading-relaxed max-w-xl font-sans">
-                {meta.description}
-              </p>
-            </div>
-
-            {/* High-End Verified Inventory Pill */}
-            <div className="flex items-center gap-2 shrink-0 self-start md:self-center">
-              <div className="px-3.5 py-1.5 rounded-full bg-[#141414] border border-white/[0.08] text-xs font-mono text-[#D4D4D8] flex items-center gap-2 shadow-inner">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                <span>
-                  <strong className="text-white font-bold tabular-nums">{categoryProducts.length}</strong> Verified {categoryProducts.length === 1 ? 'Model' : 'Models'}
-                </span>
-                <span className="text-[10px] text-[#71717A] uppercase font-sans font-semibold tracking-wider">In Stock</span>
-              </div>
-            </div>
+        {/* Minimal Bold Editorial Header */}
+        <div className="mb-12 pb-8 border-b border-[#E9E9E9] flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+          <div className="max-w-2xl">
+            <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#B5122A] mb-2">
+              {meta.subtitle}
+            </p>
+            <h1 className="font-heading text-4xl sm:text-6xl font-black text-[#252525] tracking-tight">
+              {meta.title}
+            </h1>
+            <p className="text-sm sm:text-base text-[#666666] mt-3 leading-relaxed">
+              {meta.description}
+            </p>
           </div>
+
+          <p className="text-sm font-bold text-[#666666] tabular-nums shrink-0">
+            <span className="text-[#B5122A] font-black">{categoryProducts.length}</span> Verified {categoryProducts.length === 1 ? 'Model' : 'Models'}
+          </p>
         </div>
 
         {/* Products Grid */}
         {categoryProducts.length === 0 ? (
-          <div className="text-center py-24 rounded-[4px] border border-white/[0.08] bg-[#111111]">
-            <p className="text-sm text-[#858585]">No products currently available in this specific category.</p>
+          <div className="text-center py-20 rounded-[12px] bg-[#F7F7F7]">
+            <p className="text-sm text-[#666666]">No products currently available in this category.</p>
             <Link href="/products" className="mt-4 btn-primary text-xs font-bold inline-flex items-center gap-2">
               <ArrowLeft className="w-4 h-4" /> View All Products
             </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
             {categoryProducts.map(product => (
-              <ProductCard key={product.id} product={product} theme="dark" />
+              <ProductCard key={product.id} product={product} theme="light" />
             ))}
           </div>
         )}

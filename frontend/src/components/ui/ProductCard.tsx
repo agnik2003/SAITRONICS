@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ShoppingBag, Heart, Star, ArrowRight } from 'lucide-react';
+import { ShoppingBag, Heart, Star } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Product } from '@/types';
 import { useCartStore } from '@/store/cartStore';
@@ -16,7 +16,7 @@ interface ProductCardProps {
   theme?: 'dark' | 'light';
 }
 
-export default function ProductCard({ product, theme = 'dark' }: ProductCardProps) {
+export default function ProductCard({ product }: ProductCardProps) {
   const [imgError, setImgError] = useState(false);
   const addItem = useCartStore((state) => state.addItem);
   const toggleWishlist = useWishlistStore((state) => state.toggle);
@@ -48,141 +48,105 @@ export default function ProductCard({ product, theme = 'dark' }: ProductCardProp
     e.preventDefault();
     e.stopPropagation();
     toggleWishlist(product);
-    toast(wishlisted ? 'Removed from Wishlist' : 'Saved to Wishlist', {
-      style: {
-        background: '#111111',
-        color: '#FFFFFF',
-        border: '1px solid rgba(255,255,255,0.1)',
-        borderRadius: '4px',
-      }
-    });
+    toast(wishlisted ? 'Removed from Wishlist' : 'Saved to Wishlist');
   };
 
-  const isDark = theme === 'dark';
-
   return (
-    <Link href={`/products/${product.slug}`} className="group block h-full">
-      <div
-        className={`relative h-full flex flex-col rounded-[4px] overflow-hidden transition-all duration-300 border ${
-          isDark
-            ? 'bg-[#111111] border-white/[0.08] hover:border-[#E50924]/60 hover:shadow-2xl hover:shadow-[#E50924]/10'
-            : 'bg-white border-[#E6E6E6] hover:border-[#E50924]/60 hover:shadow-xl'
-        }`}
-      >
-        {/* Top Badges & Actions */}
-        <div className="absolute top-2.5 left-2.5 right-2.5 z-10 flex items-center justify-between pointer-events-none">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {product.badge && <Badge type={product.badge} />}
-            {discount && (
-              <span className="bg-[#E50924] text-white text-[10px] font-extrabold px-2 py-0.5 rounded-[2px] shadow-sm tracking-wider">
-                -{discount}%
-              </span>
-            )}
+    <div className="group h-full flex flex-col">
+      <Link href={`/products/${product.slug}`} className="flex-1 flex flex-col">
+        {/* Soft Studio Frame (No Heavy Borders) */}
+        <div className="relative aspect-square w-full overflow-hidden rounded-[14px] bg-[#F7F7F7] group-hover:bg-[#F2F2F2] transition-colors flex items-center justify-center p-6">
+          <div className="absolute top-3.5 left-3.5 right-3.5 z-10 flex items-center justify-between pointer-events-none">
+            <div className="flex items-center gap-1.5">
+              {discount && discount > 0 ? (
+                <span className="bg-[#B5122A] text-white text-[10px] font-bold px-2.5 py-1 rounded-[6px] tracking-wide">
+                  -{discount}%
+                </span>
+              ) : (
+                product.badge && <Badge type={product.badge} />
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleWishlist}
+              className={`w-8 h-8 rounded-full flex items-center justify-center transition-all pointer-events-auto cursor-pointer ${
+                wishlisted
+                  ? 'bg-[#FFF1F2] text-[#B5122A]'
+                  : 'bg-white/90 text-[#666666] opacity-80 group-hover:opacity-100 hover:text-[#B5122A]'
+              }`}
+              aria-label="Wishlist"
+            >
+              <Heart className={`w-4 h-4 ${wishlisted ? 'fill-[#B5122A] text-[#B5122A]' : ''}`} />
+            </button>
           </div>
 
-          <button
-            onClick={handleWishlist}
-            className={`w-7 h-7 rounded-[4px] flex items-center justify-center transition-all pointer-events-auto ${
-              isDark
-                ? 'bg-black/70 backdrop-blur-sm text-[#B8B8B8] hover:text-white border border-white/10'
-                : 'bg-white/95 backdrop-blur-sm text-gray-500 hover:text-black border border-gray-200'
-            } ${wishlisted ? 'text-[#FF3048] !text-[#FF3048]' : ''}`}
-            aria-label="Wishlist"
-          >
-            <Heart className={`w-3.5 h-3.5 ${wishlisted ? 'fill-[#E50924] text-[#E50924]' : ''}`} />
-          </button>
-        </div>
-
-        {/* Product Image Stage */}
-        <div
-          className={`relative aspect-square w-full overflow-hidden flex items-center justify-center p-6 ${
-            isDark ? 'bg-gradient-to-b from-[#141414] to-[#0A0A0A]' : 'bg-[#FAFAFA]'
-          }`}
-        >
-          {/* Subtle Ambient Red Glow behind device */}
-          {isDark && (
-            <div className="absolute inset-0 bg-radial-red opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
-          )}
-
-          {/* Primary Image */}
           <Image
             src={displayImg}
             alt={product.name}
             fill
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-            className="object-contain p-4 transition-all duration-600 group-hover:scale-105"
+            className="object-contain p-6 transition-transform duration-300 group-hover:scale-105"
             onError={() => setImgError(true)}
             unoptimized
           />
 
-          {/* Out of Stock Banner Tag */}
           {!isAvailable && (
-            <div className="absolute inset-0 bg-black/60 backdrop-blur-[2px] flex items-center justify-center z-10 pointer-events-none">
-              <span className="px-3 py-1 bg-black/90 border border-red-500/50 text-[#FF3048] text-xs font-bold uppercase tracking-widest rounded-[2px] shadow-2xl">
-                Out Of Stock
+            <div className="absolute inset-0 bg-white/80 backdrop-blur-[1px] flex items-center justify-center z-10 pointer-events-none">
+              <span className="px-3 py-1 bg-white border border-[#E9E9E9] text-[#C62828] text-xs font-bold uppercase tracking-wider rounded-[6px]">
+                Out of Stock
               </span>
             </div>
           )}
-
-          {/* Quick Action Overlay on Hover */}
-          <div className="absolute bottom-2.5 left-2.5 right-2.5 opacity-0 group-hover:opacity-100 transition-all duration-300 transform translate-y-2 group-hover:translate-y-0 flex gap-2 z-20">
-            <button
-              onClick={handleAddToCart}
-              disabled={!isAvailable}
-              className={`flex-1 py-2.5 px-3 text-[11px] font-bold uppercase tracking-[0.12em] rounded-[4px] flex items-center justify-center gap-1.5 shadow-lg transition-all active:scale-95 ${
-                isAvailable
-                  ? 'bg-[#E50924] hover:bg-[#FF3048] text-white shadow-[#E50924]/40 cursor-pointer'
-                  : 'bg-zinc-800 text-zinc-500 cursor-not-allowed border border-white/[0.08]'
-              }`}
-            >
-              <ShoppingBag className="w-3.5 h-3.5" />
-              {isAvailable ? 'Add To Bag' : 'Out Of Stock'}
-            </button>
-          </div>
         </div>
 
-        {/* Product Details */}
-        <div className="p-4 sm:p-4 flex-1 flex flex-col justify-between border-t border-white/[0.04]">
+        {/* Uncluttered Bold Typography */}
+        <div className="pt-4 pb-3 flex-1 flex flex-col justify-between gap-2.5">
           <div>
-            <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.15em] font-semibold mb-1">
-              <span className="text-[#E50924]">{product.brand}</span>
-              <span className={`flex items-center gap-1 ${isDark ? 'text-[#858585]' : 'text-gray-400'}`}>
-                <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+            <div className="flex items-center justify-between text-[11px] font-bold mb-1">
+              <span className="text-[#858585] uppercase tracking-[0.14em]">{product.brand}</span>
+              <span className="flex items-center gap-1 text-[#666666] tabular-nums">
+                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
                 {product.rating.toFixed(1)}
               </span>
             </div>
 
-            <h3
-              className={`font-heading font-bold text-sm leading-snug line-clamp-2 transition-colors ${
-                isDark ? 'text-white group-hover:text-[#FF3048]' : 'text-gray-900 group-hover:text-[#E50924]'
-              }`}
-            >
+            <h3 className="font-heading font-extrabold text-base sm:text-lg text-[#252525] group-hover:text-[#B5122A] transition-colors leading-snug line-clamp-2">
               {product.name}
             </h3>
-
-            <p className={`text-xs mt-1 line-clamp-1 ${isDark ? 'text-[#858585]' : 'text-gray-500'}`}>
-              {product.shortDescription}
-            </p>
           </div>
 
-          <div className="mt-3 pt-3 border-t border-white/[0.06] flex items-baseline justify-between">
-            <div className="flex items-baseline gap-2">
-              <span className="font-heading font-black text-base sm:text-lg text-white tabular-nums tracking-tight">
-                ₹{product.price.toLocaleString('en-IN')}
-              </span>
-              {product.originalPrice && (
-                <span className="text-xs text-[#858585] line-through tabular-nums">
-                  ₹{product.originalPrice.toLocaleString('en-IN')}
-                </span>
-              )}
-            </div>
-
-            <span className="text-[10px] font-mono uppercase tracking-wider text-[#858585] group-hover:text-[#FF3048] transition-colors flex items-center gap-1">
-              VIEW <ArrowRight className="w-2.5 h-2.5" />
+          <div className="flex items-baseline gap-2.5 pt-1">
+            <span
+              className={`font-heading font-black text-lg sm:text-xl tabular-nums tracking-tight ${
+                discount ? 'text-[#B5122A]' : 'text-[#252525]'
+              }`}
+            >
+              ₹{product.price.toLocaleString('en-IN')}
             </span>
+            {product.originalPrice && (
+              <span className="text-xs sm:text-sm text-[#858585] line-through tabular-nums">
+                ₹{product.originalPrice.toLocaleString('en-IN')}
+              </span>
+            )}
           </div>
         </div>
-      </div>
-    </Link>
+      </Link>
+
+      {/* Clean Quiet Action Button */}
+      <button
+        type="button"
+        onClick={handleAddToCart}
+        disabled={!isAvailable}
+        className={`w-full py-3 px-4 text-xs font-bold rounded-[8px] flex items-center justify-center gap-2 transition-all active:scale-[0.98] ${
+          isAvailable
+            ? 'bg-[#252525] hover:bg-[#B5122A] text-white cursor-pointer'
+            : 'bg-[#F1F1F1] text-[#858585] cursor-not-allowed'
+        }`}
+      >
+        <ShoppingBag className="w-3.5 h-3.5" />
+        {isAvailable ? 'Add to Cart' : 'Out of Stock'}
+      </button>
+    </div>
   );
 }

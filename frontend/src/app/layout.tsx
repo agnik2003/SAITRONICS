@@ -8,11 +8,11 @@ import SyncProvider from '@/components/providers/SyncProvider';
 export const metadata: Metadata = {
   metadataBase: new URL('https://saitronics.com'),
   title: {
-    default: 'SAITRONICS — Technology. Style. Experience. | Luxury Electronics',
-    template: '%s | Saitronics Luxury Electronics',
+    default: 'SAITRONICS — Technology. Style. Experience. | Premium Electronics',
+    template: '%s | Saitronics Premium Electronics',
   },
   description: 'Experience authentic flagship smartphones, OLED computing, and audiophile acoustics at Saitronics Uttarpara showroom. Official manufacturer warranties.',
-  keywords: ['Saitronics', 'luxury electronics', 'flagship smartphones', 'Uttarpara', 'iPhone', 'Huawei RS', 'Samsung Galaxy', 'MacBook', 'audio'],
+  keywords: ['Saitronics', 'electronics showroom', 'flagship smartphones', 'Uttarpara', 'iPhone', 'Huawei RS', 'Samsung Galaxy', 'MacBook', 'audio'],
   authors: [{ name: 'Saitronics' }, { name: 'SM Software Resource Capital (SMSRC)' }],
   creator: 'Saitronics',
   openGraph: {
@@ -21,7 +21,7 @@ export const metadata: Metadata = {
     url: 'https://saitronics.com',
     siteName: 'Saitronics',
     title: 'SAITRONICS — Technology. Style. Experience.',
-    description: 'Black & Red Luxury Electronics E-Commerce Experience. Showroom at Uttarpara, West Bengal.',
+    description: 'Clean Red & White Premium Electronics E-Commerce Experience. Showroom at Uttarpara, West Bengal.',
   },
 };
 
@@ -31,8 +31,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="dark scroll-smooth">
-      <body className="min-h-screen flex flex-col bg-[#090909] text-white selection:bg-[#E50924] selection:text-white">
+    <html lang="en" className="scroll-smooth">
+      <body className="min-h-screen flex flex-col bg-[#FFFFFF] text-[#252525] selection:bg-[#B5122A] selection:text-white">
         <SyncProvider>
           <Header />
           <main className="flex-1">
@@ -45,20 +45,21 @@ export default function RootLayout({
           toastOptions={{
             duration: 3500,
             style: {
-              background: '#111111',
-              color: '#FFFFFF',
-              border: '1px solid #E50924',
-              borderRadius: '16px',
-              padding: '14px 22px',
+              background: '#FFFFFF',
+              color: '#252525',
+              border: '1px solid #E9E9E9',
+              borderLeft: '4px solid #B5122A',
+              borderRadius: '8px',
+              padding: '12px 18px',
               fontSize: '13px',
               fontWeight: '600',
-              boxShadow: '0 10px 30px rgba(0, 0, 0, 0.7)',
+              boxShadow: '0 8px 24px rgba(0, 0, 0, 0.08)',
             },
             success: {
-              iconTheme: { primary: '#E50924', secondary: '#FFFFFF' },
+              iconTheme: { primary: '#198754', secondary: '#FFFFFF' },
             },
             error: {
-              iconTheme: { primary: '#FF3048', secondary: '#FFFFFF' },
+              iconTheme: { primary: '#B5122A', secondary: '#FFFFFF' },
             },
           }}
         />

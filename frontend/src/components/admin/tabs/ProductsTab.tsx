@@ -3,11 +3,10 @@
 import React, { useState, useMemo } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { 
-  Plus, Search, Filter, ArrowUpDown, Edit3, Copy, Trash2, 
-  ExternalLink, Eye, AlertTriangle, CheckSquare, Square, 
-  ChevronLeft, ChevronRight, CheckCircle2, Archive, Star, 
-  Flame, Sparkles, Tag
+import {
+  Plus, Search, Edit3, Copy, Trash2,
+  ExternalLink, CheckSquare, Square,
+  ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { Product } from '@/types';
 import { useProductStore } from '@/store/productStore';
@@ -32,50 +31,34 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
   const brands = useTaxonomyStore((state) => state.brands);
   const orders = useOrderStore((state) => state.orders);
 
-  // Filter States
   const [localSearch, setLocalSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [brandFilter, setBrandFilter] = useState('all');
   const [stockFilter, setStockFilter] = useState<'all' | 'in_stock' | 'low_stock' | 'out_of_stock'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'published' | 'draft' | 'archived'>('all');
-  const [launchFilter, setLaunchFilter] = useState<'all' | 'new_launch' | 'hero' | 'featured'>('all');
   const [sortBy, setSortBy] = useState<'name_asc' | 'price_asc' | 'price_desc' | 'stock_asc' | 'stock_desc'>('name_asc');
 
-  // Bulk Selection
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-
-  // Pagination
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
   const query = (localSearch || globalSearch).toLowerCase().trim();
 
-  // Filtered & Sorted Products
   const filteredProducts = useMemo(() => {
     return products.filter((p) => {
-      // Search
       if (query && !p.name.toLowerCase().includes(query) && !p.brand.toLowerCase().includes(query) && !p.slug.toLowerCase().includes(query)) {
         return false;
       }
-      // Category
       if (categoryFilter !== 'all' && p.category !== categoryFilter) {
         return false;
       }
-      // Brand
       if (brandFilter !== 'all' && p.brand.toLowerCase() !== brandFilter.toLowerCase()) {
         return false;
       }
-      // Stock
       if (stockFilter === 'out_of_stock' && p.stockCount > 0) return false;
       if (stockFilter === 'low_stock' && (p.stockCount === 0 || p.stockCount > (p.lowStockThreshold || 5))) return false;
       if (stockFilter === 'in_stock' && p.stockCount === 0) return false;
-      // Status
       if (statusFilter !== 'all' && p.status !== statusFilter) return false;
-      // Launch / Merch
-      if (launchFilter === 'new_launch' && !p.isNewLaunch) return false;
-      if (launchFilter === 'hero' && !p.showInHero) return false;
-      if (launchFilter === 'featured' && !p.isFeatured) return false;
-
       return true;
     }).sort((a, b) => {
       if (sortBy === 'name_asc') return a.name.localeCompare(b.name);
@@ -85,16 +68,14 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
       if (sortBy === 'stock_desc') return b.stockCount - a.stockCount;
       return 0;
     });
-  }, [products, query, categoryFilter, brandFilter, stockFilter, statusFilter, launchFilter, sortBy]);
+  }, [products, query, categoryFilter, brandFilter, stockFilter, statusFilter, sortBy]);
 
-  // Paginated Slices
   const totalPages = Math.ceil(filteredProducts.length / itemsPerPage) || 1;
   const paginatedProducts = filteredProducts.slice(
     (currentPage - 1) * itemsPerPage,
     currentPage * itemsPerPage
   );
 
-  // Selection handlers
   const handleSelectAll = () => {
     if (selectedIds.length === paginatedProducts.length) {
       setSelectedIds([]);
@@ -111,7 +92,6 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
     }
   };
 
-  // Bulk Actions
   const handleBulkPublish = () => {
     bulkUpdateStatus(selectedIds, 'published');
     toast.success(`Published ${selectedIds.length} devices.`);
@@ -138,7 +118,6 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
   };
 
   const handleDeleteSingle = (product: Product) => {
-    // Check if product is in any existing orders
     const isInOrders = orders.some((o) =>
       o.items.some((it) => it.product.id === product.id || it.product.slug === product.slug)
     );
@@ -163,19 +142,20 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
   return (
     <div className="space-y-4">
       {/* Action Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl bg-[#0E0E0E] border border-white/[0.08]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-[10px] bg-white border border-[#E9E9E9] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
         <div>
-          <h2 className="text-base font-bold text-white tracking-tight">
+          <h2 className="text-base font-bold text-[#252525] tracking-tight">
             Product Catalogue Matrix
           </h2>
-          <p className="text-xs text-[#717171]">
+          <p className="text-xs text-[#666666]">
             {filteredProducts.length} of {products.length} products listed
           </p>
         </div>
 
         <button
+          type="button"
           onClick={() => onOpenEditor()}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#E50924] hover:bg-[#C8081F] text-white text-xs font-semibold tracking-wide transition-all shadow-lg shadow-[#E50924]/20 self-start sm:self-auto"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[6px] bg-[#B5122A] hover:bg-[#8F1024] text-white text-xs font-semibold tracking-wide transition-all shadow-sm self-start sm:self-auto cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Add New Product</span>
@@ -183,11 +163,10 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
       </div>
 
       {/* Filter Bar */}
-      <div className="p-4 rounded-2xl bg-[#0E0E0E] border border-white/[0.08] space-y-3">
+      <div className="p-4 rounded-[10px] bg-white border border-[#E9E9E9] space-y-3 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
-          {/* Local Search Input */}
           <div className="relative">
-            <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-[#555]">
+            <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-[#858585]">
               <Search className="w-3.5 h-3.5" />
             </div>
             <input
@@ -195,15 +174,14 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
               value={localSearch}
               onChange={(e) => setLocalSearch(e.target.value)}
               placeholder="Filter by name..."
-              className="w-full bg-[#141414] border border-white/[0.08] rounded-xl pl-8 pr-2.5 py-2 text-xs text-white placeholder-[#555] focus:outline-none focus:border-[#E50924]"
+              className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] pl-8 pr-2.5 py-2 text-xs text-[#252525] placeholder-[#858585] focus:bg-white focus:outline-none focus:border-[#B5122A]"
             />
           </div>
 
-          {/* Category */}
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="w-full bg-[#141414] border border-white/[0.08] rounded-xl px-2.5 py-2 text-xs text-white focus:outline-none focus:border-[#E50924]"
+            className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] px-2.5 py-2 text-xs text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
           >
             <option value="all">All Categories</option>
             {categories.map((c) => (
@@ -211,11 +189,10 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
             ))}
           </select>
 
-          {/* Brand */}
           <select
             value={brandFilter}
             onChange={(e) => setBrandFilter(e.target.value)}
-            className="w-full bg-[#141414] border border-white/[0.08] rounded-xl px-2.5 py-2 text-xs text-white focus:outline-none focus:border-[#E50924]"
+            className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] px-2.5 py-2 text-xs text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
           >
             <option value="all">All Brands</option>
             {brands.map((b) => (
@@ -223,23 +200,21 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
             ))}
           </select>
 
-          {/* Stock Status */}
           <select
             value={stockFilter}
-            onChange={(e) => setStockFilter(e.target.value as any)}
-            className="w-full bg-[#141414] border border-white/[0.08] rounded-xl px-2.5 py-2 text-xs text-white focus:outline-none focus:border-[#E50924]"
+            onChange={(e) => setStockFilter(e.target.value as typeof stockFilter)}
+            className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] px-2.5 py-2 text-xs text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
           >
             <option value="all">Stock: All</option>
             <option value="in_stock">In Stock (&gt;0)</option>
-            <option value="low_stock">Low Stock (&le;5)</option>
+            <option value="low_stock">Low Stock (≤5)</option>
             <option value="out_of_stock">Out of Stock (0)</option>
           </select>
 
-          {/* Status */}
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as any)}
-            className="w-full bg-[#141414] border border-white/[0.08] rounded-xl px-2.5 py-2 text-xs text-white focus:outline-none focus:border-[#E50924]"
+            onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+            className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] px-2.5 py-2 text-xs text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
           >
             <option value="all">Status: All</option>
             <option value="published">Published</option>
@@ -247,11 +222,10 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
             <option value="archived">Archived</option>
           </select>
 
-          {/* Sort By */}
           <select
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as any)}
-            className="w-full bg-[#141414] border border-white/[0.08] rounded-xl px-2.5 py-2 text-xs text-white focus:outline-none focus:border-[#E50924]"
+            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+            className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] px-2.5 py-2 text-xs text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
           >
             <option value="name_asc">Sort: Name (A-Z)</option>
             <option value="price_asc">Price: Low to High</option>
@@ -263,26 +237,29 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
 
         {/* Bulk Action Controls */}
         {selectedIds.length > 0 && (
-          <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#E50924]/10 border border-[#E50924]/20 animate-in fade-in duration-150">
-            <span className="text-xs text-white font-semibold">
+          <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-[8px] bg-[#FFF1F2] border border-[#B5122A]/20 animate-in fade-in duration-150">
+            <span className="text-xs text-[#B5122A] font-bold">
               {selectedIds.length} device(s) selected
             </span>
             <div className="flex items-center gap-2">
               <button
+                type="button"
                 onClick={handleBulkPublish}
-                className="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-400 text-xs font-semibold hover:bg-emerald-500/30"
+                className="px-2.5 py-1 rounded-[5px] bg-[#E8F5EC] text-[#198754] border border-[#198754]/20 text-xs font-semibold hover:bg-[#198754] hover:text-white transition-colors cursor-pointer"
               >
                 Publish Selected
               </button>
               <button
+                type="button"
                 onClick={handleBulkUnpublish}
-                className="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-400 text-xs font-semibold hover:bg-amber-500/30"
+                className="px-2.5 py-1 rounded-[5px] bg-[#FFF6E5] text-[#B7791F] border border-[#B7791F]/20 text-xs font-semibold hover:bg-[#B7791F] hover:text-white transition-colors cursor-pointer"
               >
                 Unpublish
               </button>
               <button
+                type="button"
                 onClick={handleBulkDelete}
-                className="px-2.5 py-1 rounded-lg bg-[#E50924]/20 text-[#FF4D4F] text-xs font-semibold hover:bg-[#E50924]/30"
+                className="px-2.5 py-1 rounded-[5px] bg-[#FDECEC] text-[#C62828] border border-[#C62828]/20 text-xs font-semibold hover:bg-[#C62828] hover:text-white transition-colors cursor-pointer"
               >
                 Delete Selected
               </button>
@@ -292,15 +269,15 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
       </div>
 
       {/* Product Table */}
-      <div className="rounded-2xl bg-[#0E0E0E] border border-white/[0.08] overflow-hidden">
+      <div className="rounded-[10px] bg-white border border-[#E9E9E9] overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-white/[0.06] bg-[#121212] text-[#717171] uppercase tracking-wider text-[10px]">
+              <tr className="border-b border-[#E9E9E9] bg-[#F7F7F7] text-[#666666] uppercase tracking-wider text-[10px]">
                 <th className="py-3.5 px-4 w-10">
-                  <button onClick={handleSelectAll} className="text-[#666] hover:text-white">
+                  <button type="button" onClick={handleSelectAll} className="text-[#858585] hover:text-[#252525] cursor-pointer">
                     {selectedIds.length === paginatedProducts.length && paginatedProducts.length > 0 ? (
-                      <CheckSquare className="w-4 h-4 text-[#E50924]" />
+                      <CheckSquare className="w-4 h-4 text-[#B5122A]" />
                     ) : (
                       <Square className="w-4 h-4" />
                     )}
@@ -315,10 +292,10 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
                 <th className="py-3.5 px-4 font-semibold text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.04]">
+            <tbody className="divide-y divide-[#EEEEEE]">
               {paginatedProducts.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-xs text-[#666]">
+                  <td colSpan={8} className="py-12 text-center text-xs text-[#666666]">
                     No devices match the active filter criteria.
                   </td>
                 </tr>
@@ -331,17 +308,18 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
                   return (
                     <tr
                       key={p.id}
-                      className={`hover:bg-white/[0.02] transition-colors ${
-                        isSelected ? 'bg-white/[0.02]' : ''
+                      className={`hover:bg-[#F7F7F7] transition-colors ${
+                        isSelected ? 'bg-[#FFF1F2]/50' : ''
                       }`}
                     >
                       <td className="py-3 px-4">
                         <button
+                          type="button"
                           onClick={() => handleToggleSelect(p.id)}
-                          className="text-[#666] hover:text-white"
+                          className="text-[#858585] hover:text-[#252525] cursor-pointer"
                         >
                           {isSelected ? (
-                            <CheckSquare className="w-4 h-4 text-[#E50924]" />
+                            <CheckSquare className="w-4 h-4 text-[#B5122A]" />
                           ) : (
                             <Square className="w-4 h-4" />
                           )}
@@ -350,7 +328,7 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
 
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
-                          <div className="relative w-11 h-11 rounded-lg bg-[#080808] border border-white/[0.06] overflow-hidden shrink-0 flex items-center justify-center">
+                          <div className="relative w-11 h-11 rounded-[6px] bg-[#FAFAFA] border border-[#E9E9E9] overflow-hidden shrink-0 flex items-center justify-center">
                             <Image
                               src={p.images[0]?.url || '/products/apple/iphone-15-pro-max/front.webp'}
                               alt={p.name}
@@ -360,10 +338,10 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
                             />
                           </div>
                           <div className="min-w-0">
-                            <span className="font-bold text-white block truncate max-w-[200px]">
+                            <span className="font-bold text-[#252525] block truncate max-w-[200px]">
                               {p.name}
                             </span>
-                            <span className="text-[10px] text-[#666] font-mono block">
+                            <span className="text-[10px] text-[#666666] font-mono block">
                               /{p.slug}
                             </span>
                           </div>
@@ -371,18 +349,18 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
                       </td>
 
                       <td className="py-3 px-4">
-                        <span className="text-white font-medium block">{p.brand}</span>
-                        <span className="text-[10px] text-[#717171] uppercase tracking-wider block">
+                        <span className="text-[#252525] font-semibold block">{p.brand}</span>
+                        <span className="text-[10px] text-[#666666] uppercase tracking-wider block">
                           {p.category}
                         </span>
                       </td>
 
                       <td className="py-3 px-4 font-mono">
-                        <span className="font-semibold text-white block">
+                        <span className="font-bold text-[#252525] block tabular-nums">
                           ₹{p.price.toLocaleString('en-IN')}
                         </span>
                         {p.originalPrice && p.originalPrice > p.price && (
-                          <span className="text-[10px] text-[#666] line-through block">
+                          <span className="text-[10px] text-[#858585] line-through block tabular-nums">
                             ₹{p.originalPrice.toLocaleString('en-IN')}
                           </span>
                         )}
@@ -390,12 +368,12 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
 
                       <td className="py-3 px-4">
                         <span
-                          className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
+                          className={`inline-block px-2 py-0.5 rounded-[5px] text-[10px] font-bold border ${
                             isOut
-                              ? 'bg-[#E50924]/20 text-[#FF4D4F] border border-[#E50924]/30'
+                              ? 'bg-[#FDECEC] text-[#C62828] border-[#C62828]/25'
                               : isLow
-                              ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-                              : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                              ? 'bg-[#FFF6E5] text-[#B7791F] border-[#B7791F]/25'
+                              : 'bg-[#E8F5EC] text-[#198754] border-[#198754]/25'
                           }`}
                         >
                           {isOut ? 'Out of Stock' : `${p.stockCount} units`}
@@ -405,22 +383,22 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-1 flex-wrap">
                           {p.isNewLaunch && (
-                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-[#E50924]/20 text-[#E50924] border border-[#E50924]/30 uppercase">
+                            <span className="px-1.5 py-0.5 rounded-[4px] text-[9px] font-bold bg-[#FFF1F2] text-[#B5122A] border border-[#B5122A]/20 uppercase">
                               New
                             </span>
                           )}
                           {p.showInHero && (
-                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-purple-500/20 text-purple-400 border border-purple-500/30 uppercase">
+                            <span className="px-1.5 py-0.5 rounded-[4px] text-[9px] font-bold bg-[#EAF3FA] text-[#2874A6] border border-[#2874A6]/20 uppercase">
                               Hero
                             </span>
                           )}
                           {p.isFeatured && (
-                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-500/20 text-blue-400 border border-blue-500/30 uppercase">
+                            <span className="px-1.5 py-0.5 rounded-[4px] text-[9px] font-bold bg-[#F7F7F7] text-[#252525] border border-[#E9E9E9] uppercase">
                               Featured
                             </span>
                           )}
                           {p.isBestSeller && (
-                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30 uppercase">
+                            <span className="px-1.5 py-0.5 rounded-[4px] text-[9px] font-bold bg-[#FFF6E5] text-[#B7791F] border border-[#B7791F]/20 uppercase">
                               Best
                             </span>
                           )}
@@ -429,12 +407,12 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
 
                       <td className="py-3 px-4">
                         <span
-                          className={`inline-block px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
+                          className={`inline-block px-2 py-0.5 rounded-[5px] text-[10px] font-semibold uppercase border ${
                             p.status === 'published'
-                              ? 'text-emerald-400 bg-emerald-500/10'
+                              ? 'text-[#198754] bg-[#E8F5EC] border-[#198754]/20'
                               : p.status === 'draft'
-                              ? 'text-amber-400 bg-amber-500/10'
-                              : 'text-zinc-400 bg-zinc-800'
+                              ? 'text-[#B7791F] bg-[#FFF6E5] border-[#B7791F]/20'
+                              : 'text-[#666666] bg-[#F1F1F1] border-[#E9E9E9]'
                           }`}
                         >
                           {p.status || 'published'}
@@ -447,31 +425,34 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
                             href={`/products/${p.slug}`}
                             target="_blank"
                             title="Preview on storefront"
-                            className="p-1.5 rounded-lg text-[#717171] hover:text-white hover:bg-white/[0.05] transition-colors"
+                            className="p-1.5 rounded-[6px] text-[#666666] hover:text-[#B5122A] hover:bg-[#FFF1F2] transition-colors"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
                           </Link>
 
                           <button
+                            type="button"
                             onClick={() => handleDuplicate(p.id)}
                             title="Clone Device"
-                            className="p-1.5 rounded-lg text-[#717171] hover:text-white hover:bg-white/[0.05] transition-colors"
+                            className="p-1.5 rounded-[6px] text-[#666666] hover:text-[#252525] hover:bg-[#F1F1F1] transition-colors cursor-pointer"
                           >
                             <Copy className="w-3.5 h-3.5" />
                           </button>
 
                           <button
+                            type="button"
                             onClick={() => onOpenEditor(p)}
                             title="Edit"
-                            className="p-1.5 rounded-lg text-[#717171] hover:text-white hover:bg-white/[0.05] transition-colors"
+                            className="p-1.5 rounded-[6px] text-[#666666] hover:text-[#B5122A] hover:bg-[#FFF1F2] transition-colors cursor-pointer"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
 
                           <button
+                            type="button"
                             onClick={() => handleDeleteSingle(p)}
                             title="Delete / Archive"
-                            className="p-1.5 rounded-lg text-[#717171] hover:text-[#FF4D4F] hover:bg-[#E50924]/10 transition-colors"
+                            className="p-1.5 rounded-[6px] text-[#666666] hover:text-[#C62828] hover:bg-[#FDECEC] transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -486,7 +467,7 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
         </div>
 
         {/* Pagination Bar */}
-        <div className="p-4 border-t border-white/[0.06] bg-[#101010] flex items-center justify-between text-xs text-[#717171]">
+        <div className="p-4 border-t border-[#E9E9E9] bg-[#F7F7F7] flex items-center justify-between text-xs text-[#666666]">
           <span>
             Showing {filteredProducts.length > 0 ? (currentPage - 1) * itemsPerPage + 1 : 0} to{' '}
             {Math.min(currentPage * itemsPerPage, filteredProducts.length)} of {filteredProducts.length} devices
@@ -494,19 +475,21 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
 
           <div className="flex items-center gap-1.5">
             <button
+              type="button"
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
               disabled={currentPage === 1}
-              className="p-1.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] text-white disabled:opacity-30 disabled:hover:bg-transparent"
+              className="p-1.5 rounded-[6px] bg-white border border-[#E9E9E9] hover:border-[#B5122A] text-[#252525] disabled:opacity-30 cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="px-2 text-white font-medium">
+            <span className="px-2 text-[#252525] font-semibold tabular-nums">
               {currentPage} / {totalPages}
             </span>
             <button
+              type="button"
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               disabled={currentPage === totalPages}
-              className="p-1.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] text-white disabled:opacity-30 disabled:hover:bg-transparent"
+              className="p-1.5 rounded-[6px] bg-white border border-[#E9E9E9] hover:border-[#B5122A] text-[#252525] disabled:opacity-30 cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
             </button>

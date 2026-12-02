@@ -23,32 +23,34 @@ export default function OrderInvoiceModal({ order, isOpen, onClose }: OrderInvoi
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
       {/* Dark backdrop */}
-      <div 
+      <div
         onClick={onClose}
-        className="fixed inset-0 bg-black/85 backdrop-blur-sm print:hidden" 
+        className="fixed inset-0 bg-[#252525]/45 backdrop-blur-sm print:hidden"
       />
 
       {/* Invoice Container */}
-      <div className="relative w-full max-w-2xl bg-white text-black rounded-2xl shadow-2xl p-8 z-10 print:p-0 print:m-0 print:shadow-none print:w-full print:max-w-none">
+      <div className="relative w-full max-w-2xl bg-white text-[#252525] border border-[#E9E9E9] rounded-[10px] shadow-2xl p-8 z-10 print:p-0 print:m-0 print:shadow-none print:w-full print:max-w-none print:border-0">
         {/* Action bar (hidden when printing) */}
-        <div className="flex items-center justify-between pb-6 border-b border-gray-200 mb-6 print:hidden">
+        <div className="flex items-center justify-between pb-6 border-b border-[#E9E9E9] mb-6 print:hidden">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-gray-500">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#666666]">
               Tax Invoice & Packing Slip
             </span>
           </div>
 
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={handlePrint}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-black hover:bg-gray-800 text-white text-xs font-semibold tracking-wide transition-all shadow-md"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-[6px] bg-[#B5122A] hover:bg-[#8F1024] text-white text-xs font-semibold tracking-wide transition-all shadow-sm cursor-pointer"
             >
               <Printer className="w-4 h-4" />
               <span>Print Invoice</span>
             </button>
             <button
+              type="button"
               onClick={onClose}
-              className="p-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 transition-colors"
+              className="p-2 rounded-[6px] bg-[#F7F7F7] hover:bg-[#E9E9E9] text-[#666666] transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -61,26 +63,26 @@ export default function OrderInvoiceModal({ order, isOpen, onClose }: OrderInvoi
           <div className="flex justify-between items-start border-b border-gray-200 pb-6">
             <div>
               <div className="flex items-center gap-2 mb-1">
-                <span className="text-lg font-black tracking-widest uppercase text-black">
-                  SAITRONICS
+                <span className="text-lg font-black tracking-widest uppercase text-[#252525]">
+                  SAI<span className="text-[#B5122A]">TRONICS</span>
                 </span>
-                <span className="text-[10px] bg-black text-white px-1.5 py-0.5 rounded font-bold">
-                  LUXURY
+                <span className="text-[10px] bg-[#B5122A] text-white px-1.5 py-0.5 rounded-[4px] font-bold">
+                  RETAIL
                 </span>
               </div>
               <p className="text-[11px] text-gray-600 font-medium">
                 {settings.storeName}
               </p>
               <p className="text-[10px] text-gray-500 max-w-xs mt-0.5">
-                {settings.address} &bull; Phone: {settings.phone}
+                {settings.address} • Phone: {settings.phone}
               </p>
               <p className="text-[10px] text-gray-500">
-                GSTIN: 19AAHCS2810C1Z4 &bull; Official Brand Authorized
+                GSTIN: 19AAHCS2810C1Z4 • Official Brand Authorized
               </p>
             </div>
 
             <div className="text-right">
-              <span className="text-xs font-bold uppercase tracking-widest text-red-600 block">
+              <span className="text-xs font-bold uppercase tracking-widest text-[#B5122A] block">
                 Original Receipt
               </span>
               <span className="text-base font-black font-mono text-black block mt-0.5">

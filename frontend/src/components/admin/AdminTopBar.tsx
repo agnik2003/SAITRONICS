@@ -2,9 +2,9 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
-import { 
-  Menu, Search, ExternalLink, Bell, LogOut, CheckCircle2, 
-  AlertTriangle, ShoppingBag, Radio, RefreshCw 
+import {
+  Menu, Search, ExternalLink, Bell, LogOut, CheckCircle2,
+  AlertTriangle, ShoppingBag
 } from 'lucide-react';
 import { useAdminSessionStore } from '@/store/adminSessionStore';
 import { useOrderStore } from '@/store/orderStore';
@@ -35,7 +35,6 @@ export default function AdminTopBar({
   const markAsRead = useOrderStore((state) => state.markAsRead);
   const products = useProductStore((state) => state.products);
 
-  // Close notifications dropdown on click outside
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
@@ -56,7 +55,7 @@ export default function AdminTopBar({
     dashboard: { title: 'Showroom Executive Overview', subtitle: 'Live telemetry, sales momentum, and store analytics' },
     products: { title: 'Product Catalogue Matrix', subtitle: 'Complete inventory lifecycle, variants, and merchandising' },
     categories: { title: 'Taxonomy & Categories', subtitle: 'Manage product hierarchy and storefront navigation' },
-    brands: { title: 'Authorized Brand Directory', subtitle: 'Curate luxury electronics partner brands and heritage' },
+    brands: { title: 'Authorized Brand Directory', subtitle: 'Curate partner electronics brands and heritage' },
     inventory: { title: 'Real-Time Stock & Logistics', subtitle: 'Adjust showroom counts, threshold alerts, and audit logs' },
     orders: { title: 'Showroom & Online Orders', subtitle: 'Customer purchases, tracking fulfillment, and printable invoices' },
     customers: { title: 'Customer Relationship Registry', subtitle: 'Purchase history, lifetime value, and delivery records' },
@@ -73,21 +72,22 @@ export default function AdminTopBar({
   };
 
   return (
-    <header className="h-16 bg-[#0E0E0E] border-b border-white/[0.08] px-4 lg:px-8 flex items-center justify-between shrink-0 sticky top-0 z-30">
+    <header className="h-16 bg-[#FFFFFF] border-b border-[#E9E9E9] px-4 lg:px-8 flex items-center justify-between shrink-0 sticky top-0 z-30">
       {/* Left: Mobile trigger & Page Titles */}
       <div className="flex items-center gap-3">
         <button
+          type="button"
           onClick={onOpenMobile}
-          className="p-2 rounded-xl bg-white/[0.04] text-[#A1A1A1] hover:text-white lg:hidden border border-white/[0.06]"
+          className="p-2 rounded-[6px] bg-[#F7F7F7] text-[#252525] hover:text-[#B5122A] lg:hidden border border-[#E9E9E9]"
         >
           <Menu className="w-5 h-5" />
         </button>
 
         <div>
-          <h1 className="text-sm lg:text-base font-bold text-white tracking-tight flex items-center gap-2">
-            <span>{tabTitles[activeTab]?.title}</span>
+          <h1 className="text-sm lg:text-base font-bold text-[#252525] tracking-tight">
+            {tabTitles[activeTab]?.title}
           </h1>
-          <p className="text-[11px] text-[#717171] hidden md:block">
+          <p className="text-[11px] text-[#666666] hidden md:block">
             {tabTitles[activeTab]?.subtitle}
           </p>
         </div>
@@ -97,7 +97,7 @@ export default function AdminTopBar({
       <div className="flex items-center gap-3">
         {/* Global Search Input */}
         <div className="relative hidden sm:block w-48 md:w-64">
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#555]">
+          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#858585]">
             <Search className="w-3.5 h-3.5" />
           </div>
           <input
@@ -105,13 +105,13 @@ export default function AdminTopBar({
             value={searchTerm}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Search catalog or orders..."
-            className="w-full bg-[#141414] border border-white/[0.08] rounded-xl pl-9 pr-3 py-1.5 text-xs text-white placeholder-[#555] focus:outline-none focus:border-[#E50924] transition-colors"
+            className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] pl-9 pr-3 py-1.5 text-xs text-[#252525] placeholder-[#858585] focus:bg-white focus:outline-none focus:border-[#B5122A] transition-colors"
           />
         </div>
 
         {/* Live Sync Status Pill */}
-        <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-semibold tracking-wider uppercase">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+        <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#E8F5EC] border border-[#198754]/20 text-[#198754] text-[10px] font-bold tracking-wider uppercase">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#198754]" />
           <span>Live Sync</span>
         </div>
 
@@ -120,49 +120,48 @@ export default function AdminTopBar({
           href="/"
           target="_blank"
           rel="noopener noreferrer"
-          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-[#C4C4C4] hover:text-white transition-all"
+          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-[#F7F7F7] hover:bg-[#FFF1F2] border border-[#E9E9E9] hover:border-[#B5122A]/30 text-xs font-semibold text-[#252525] hover:text-[#B5122A] transition-all"
         >
-          <span>Storefront</span>
-          <ExternalLink className="w-3.5 h-3.5 text-[#E50924]" />
+          <span>View Storefront</span>
+          <ExternalLink className="w-3.5 h-3.5 text-[#B5122A]" />
         </Link>
 
         {/* Notifications Dropdown */}
         <div className="relative" ref={dropdownRef}>
           <button
+            type="button"
             onClick={() => setNotificationsOpen(!notificationsOpen)}
-            className="relative p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-[#A1A1A1] hover:text-white border border-white/[0.06] transition-colors"
+            className="relative p-2 rounded-[6px] bg-[#F7F7F7] hover:bg-[#FFF1F2] text-[#666666] hover:text-[#B5122A] border border-[#E9E9E9] transition-colors cursor-pointer"
           >
             <Bell className="w-4 h-4" />
             {totalAlerts > 0 && (
-              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#E50924] text-white text-[10px] font-bold flex items-center justify-center animate-pulse">
+              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#B5122A] text-white text-[10px] font-bold flex items-center justify-center">
                 {totalAlerts > 9 ? '9+' : totalAlerts}
               </span>
             )}
           </button>
 
-          {/* Dropdown Menu */}
           {notificationsOpen && (
-            <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-[#121212] border border-white/[0.1] rounded-2xl shadow-2xl overflow-hidden z-50 animate-in fade-in slide-in-from-top-2 duration-150">
-              <div className="p-3.5 border-b border-white/[0.08] flex items-center justify-between">
+            <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-[#E9E9E9] rounded-[10px] shadow-[0_12px_32px_rgba(0,0,0,0.1)] overflow-hidden z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+              <div className="p-3.5 border-b border-[#E9E9E9] bg-[#F7F7F7] flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-white tracking-wide uppercase">
-                    System Alerts & Activities
+                  <span className="text-xs font-bold text-[#252525] tracking-wide uppercase">
+                    System Alerts
                   </span>
-                  <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#E50924]/20 text-[#E50924]">
+                  <span className="px-1.5 py-0.5 rounded-[4px] text-[10px] font-bold bg-[#FFF1F2] text-[#B5122A] border border-[#B5122A]/20">
                     {totalAlerts}
                   </span>
                 </div>
               </div>
 
-              <div className="max-h-80 overflow-y-auto divide-y divide-white/[0.04]">
+              <div className="max-h-80 overflow-y-auto divide-y divide-[#EEEEEE]">
                 {totalAlerts === 0 ? (
-                  <div className="p-6 text-center text-xs text-[#717171]">
-                    <CheckCircle2 className="w-6 h-6 text-emerald-500 mx-auto mb-2 opacity-80" />
+                  <div className="p-6 text-center text-xs text-[#666666]">
+                    <CheckCircle2 className="w-6 h-6 text-[#198754] mx-auto mb-2" />
                     All inventory levels and orders are up to date.
                   </div>
                 ) : (
                   <>
-                    {/* New Orders Section */}
                     {newOrders.map((o) => (
                       <div
                         key={o.id}
@@ -171,29 +170,28 @@ export default function AdminTopBar({
                           onSelectTab('orders');
                           setNotificationsOpen(false);
                         }}
-                        className="p-3 hover:bg-white/[0.03] cursor-pointer transition-colors flex items-start gap-3"
+                        className="p-3 hover:bg-[#F7F7F7] cursor-pointer transition-colors flex items-start gap-3"
                       >
-                        <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400 shrink-0 mt-0.5">
+                        <div className="p-2 rounded-[6px] bg-[#E8F5EC] text-[#198754] shrink-0 mt-0.5">
                           <ShoppingBag className="w-4 h-4" />
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between gap-1">
-                            <span className="text-xs font-semibold text-white truncate">
+                            <span className="text-xs font-semibold text-[#252525] truncate">
                               Order #{o.id}
                             </span>
-                            <span className="text-[10px] text-emerald-400 font-bold uppercase">
+                            <span className="text-[10px] text-[#198754] font-bold">
                               ₹{o.grandTotal.toLocaleString('en-IN')}
                             </span>
                           </div>
-                          <p className="text-[11px] text-[#888] truncate">
-                            {o.customerName} &bull; {o.items.length} item(s)
+                          <p className="text-[11px] text-[#666666] truncate">
+                            {o.customerName} • {o.items.length} item(s)
                           </p>
-                          <span className="text-[10px] text-[#555] block mt-0.5">{o.date}</span>
+                          <span className="text-[10px] text-[#858585] block mt-0.5">{o.date}</span>
                         </div>
                       </div>
                     ))}
 
-                    {/* Low Stock Alerts Section */}
                     {lowStockProducts.map((p) => (
                       <div
                         key={p.id}
@@ -201,21 +199,21 @@ export default function AdminTopBar({
                           onSelectTab('inventory');
                           setNotificationsOpen(false);
                         }}
-                        className="p-3 hover:bg-white/[0.03] cursor-pointer transition-colors flex items-start gap-3"
+                        className="p-3 hover:bg-[#F7F7F7] cursor-pointer transition-colors flex items-start gap-3"
                       >
-                        <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400 shrink-0 mt-0.5">
+                        <div className="p-2 rounded-[6px] bg-[#FFF6E5] text-[#B7791F] shrink-0 mt-0.5">
                           <AlertTriangle className="w-4 h-4" />
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between gap-1">
-                            <span className="text-xs font-semibold text-white truncate">
+                            <span className="text-xs font-semibold text-[#252525] truncate">
                               {p.name}
                             </span>
-                            <span className="text-[10px] text-amber-400 font-bold">
+                            <span className="text-[10px] text-[#B7791F] font-bold">
                               {p.stockCount} left
                             </span>
                           </div>
-                          <p className="text-[11px] text-[#888]">
+                          <p className="text-[11px] text-[#666666]">
                             Stock count is at or below threshold ({p.lowStockThreshold || 5}).
                           </p>
                         </div>
@@ -229,20 +227,21 @@ export default function AdminTopBar({
         </div>
 
         {/* User Badge & Logout */}
-        <div className="flex items-center gap-2 pl-2 border-l border-white/[0.08]">
+        <div className="flex items-center gap-2 pl-2 border-l border-[#E9E9E9]">
           <div className="hidden sm:block text-right">
-            <span className="text-xs font-bold text-white block">
+            <span className="text-xs font-bold text-[#252525] block">
               {username || 'saitronics'}
             </span>
-            <span className="text-[10px] text-emerald-400 font-semibold block uppercase">
+            <span className="text-[10px] text-[#198754] font-semibold block uppercase">
               Showroom Admin
             </span>
           </div>
 
           <button
+            type="button"
             onClick={handleLogout}
             title="Log Out"
-            className="p-2 rounded-xl bg-white/[0.04] hover:bg-[#E50924]/10 text-[#A1A1A1] hover:text-[#E50924] border border-white/[0.06] hover:border-[#E50924]/30 transition-all"
+            className="p-2 rounded-[6px] bg-[#F7F7F7] hover:bg-[#FFF1F2] text-[#666666] hover:text-[#B5122A] border border-[#E9E9E9] hover:border-[#B5122A]/30 transition-all cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
           </button>

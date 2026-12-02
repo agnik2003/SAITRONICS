@@ -2,16 +2,17 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { 
-  LayoutDashboard, Package, Layers, Bookmark, Warehouse, 
-  ShoppingBag, Users, Ticket, MessageSquare, Globe, 
-  BarChart3, Settings, ShieldCheck, X, ExternalLink
+import {
+  LayoutDashboard, Package, Layers, Bookmark, Warehouse,
+  ShoppingBag, Users, Ticket, MessageSquare, Globe,
+  BarChart3, Settings, X, ExternalLink
 } from 'lucide-react';
 import { useProductStore } from '@/store/productStore';
 import { useOrderStore } from '@/store/orderStore';
 import { useReviewStore } from '@/store/reviewStore';
+import SaitronicsLogo from '@/components/ui/SaitronicsLogo';
 
-export type AdminTab = 
+export type AdminTab =
   | 'dashboard'
   | 'products'
   | 'categories'
@@ -42,7 +43,6 @@ export default function AdminSidebar({
   const orders = useOrderStore((state) => state.orders);
   const reviews = useReviewStore((state) => state.reviews);
 
-  // Computed badge counters
   const lowStockCount = products.filter(
     (p) => p.status === 'published' && p.stockCount <= (p.lowStockThreshold || 5)
   ).length;
@@ -52,14 +52,14 @@ export default function AdminSidebar({
 
   const navItems: { id: AdminTab; label: string; icon: React.ElementType; badge?: number; badgeColor?: string }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'products', label: 'Products', icon: Package, badge: lowStockCount > 0 ? lowStockCount : undefined, badgeColor: 'bg-amber-500/15 text-amber-400 border border-amber-500/30' },
+    { id: 'products', label: 'Products', icon: Package, badge: lowStockCount > 0 ? lowStockCount : undefined, badgeColor: 'bg-[#FFF6E5] text-[#B7791F] border border-[#B7791F]/25' },
     { id: 'categories', label: 'Categories', icon: Layers },
     { id: 'brands', label: 'Brands', icon: Bookmark },
-    { id: 'inventory', label: 'Inventory', icon: Warehouse, badge: lowStockCount > 0 ? lowStockCount : undefined, badgeColor: 'bg-[#E50924]/15 text-[#E50924] border border-[#E50924]/30' },
-    { id: 'orders', label: 'Orders', icon: ShoppingBag, badge: newOrdersCount > 0 ? newOrdersCount : undefined, badgeColor: 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' },
+    { id: 'inventory', label: 'Inventory', icon: Warehouse, badge: lowStockCount > 0 ? lowStockCount : undefined, badgeColor: 'bg-[#FDECEC] text-[#C62828] border border-[#C62828]/25' },
+    { id: 'orders', label: 'Orders', icon: ShoppingBag, badge: newOrdersCount > 0 ? newOrdersCount : undefined, badgeColor: 'bg-[#E8F5EC] text-[#198754] border border-[#198754]/25' },
     { id: 'customers', label: 'Customers', icon: Users },
     { id: 'coupons', label: 'Coupons', icon: Ticket },
-    { id: 'reviews', label: 'Reviews', icon: MessageSquare, badge: pendingReviewsCount > 0 ? pendingReviewsCount : undefined, badgeColor: 'bg-blue-500/15 text-blue-400 border border-blue-500/30' },
+    { id: 'reviews', label: 'Reviews', icon: MessageSquare, badge: pendingReviewsCount > 0 ? pendingReviewsCount : undefined, badgeColor: 'bg-[#EAF3FA] text-[#2874A6] border border-[#2874A6]/25' },
     { id: 'content', label: 'Website Content', icon: Globe },
     { id: 'reports', label: 'Reports', icon: BarChart3 },
     { id: 'settings', label: 'Settings', icon: Settings },
@@ -67,39 +67,26 @@ export default function AdminSidebar({
 
   return (
     <>
-      {/* Mobile Backdrop */}
       {mobileOpen && (
         <div
           onClick={onCloseMobile}
-          className="fixed inset-0 bg-black/80 backdrop-blur-sm z-40 lg:hidden"
+          className="fixed inset-0 bg-[#252525]/40 backdrop-blur-sm z-40 lg:hidden"
         />
       )}
 
-      {/* Sidebar Container */}
       <aside
-        className={`fixed lg:sticky top-0 left-0 h-screen w-64 bg-[#0A0A0A] border-r border-white/[0.08] flex flex-col z-50 transition-transform duration-300 ${
+        className={`fixed lg:sticky top-0 left-0 h-screen w-64 bg-[#FFFFFF] border-r border-[#E9E9E9] flex flex-col z-50 transition-transform duration-300 ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
         {/* Brand Header */}
-        <div className="h-16 px-5 border-b border-white/[0.08] flex items-center justify-between shrink-0">
-          <Link href="/admin" className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#E50924]/10 border border-[#E50924]/30 flex items-center justify-center">
-              <ShieldCheck className="w-4 h-4 text-[#E50924]" />
-            </div>
-            <div>
-              <span className="text-sm font-black tracking-[0.2em] text-white uppercase block">
-                SAITRONICS
-              </span>
-              <span className="text-[10px] text-[#717171] uppercase tracking-wider font-semibold block">
-                Control Center
-              </span>
-            </div>
-          </Link>
+        <div className="h-16 px-4 border-b border-[#E9E9E9] flex items-center justify-between shrink-0 bg-[#FFFFFF]">
+          <SaitronicsLogo href="/admin" size="sm" subtitle="Control Center" />
 
           <button
+            type="button"
             onClick={onCloseMobile}
-            className="p-1.5 rounded-lg text-[#717171] hover:text-white lg:hidden"
+            className="p-1.5 rounded-[6px] text-[#666666] hover:text-[#252525] lg:hidden"
           >
             <X className="w-5 h-5" />
           </button>
@@ -107,7 +94,7 @@ export default function AdminSidebar({
 
         {/* Navigation List */}
         <div className="flex-1 overflow-y-auto px-3 py-4 space-y-1 custom-scrollbar">
-          <div className="px-3 pb-2 text-[10px] font-bold tracking-widest text-[#525252] uppercase">
+          <div className="px-3 pb-2 text-[10px] font-bold tracking-widest text-[#858585] uppercase">
             Management
           </div>
 
@@ -118,33 +105,34 @@ export default function AdminSidebar({
             return (
               <button
                 key={item.id}
+                type="button"
                 onClick={() => {
                   onSelectTab(item.id);
                   onCloseMobile();
                 }}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium transition-all group ${
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-[8px] text-xs font-semibold transition-all group cursor-pointer ${
                   isActive
-                    ? 'bg-[#181818] text-white shadow-sm border border-white/[0.08]'
-                    : 'text-[#8A8A8A] hover:text-white hover:bg-white/[0.03]'
+                    ? 'bg-[#FFF1F2] text-[#B5122A] border border-[#B5122A]/20'
+                    : 'text-[#252525] hover:bg-[#F7F7F7] hover:text-[#B5122A] border border-transparent'
                 }`}
               >
                 <div className="flex items-center gap-3">
                   <div
-                    className={`p-1.5 rounded-lg transition-colors ${
+                    className={`p-1.5 rounded-[6px] transition-colors ${
                       isActive
-                        ? 'bg-[#E50924] text-white'
-                        : 'text-[#717171] group-hover:text-white group-hover:bg-white/[0.05]'
+                        ? 'bg-[#B5122A] text-white'
+                        : 'bg-[#F7F7F7] text-[#666666] group-hover:text-[#B5122A] group-hover:bg-[#FFF1F2]'
                     }`}
                   >
                     <Icon className="w-4 h-4" />
                   </div>
-                  <span className="tracking-wide">{item.label}</span>
+                  <span>{item.label}</span>
                 </div>
 
                 {item.badge !== undefined && (
                   <span
                     className={`px-2 py-0.5 text-[10px] font-bold rounded-full ${
-                      item.badgeColor || 'bg-white/10 text-white'
+                      item.badgeColor || 'bg-[#F1F1F1] text-[#252525]'
                     }`}
                   >
                     {item.badge}
@@ -156,15 +144,15 @@ export default function AdminSidebar({
         </div>
 
         {/* Footer Quick Links */}
-        <div className="p-3 border-t border-white/[0.08] shrink-0 bg-[#0E0E0E]">
+        <div className="p-3 border-t border-[#E9E9E9] shrink-0 bg-[#F7F7F7]">
           <Link
             href="/"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center justify-between px-3 py-2 rounded-xl text-xs text-[#A1A1A1] hover:text-white hover:bg-white/[0.05] transition-colors border border-transparent hover:border-white/[0.08]"
+            className="flex items-center justify-between px-3 py-2 rounded-[6px] text-xs font-semibold text-[#252525] bg-white hover:border-[#B5122A]/40 hover:text-[#B5122A] border border-[#E9E9E9] transition-colors"
           >
-            <span className="font-medium">Open Storefront</span>
-            <ExternalLink className="w-3.5 h-3.5 text-[#E50924]" />
+            <span>Open Storefront</span>
+            <ExternalLink className="w-3.5 h-3.5 text-[#B5122A]" />
           </Link>
         </div>
       </aside>

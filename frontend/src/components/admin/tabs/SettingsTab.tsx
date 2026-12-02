@@ -1,82 +1,86 @@
 'use client';
 
 import React, { useState } from 'react';
-import { 
-  Settings, Save, RotateCcw, Download, Upload, Trash2, 
-  ShieldCheck, MapPin, Phone, Mail, Clock, ExternalLink, 
-  AlertTriangle, CheckCircle2 
+import {
+  Settings,
+  Store,
+  Key,
+  RotateCcw,
+  Download,
+  Upload,
+  Trash2,
+  Save,
+  AlertTriangle,
+  ShieldCheck
 } from 'lucide-react';
 import { useStoreSettingsStore } from '@/store/storeSettingsStore';
-import { 
-  seedProducts, seedOrders, seedCategories, seedBrands, 
-  seedCoupons, seedReviews, seedCustomers, seedSiteContent, 
-  seedStoreSettings 
-} from '@/data/seedData';
 import { useOrderStore } from '@/store/orderStore';
+import {
+  seedProducts,
+  seedCategories,
+  seedBrands,
+  seedOrders,
+  seedCoupons,
+  seedReviews,
+  seedCustomers,
+  seedSiteContent,
+  seedStoreSettings
+} from '@/data/seedData';
 import toast from 'react-hot-toast';
 
 export default function SettingsTab() {
-  const { settings, updateSettings, resetToSeed } = useStoreSettingsStore();
+  const { settings, updateSettings } = useStoreSettingsStore();
+  const { clearOrders } = useOrderStore();
 
   const [storeName, setStoreName] = useState(settings.storeName);
   const [tagline, setTagline] = useState(settings.tagline);
-  const [address, setAddress] = useState(settings.address);
   const [phone, setPhone] = useState(settings.phone);
   const [email, setEmail] = useState(settings.email);
+  const [address, setAddress] = useState(settings.address);
+  const [city, setCity] = useState(settings.city);
   const [hours, setHours] = useState(settings.hours);
-  const [mapsDirectionsUrl, setMapsDirectionsUrl] = useState(settings.mapsDirectionsUrl);
-  const [instagramUrl, setInstagramUrl] = useState(settings.socialLinks?.instagram || '');
-  const [defaultLowStock, setDefaultLowStock] = useState(settings.defaultLowStockThreshold || 5);
+  const [orderIdPrefix, setOrderIdPrefix] = useState(settings.orderIdPrefix);
+  const [lowStockThreshold, setLowStockThreshold] = useState(settings.defaultLowStockThreshold);
+  const [adminId, setAdminId] = useState(settings.adminId);
+  const [adminPassword, setAdminPassword] = useState(settings.adminPassword);
 
-  const handleSaveSettings = (e: React.FormEvent) => {
+  const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
     updateSettings({
       storeName: storeName.trim(),
       tagline: tagline.trim(),
-      address: address.trim(),
       phone: phone.trim(),
       email: email.trim(),
+      address: address.trim(),
+      city: city.trim(),
       hours: hours.trim(),
-      mapsDirectionsUrl: mapsDirectionsUrl.trim(),
-      socialLinks: {
-        ...settings.socialLinks,
-        instagram: instagramUrl.trim(),
-      },
-      defaultLowStockThreshold: defaultLowStock,
+      orderIdPrefix: orderIdPrefix.trim() || 'SAIT',
+      defaultLowStockThreshold: Number(lowStockThreshold) || 5,
+      adminId: adminId.trim() || 'saitronics',
+      adminPassword: adminPassword.trim() || 'saitronics'
     });
-    toast.success('Store settings saved and synchronized with storefront.');
+    toast.success('Showroom & portal settings saved');
   };
 
-  // Full Reset to Seed Data
   const handleFullReset = () => {
-    if (
-      confirm(
-        'CAUTION: This will overwrite all products, categories, orders, customers, reviews and site content with the authentic Saitronics Uttarpara seed dataset. Proceed?'
-      )
-    ) {
-      try {
-        localStorage.setItem('saitronics-admin-products', JSON.stringify({ state: { products: seedProducts }, version: 1 }));
-        localStorage.setItem('saitronics-orders', JSON.stringify({ state: { orders: seedOrders }, version: 1 }));
-        localStorage.setItem('saitronics-taxonomy', JSON.stringify({ state: { categories: seedCategories, brands: seedBrands }, version: 1 }));
-        localStorage.setItem('saitronics-coupons', JSON.stringify({ state: { coupons: seedCoupons }, version: 1 }));
-        localStorage.setItem('saitronics-reviews', JSON.stringify({ state: { reviews: seedReviews }, version: 1 }));
-        localStorage.setItem('saitronics-customers', JSON.stringify({ state: { customers: seedCustomers }, version: 1 }));
-        localStorage.setItem('saitronics-site-content', JSON.stringify({ state: { content: seedSiteContent }, version: 1 }));
-        localStorage.setItem('saitronics-store-settings', JSON.stringify({ state: { settings: seedStoreSettings }, version: 1 }));
-        
-        // Dispatch storage event to trigger immediate rehydration across all stores
-        window.dispatchEvent(new Event('storage'));
-        toast.success('System state successfully restored to clean seed dataset.');
-        setTimeout(() => window.location.reload(), 500);
-      } catch (err) {
-        toast.error('Could not reset data: storage access failed.');
-      }
+    try {
+      localStorage.setItem('saitronics-admin-products', JSON.stringify({ state: { products: seedProducts }, version: 2 }));
+      localStorage.setItem('saitronics-orders', JSON.stringify({ state: { orders: seedOrders }, version: 1 }));
+      localStorage.setItem('saitronics-taxonomy', JSON.stringify({ state: { categories: seedCategories, brands: seedBrands }, version: 1 }));
+      localStorage.setItem('saitronics-coupons', JSON.stringify({ state: { coupons: seedCoupons }, version: 1 }));
+      localStorage.setItem('saitronics-reviews', JSON.stringify({ state: { reviews: seedReviews }, version: 1 }));
+      localStorage.setItem('saitronics-customers', JSON.stringify({ state: { customers: seedCustomers }, version: 1 }));
+      localStorage.setItem('saitronics-site-content', JSON.stringify({ state: { content: seedSiteContent }, version: 1 }));
+      localStorage.setItem('saitronics-store-settings', JSON.stringify({ state: { settings: seedStoreSettings }, version: 1 }));
+      toast.success('All demo data restored cleanly. Refreshing...');
+      setTimeout(() => window.location.reload(), 900);
+    } catch {
+      toast.error('Failed to reset local storage');
     }
   };
 
-  // Export Complete System Backup (JSON)
   const handleExportJSON = () => {
-    const backup: Record<string, any> = {};
+    const snapshot: Record<string, any> = {};
     const keys = [
       'saitronics-admin-products',
       'saitronics-orders',
@@ -87,316 +91,201 @@ export default function SettingsTab() {
       'saitronics-site-content',
       'saitronics-store-settings'
     ];
-
     keys.forEach((k) => {
-      try {
-        const val = localStorage.getItem(k);
-        if (val) backup[k] = JSON.parse(val);
-      } catch (e) {}
+      const raw = localStorage.getItem(k);
+      if (raw) {
+        try {
+          snapshot[k] = JSON.parse(raw);
+        } catch {
+          snapshot[k] = raw;
+        }
+      }
     });
 
-    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Saitronics_Full_Backup_${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `saitronics_backup_${new Date().toISOString().split('T')[0]}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    toast.success('Complete system JSON backup downloaded.');
+    toast.success('Full store backup exported as JSON');
   };
 
-  // Import JSON Backup
   const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = () => {
       try {
-        const parsed = JSON.parse(event.target?.result as string);
-        if (typeof parsed !== 'object') throw new Error('Invalid JSON format');
-
-        Object.entries(parsed).forEach(([key, val]) => {
-          if (key.startsWith('saitronics-')) {
-            localStorage.setItem(key, JSON.stringify(val));
+        const parsed = JSON.parse(String(reader.result));
+        Object.keys(parsed).forEach((k) => {
+          if (k.startsWith('saitronics-')) {
+            localStorage.setItem(k, JSON.stringify(parsed[k]));
           }
         });
-
-        window.dispatchEvent(new Event('storage'));
-        toast.success('Backup imported successfully. Rehydrating system...');
-        setTimeout(() => window.location.reload(), 600);
-      } catch (err) {
-        toast.error('Failed to parse backup file. Please ensure it is a valid JSON export.');
+        toast.success('Backup restored cleanly. Reloading...');
+        setTimeout(() => window.location.reload(), 900);
+      } catch {
+        toast.error('Invalid JSON backup file');
       }
     };
     reader.readAsText(file);
-    e.target.value = '';
-  };
-
-  // Clear orders only
-  const handleClearOrders = () => {
-    if (confirm('Clear all order records? This cannot be undone.')) {
-      try {
-        localStorage.setItem('saitronics-orders', JSON.stringify({ state: { orders: [] }, version: 1 }));
-        window.dispatchEvent(new Event('storage'));
-        toast.success('Order history cleared.');
-      } catch (e) {
-        toast.error('Could not clear orders.');
-      }
-    }
   };
 
   return (
     <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl bg-[#0E0E0E] border border-white/[0.08]">
-        <div>
-          <h2 className="text-base font-bold text-white tracking-tight">
-            Showroom & Storefront Configuration
-          </h2>
-          <p className="text-xs text-[#717171]">
-            Physical showroom coordinates, working hours, and emergency data backup utilities
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={handleExportJSON}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.08] text-white text-xs font-semibold border border-white/[0.08] transition-all"
-          >
-            <Download className="w-4 h-4 text-[#A1A1A1]" />
-            <span>Export JSON</span>
-          </button>
-        </div>
+      {/* Header */}
+      <div>
+        <h1 className="text-2xl font-display font-bold text-[#252525] flex items-center gap-2.5">
+          <Settings className="w-6 h-6 text-[#B5122A]" />
+          Showroom &amp; System Settings
+        </h1>
+        <p className="text-xs text-[#666666] mt-0.5">
+          Configure retail profile, admin portal credentials, and demo database backups.
+        </p>
       </div>
 
-      {/* Main Settings Form */}
-      <form onSubmit={handleSaveSettings} className="p-6 rounded-2xl bg-[#0E0E0E] border border-white/[0.08] space-y-5">
-        <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-          Physical Showroom Coordinates
-        </h3>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
-              Showroom Name
-            </label>
-            <input
-              type="text"
-              value={storeName}
-              onChange={(e) => setStoreName(e.target.value)}
-              className="w-full bg-[#141414] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#E50924]"
-            />
+      {/* Storefront & Admin Form */}
+      <form onSubmit={handleSaveProfile} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2 p-5 rounded-[10px] bg-white border border-[#E9E9E9] space-y-4">
+          <div className="flex items-center gap-2 pb-3 border-b border-[#EEEEEE]">
+            <Store className="w-4 h-4 text-[#B5122A]" />
+            <h2 className="text-sm font-bold text-[#252525]">Showroom Identity &amp; Contact</h2>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
-              Brand Positioning Tagline
-            </label>
-            <input
-              type="text"
-              value={tagline}
-              onChange={(e) => setTagline(e.target.value)}
-              className="w-full bg-[#141414] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#E50924]"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
-            Physical Showroom Address
-          </label>
-          <input
-            type="text"
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            className="w-full bg-[#141414] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#E50924]"
-          />
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
-              Showroom Contact Phone
-            </label>
-            <input
-              type="text"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              className="w-full bg-[#141414] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#E50924]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
-              Support Email
-            </label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full bg-[#141414] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#E50924]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
-              Operating Hours
-            </label>
-            <input
-              type="text"
-              value={hours}
-              onChange={(e) => setHours(e.target.value)}
-              className="w-full bg-[#141414] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#E50924]"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Store Name</label>
+              <input type="text" value={storeName} onChange={(e) => setStoreName(e.target.value)} className="w-full px-3.5 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white" />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Tagline</label>
+              <input type="text" value={tagline} onChange={(e) => setTagline(e.target.value)} className="w-full px-3.5 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white" />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Contact Phone</label>
+              <input type="text" value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full px-3.5 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white" />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Support Email</label>
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full px-3.5 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Showroom Address</label>
+              <input type="text" value={address} onChange={(e) => setAddress(e.target.value)} className="w-full px-3.5 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white" />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">City</label>
+              <input type="text" value={city} onChange={(e) => setCity(e.target.value)} className="w-full px-3.5 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white" />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Showroom Hours</label>
+              <input type="text" value={hours} onChange={(e) => setHours(e.target.value)} className="w-full px-3.5 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white" />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Order ID Prefix</label>
+              <input type="text" value={orderIdPrefix} onChange={(e) => setOrderIdPrefix(e.target.value)} className="w-full px-3.5 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white" />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Low Stock Alert Threshold</label>
+              <input type="number" min={1} value={lowStockThreshold} onChange={(e) => setLowStockThreshold(Number(e.target.value))} className="w-full px-3.5 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white" />
+            </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
-              Google Maps Direction URL
-            </label>
-            <input
-              type="text"
-              value={mapsDirectionsUrl}
-              onChange={(e) => setMapsDirectionsUrl(e.target.value)}
-              className="w-full bg-[#141414] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#E50924]"
-            />
-          </div>
+        {/* Credentials Column */}
+        <div className="space-y-4">
+          <div className="p-5 rounded-[10px] bg-white border border-[#E9E9E9] space-y-4">
+            <div className="flex items-center gap-2 pb-3 border-b border-[#EEEEEE]">
+              <Key className="w-4 h-4 text-[#B5122A]" />
+              <h2 className="text-sm font-bold text-[#252525]">Admin Access Credentials</h2>
+            </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
-              Instagram Showcase URL
-            </label>
-            <input
-              type="text"
-              value={instagramUrl}
-              onChange={(e) => setInstagramUrl(e.target.value)}
-              placeholder="https://instagram.com/saitronics"
-              className="w-full bg-[#141414] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#E50924]"
-            />
-          </div>
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Admin ID</label>
+              <input type="text" value={adminId} onChange={(e) => setAdminId(e.target.value)} className="w-full px-3.5 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white" />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Passcode</label>
+              <input type="text" value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} className="w-full px-3.5 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white" />
+            </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-[#A1A1A1] uppercase mb-1.5">
-              Default Low-Stock Warning
-            </label>
-            <input
-              type="number"
-              value={defaultLowStock}
-              onChange={(e) => setDefaultLowStock(Number(e.target.value))}
-              className="w-full bg-[#141414] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-[#E50924]"
-            />
-          </div>
-        </div>
+            <div className="p-3 rounded-[8px] bg-[#E8F5EC] border border-[#198754]/20 flex items-start gap-2.5">
+              <ShieldCheck className="w-4 h-4 text-[#198754] shrink-0 mt-0.5" />
+              <p className="text-[11px] text-[#198754] leading-relaxed">
+                Changes sync immediately with the portal sign-in screen in local browser storage.
+              </p>
+            </div>
 
-        <div className="pt-2">
-          <button
-            type="submit"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#E50924] hover:bg-[#C8081F] text-white text-xs font-semibold shadow-lg shadow-[#E50924]/20"
-          >
-            <Save className="w-4 h-4" />
-            <span>Save Showroom Profile</span>
-          </button>
+            <button
+              type="submit"
+              className="w-full py-2.5 rounded-[8px] bg-[#B5122A] hover:bg-[#8F1024] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+            >
+              <Save className="w-4 h-4" />
+              Save All Settings
+            </button>
+          </div>
         </div>
       </form>
 
-      {/* Admin Demo Credentials Info Card */}
-      <div className="p-6 rounded-2xl bg-[#0E0E0E] border border-white/[0.08] space-y-3">
+      {/* Backup & Data Maintenance */}
+      <div className="p-5 rounded-[10px] bg-white border border-[#E9E9E9] space-y-4">
         <div className="flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-[#E50924]" />
-          <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-            Administrative Access Credentials
-          </h3>
-        </div>
-        <p className="text-xs text-[#888]">
-          Pre-configured for local evaluation and showroom demo sessions.
-        </p>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-md">
-          <div className="p-3 rounded-xl bg-[#141414] border border-white/[0.04]">
-            <span className="text-[10px] text-[#717171] uppercase block">Admin Identifier</span>
-            <span className="font-mono text-xs font-bold text-white">saitronics</span>
-          </div>
-
-          <div className="p-3 rounded-xl bg-[#141414] border border-white/[0.04]">
-            <span className="text-[10px] text-[#717171] uppercase block">Passcode</span>
-            <span className="font-mono text-xs font-bold text-white">saitronics</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Data Management & Emergency Reset Tools */}
-      <div className="p-6 rounded-2xl bg-[#0E0E0E] border border-white/[0.08] space-y-4">
-        <div>
-          <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-            Data Backup & Showroom Factory Reset
-          </h3>
-          <p className="text-xs text-[#717171]">
-            Manage client-side localStorage state, restore clean demo datasets, or clear test data
-          </p>
+          <AlertTriangle className="w-4 h-4 text-[#B7791F]" />
+          <h2 className="text-sm font-bold text-[#252525]">Database Snapshot &amp; Maintenance</h2>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          {/* Restore Seed Dataset */}
-          <div className="p-4 rounded-xl bg-[#141414] border border-white/[0.04] flex flex-col justify-between">
-            <div>
-              <span className="text-xs font-bold text-white block mb-1">
-                Restore Clean Demo Dataset
-              </span>
-              <p className="text-[11px] text-[#888] mb-4">
-                Re-seeds 25 verified devices, 15 realistic orders, and default categories.
-              </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <button
+            type="button"
+            onClick={handleExportJSON}
+            className="p-3.5 rounded-[8px] bg-[#F7F7F7] hover:bg-[#EFEFEF] border border-[#E9E9E9] text-left transition-colors"
+          >
+            <div className="flex items-center gap-2 text-xs font-bold text-[#252525]">
+              <Download className="w-4 h-4 text-[#2874A6]" />
+              Export Backup JSON
             </div>
-            <button
-              onClick={handleFullReset}
-              className="w-full py-2 px-3 rounded-xl bg-white/[0.05] hover:bg-[#E50924]/10 text-xs font-semibold text-white hover:text-[#E50924] border border-white/[0.06] hover:border-[#E50924]/30 transition-all text-center"
-            >
-              Reset to Factory Seed
-            </button>
-          </div>
+            <p className="text-[11px] text-[#666666] mt-1">Download all catalog &amp; order data</p>
+          </button>
 
-          {/* Import JSON Backup */}
-          <div className="p-4 rounded-xl bg-[#141414] border border-white/[0.04] flex flex-col justify-between">
-            <div>
-              <span className="text-xs font-bold text-white block mb-1">
-                Import System JSON Backup
-              </span>
-              <p className="text-[11px] text-[#888] mb-4">
-                Upload a previously exported .json file to restore exact system state.
-              </p>
+          <label className="p-3.5 rounded-[8px] bg-[#F7F7F7] hover:bg-[#EFEFEF] border border-[#E9E9E9] text-left transition-colors cursor-pointer">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#252525]">
+              <Upload className="w-4 h-4 text-[#198754]" />
+              Restore from JSON
             </div>
-            <label className="w-full py-2 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-xs font-semibold text-white border border-white/[0.06] transition-all text-center cursor-pointer block">
-              <span>Upload Backup File</span>
-              <input
-                type="file"
-                accept=".json"
-                onChange={handleImportJSON}
-                className="hidden"
-              />
-            </label>
-          </div>
+            <p className="text-[11px] text-[#666666] mt-1">Import a previously saved backup</p>
+            <input type="file" accept="application/json" onChange={handleImportJSON} className="hidden" />
+          </label>
 
-          {/* Clear Orders */}
-          <div className="p-4 rounded-xl bg-[#141414] border border-white/[0.04] flex flex-col justify-between">
-            <div>
-              <span className="text-xs font-bold text-white block mb-1">
-                Purge Test Orders
-              </span>
-              <p className="text-[11px] text-[#888] mb-4">
-                Empty order queue for fresh test transactions while keeping catalog intact.
-              </p>
+          <button
+            type="button"
+            onClick={handleFullReset}
+            className="p-3.5 rounded-[8px] bg-[#FFF6E5] hover:bg-[#FCEBD0] border border-[#B7791F]/25 text-left transition-colors"
+          >
+            <div className="flex items-center gap-2 text-xs font-bold text-[#B7791F]">
+              <RotateCcw className="w-4 h-4" />
+              Factory Seed Reset
             </div>
-            <button
-              onClick={handleClearOrders}
-              className="w-full py-2 px-3 rounded-xl bg-white/[0.05] hover:bg-[#FF4D4F]/10 text-xs font-semibold text-[#888] hover:text-[#FF4D4F] border border-white/[0.06] transition-all text-center"
-            >
-              Clear Order History
-            </button>
-          </div>
+            <p className="text-[11px] text-[#8A5A12] mt-1">Restore default products &amp; slides</p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              clearOrders();
+              toast.success('All orders cleared');
+            }}
+            className="p-3.5 rounded-[8px] bg-[#FDECEC] hover:bg-[#FADADA] border border-[#C62828]/20 text-left transition-colors"
+          >
+            <div className="flex items-center gap-2 text-xs font-bold text-[#C62828]">
+              <Trash2 className="w-4 h-4" />
+              Clear Orders Queue
+            </div>
+            <p className="text-[11px] text-[#A11D1D] mt-1">Empty order log for fresh testing</p>
+          </button>
         </div>
       </div>
     </div>
