@@ -83,12 +83,22 @@ export default function HeroCinematic() {
   return (
     <section
       ref={heroContainerRef}
-      className="relative min-h-[480px] sm:min-h-[560px] lg:min-h-[620px] flex items-center justify-center overflow-hidden border-b border-[#E9E9E9] bg-gradient-to-b from-[#FFFFFF] via-[#FAFAFA] to-[#FFFFFF] select-none"
+      className="relative min-h-[480px] sm:min-h-[560px] lg:min-h-[620px] flex items-center justify-center overflow-hidden border-b border-[#E9E9E9] bg-[#FDFCFC] select-none"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       aria-label="Flagship Product Showcase"
     >
-      <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-[#B5122A]/20 to-transparent pointer-events-none" />
+      {/* Muted Deep Wine-Crimson Architectural Studio Falloff (Zero Blob Edges) */}
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          backgroundImage: [
+            'radial-gradient(ellipse 46% 58% at 74% 50%, rgba(132, 16, 35, 0.085) 0%, rgba(152, 22, 42, 0.045) 36%, rgba(170, 28, 50, 0.015) 62%, rgba(253, 252, 252, 0) 82%)',
+            'radial-gradient(ellipse 36% 44% at 69% 46%, rgba(108, 11, 27, 0.055) 0%, rgba(140, 18, 38, 0.02) 48%, rgba(253, 252, 252, 0) 78%)',
+          ].join(', '),
+        }}
+      />
+      <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-[#B5122A]/15 to-transparent pointer-events-none" />
 
       <div className="container-custom py-8 sm:py-12 lg:py-14 relative z-10 w-full">
         <div className="grid grid-cols-12 gap-6 lg:gap-12 items-center">
