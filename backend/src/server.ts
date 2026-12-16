@@ -3,6 +3,7 @@ import { connectDB, disconnectDB } from './config/db';
 import { env } from './config/env';
 import { seedCatalogIfEmpty } from './seed/seedCatalog';
 import { seedCmsIfEmpty } from './seed/seedCms';
+import { seedCouponsIfEmpty } from './seed/seedCoupons';
 import { seedOwnerFromEnv } from './seed/seedOwner';
 
 async function bootstrap(): Promise<void> {
@@ -24,6 +25,11 @@ async function bootstrap(): Promise<void> {
   const cmsSeed = await seedCmsIfEmpty();
   if (cmsSeed.contentSeeded || cmsSeed.settingsSeeded) {
     console.log(`[Saitronics API] Initialized storefront CMS & showroom settings`);
+  }
+
+  const couponSeed = await seedCouponsIfEmpty();
+  if (couponSeed.seeded) {
+    console.log(`[Saitronics API] Seeded ${couponSeed.count} initial coupons`);
   }
 
   const app = createApp();

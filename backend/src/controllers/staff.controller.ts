@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { User } from '../models/User';
+import * as orderService from '../services/order.service';
 import {
   createStaffUser,
   listStaffUsers,
@@ -34,14 +35,15 @@ export async function decideDeliveryApproval(
   req: AuthenticatedRequest,
   res: Response
 ): Promise<void> {
+  const order = await orderService.decideDeliveryApproval({
+    orderId: req.params.id,
+    decision: req.body.decision,
+    note: req.body.note,
+    actor: req.user!,
+  });
   sendSuccess(
     res,
-    {
-      orderId: req.params.id,
-      decision: req.body.decision,
-      note: req.body.note ?? null,
-      reviewedBy: req.user!.id,
-    },
+    { order },
     200,
     `Out-of-radius delivery ${req.body.decision}`
   );

@@ -5,6 +5,8 @@ import { createAdminRouter } from './admin.routes';
 import { createAuthRouter } from './auth.routes';
 import { createCatalogRouter } from './catalog.routes';
 import { createCmsRouter } from './cms.routes';
+import { createOrderRouter } from './order.routes';
+import { createShoppingRouter } from './shopping.routes';
 import healthRoutes from './health.routes';
 
 export interface ApiRouterOptions {
@@ -24,6 +26,8 @@ export function createApiRouter(options: ApiRouterOptions = {}): Router {
   router.use('/admin', createAdminRouter({ loginMax: options.loginMax }));
   router.use('/', createCatalogRouter());
   router.use('/', createCmsRouter());
+  router.use('/', createShoppingRouter());
+  router.use('/', createOrderRouter());
 
   return router;
 }

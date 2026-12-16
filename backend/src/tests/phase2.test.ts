@@ -1,7 +1,9 @@
+import mongoose from 'mongoose';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app';
 import { env } from '../config/env';
+import { Order } from '../models/Order';
 import { User } from '../models/User';
 import { seedOwnerFromEnv } from '../seed/seedOwner';
 import { hashPassword, hashResetToken } from '../services/auth.service';
@@ -294,12 +296,41 @@ describe('Phase 2: Authentication, CSRF, Password Reset, Rate Limits & RBAC', ()
     expect(createOrderStaff.status).toBe(201);
     const orderStaffId = createOrderStaff.body.data.staff.id as string;
 
+    await Order.deleteMany({});
+    const dummyProdId = new mongoose.Types.ObjectId();
+    const pendingOrder1 = await Order.create({
+      orderNumber: 'ST-RBAC-1',
+      customerName: 'Out Radius Cust 1',
+      customerEmail: 'out1@example.com',
+      customerPhone: '9831250575',
+      fulfillmentType: 'delivery',
+      shippingAddress: 'Salt Lake Kolkata',
+      items: [{ productId: dummyProdId, slug: 'test', name: 'Test Phone', brand: 'Apple', unitPrice: 50000, quantity: 1, lineTotal: 50000 }],
+      subtotal: 50000,
+      grandTotal: 50000,
+      status: 'pending_delivery_approval',
+      paymentMethod: 'cod',
+    });
+    const pendingOrder2 = await Order.create({
+      orderNumber: 'ST-RBAC-2',
+      customerName: 'Out Radius Cust 2',
+      customerEmail: 'out2@example.com',
+      customerPhone: '9831250575',
+      fulfillmentType: 'delivery',
+      shippingAddress: 'Salt Lake Kolkata',
+      items: [{ productId: dummyProdId, slug: 'test', name: 'Test Phone', brand: 'Apple', unitPrice: 50000, quantity: 1, lineTotal: 50000 }],
+      subtotal: 50000,
+      grandTotal: 50000,
+      status: 'pending_delivery_approval',
+      paymentMethod: 'cod',
+    });
+
     // Owner permissions: staff list, delivery approval, customer export
     expect((await ownerSetup.agent.get('/api/v1/admin/staff')).status).toBe(200);
     expect(
       (
         await ownerSetup.agent
-          .patch('/api/v1/admin/delivery-requests/order-1')
+          .patch(`/api/v1/admin/delivery-requests/${pendingOrder1._id.toString()}`)
           .set('X-CSRF-Token', ownerCsrf)
           .send({ decision: 'approved' })
       ).status
@@ -324,7 +355,7 @@ describe('Phase 2: Authentication, CSRF, Password Reset, Rate Limits & RBAC', ()
     expect(
       (
         await mgrSetup.agent
-          .patch('/api/v1/admin/delivery-requests/order-1')
+          .patch(`/api/v1/admin/delivery-requests/${pendingOrder2._id.toString()}`)
           .set('X-CSRF-Token', mgrCsrf)
           .send({ decision: 'rejected' })
       ).status
@@ -351,7 +382,7 @@ describe('Phase 2: Authentication, CSRF, Password Reset, Rate Limits & RBAC', ()
     expect(
       (
         await staffSetup.agent
-          .patch('/api/v1/admin/delivery-requests/order-1')
+          .patch(`/api/v1/admin/delivery-requests/${pendingOrder1._id.toString()}`)
           .set('X-CSRF-Token', staffCsrf)
           .send({ decision: 'approved' })
       ).status

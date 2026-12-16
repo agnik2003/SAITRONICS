@@ -35,6 +35,17 @@ import {
   updateStoreSettings,
 } from '../controllers/cms.controller';
 import {
+  getAdminOrders,
+  updateAdminOrderMeta,
+  updateAdminOrderStatus,
+} from '../controllers/order.controller';
+import {
+  createAdminCoupon,
+  deleteAdminCoupon,
+  getAdminCoupons,
+  updateAdminCoupon,
+} from '../controllers/shopping.controller';
+import {
   createStaff,
   decideDeliveryApproval,
   exportCustomersCsv,
@@ -79,6 +90,13 @@ import {
   updateSiteContentSchema,
   updateStoreSettingsSchema,
 } from '../validators/cms.validator';
+import {
+  adminUpdateOrderMetaSchema,
+  adminUpdateOrderStatusSchema,
+  createCouponSchema,
+  orderIdParamsSchema,
+  updateCouponSchema,
+} from '../validators/shopping.validator';
 
 export interface AdminRouterOptions {
   loginMax?: number;
@@ -334,12 +352,62 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     asyncHandler(updateStoreSettings)
   );
 
+  // Orders & Coupons (All staff can view orders/coupons & advance fulfillment; Owner & Manager manage coupons & out-of-radius delivery)
+  router.get(
+    '/orders',
+    requireAuth,
+    requireRoles('owner', 'manager', 'order_staff'),
+    asyncHandler(getAdminOrders)
+  );
+  router.patch(
+    '/orders/:id/status',
+    requireAuth,
+    requireRoles('owner', 'manager', 'order_staff'),
+    validate({ params: orderIdParamsSchema, body: adminUpdateOrderStatusSchema }),
+    asyncHandler(updateAdminOrderStatus)
+  );
+  router.patch(
+    '/orders/:id',
+    requireAuth,
+    requireRoles('owner', 'manager', 'order_staff'),
+    validate({ params: orderIdParamsSchema, body: adminUpdateOrderMetaSchema }),
+    asyncHandler(updateAdminOrderMeta)
+  );
+
+  router.get(
+    '/coupons',
+    requireAuth,
+    requireRoles('owner', 'manager', 'order_staff'),
+    asyncHandler(getAdminCoupons)
+  );
+  router.post(
+    '/coupons',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    validate({ body: createCouponSchema }),
+    asyncHandler(createAdminCoupon)
+  );
+  router.patch(
+    '/coupons/:id',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    validate({ params: orderIdParamsSchema, body: updateCouponSchema }),
+    asyncHandler(updateAdminCoupon)
+  );
+  router.delete(
+    '/coupons/:id',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    validate({ params: orderIdParamsSchema }),
+    asyncHandler(deleteAdminCoupon)
+  );
+
   // Delivery approval & customer CSV export (Owner & Manager)
   router.patch(
     '/delivery-requests/:id',
     requireAuth,
     requireRoles('owner', 'manager'),
-    validate({ body: deliveryApprovalBodySchema }),
+    validate({ params: orderIdParamsSchema, body: deliveryApprovalBodySchema }),
     asyncHandler(decideDeliveryApproval)
   );
   router.get(

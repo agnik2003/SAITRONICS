@@ -1,0 +1,113 @@
+import { z } from 'zod';
+
+const objectIdString = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid resource ID');
+
+export const quoteItemSchema = z.object({
+  productId: objectIdString,
+  variantId: z.string().trim().optional(),
+  selectedColor: z.string().trim().optional(),
+  selectedStorage: z.string().trim().optional(),
+  quantity: z.number().int().min(1).max(20),
+});
+
+export const cartQuoteSchema = z.object({
+  items: z.array(quoteItemSchema).min(1),
+  couponCode: z.string().trim().optional(),
+  fulfillmentType: z.enum(['delivery', 'pickup']).default('delivery'),
+});
+
+export const syncCartSchema = z.object({
+  items: z.array(quoteItemSchema),
+});
+
+export const wishlistToggleSchema = z.object({
+  productId: objectIdString,
+});
+
+export const deliveryCheckSchema = z.object({
+  address: z.string().trim().optional(),
+  city: z.string().trim().optional(),
+  state: z.string().trim().optional(),
+  pincode: z.string().trim().optional(),
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
+});
+
+export const validateCouponSchema = z.object({
+  code: z.string().trim().min(1),
+  subtotal: z.number().min(0),
+});
+
+export const createCouponSchema = z.object({
+  code: z.string().trim().min(2).max(40).toUpperCase(),
+  type: z.enum(['percentage', 'flat']),
+  value: z.number().min(1),
+  minOrder: z.number().min(0).default(0),
+  maxDiscount: z.number().min(0).optional(),
+  startDate: z.string().trim().min(8),
+  endDate: z.string().trim().min(8),
+  usageLimit: z.number().int().min(1).default(100),
+  isActive: z.boolean().default(true),
+  description: z.string().trim().max(300).optional(),
+});
+
+export const updateCouponSchema = createCouponSchema.partial();
+
+export const createOrderSchema = z.object({
+  customerName: z.string().trim().min(2).max(120),
+  customerEmail: z.string().trim().email(),
+  customerPhone: z.string().trim().min(7).max(20),
+  fulfillmentType: z.enum(['delivery', 'pickup']).default('delivery'),
+  shippingAddress: z.string().trim().min(3).max(400),
+  city: z.string().trim().optional(),
+  state: z.string().trim().optional(),
+  pincode: z.string().trim().optional(),
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
+  requestDeliveryApproval: z.boolean().optional(),
+  paymentMethod: z.enum(['cod', 'pay_at_store', 'upi', 'card', 'netbanking', 'wallet']),
+  couponCode: z.string().trim().optional(),
+  items: z.array(quoteItemSchema).min(1),
+});
+
+export const trackGuestOrderQuerySchema = z.object({
+  orderNumber: z.string().trim().min(3),
+  token: z.string().trim().min(8),
+});
+
+export const orderIdParamsSchema = z.object({
+  id: objectIdString,
+});
+
+export const cancelOrderSchema = z.object({
+  reason: z.string().trim().max(300).optional(),
+  guestToken: z.string().trim().optional(),
+});
+
+export const returnOrderSchema = z.object({
+  reason: z.string().trim().min(5).max(500),
+  guestToken: z.string().trim().optional(),
+});
+
+export const adminUpdateOrderStatusSchema = z.object({
+  status: z.enum([
+    'pending_payment',
+    'ready_for_pickup',
+    'placed',
+    'processing',
+    'shipped',
+    'delivered',
+    'cancelled',
+    'return_requested',
+    'returned',
+    'refunded',
+  ]),
+  note: z.string().trim().max(500).optional(),
+});
+
+export const adminUpdateOrderMetaSchema = z.object({
+  courierName: z.string().trim().max(120).optional(),
+  trackingNumber: z.string().trim().max(120).optional(),
+  internalNotes: z.string().trim().max(1000).optional(),
+  markRead: z.boolean().optional(),
+});

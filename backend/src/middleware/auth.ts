@@ -76,6 +76,42 @@ export async function requireAuth(
 }
 
 /**
+ * Attaches req.user if a valid auth cookie is present, without blocking guests.
+ */
+export async function optionalAuth(
+  req: AuthenticatedRequest,
+  _res: Response,
+  next: NextFunction
+): Promise<void> {
+  const token = req.cookies?.[AUTH_COOKIE_NAME];
+  if (!token || typeof token !== 'string') {
+    next();
+    return;
+  }
+
+  try {
+    const decoded = jwt.verify(token, env.JWT_SECRET) as TokenPayload;
+    if (decoded.sub) {
+      const user = await User.findById(decoded.sub).select('name email phone role isActive');
+      if (user && user.isActive) {
+        req.user = {
+          id: user._id.toString(),
+          name: user.name,
+          email: user.email,
+          phone: user.phone,
+          role: user.role,
+          isActive: user.isActive,
+        };
+      }
+    }
+  } catch {
+    // Ignore invalid/expired cookie on guest-accessible routes
+  }
+
+  next();
+}
+
+/**
  * Restricts route access to users holding one of the permitted roles.
  */
 export function requireRoles(...allowedRoles: UserRole[]) {
