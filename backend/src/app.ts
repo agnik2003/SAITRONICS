@@ -8,6 +8,7 @@ import { createApiRateLimiter } from './middleware/rateLimiter';
 import { sanitizeRequest } from './middleware/sanitize';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { ApiRouterOptions, createApiRouter } from './routes';
+import { LOCAL_UPLOADS_DIR } from './services/upload.service';
 
 export interface RequestWithRawBody extends Request {
   rawBody?: Buffer;
@@ -54,6 +55,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
   );
   app.use(express.urlencoded({ extended: true, limit: '1mb' }));
   app.use(cookieParser());
+
+  app.use('/uploads', express.static(LOCAL_UPLOADS_DIR));
 
   app.use(sanitizeRequest);
   app.use('/api', createApiRateLimiter(options.apiMax));

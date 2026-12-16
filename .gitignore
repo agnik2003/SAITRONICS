@@ -62,3 +62,8 @@ ehthumbs.db
 # 8. Hosting & Cloud
 .vercel/
 **/.vercel/
+
+# 9. Uploads
+backend/uploads/
+**/uploads/
+

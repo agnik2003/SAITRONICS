@@ -1,6 +1,7 @@
 import { createApp } from './app';
 import { connectDB, disconnectDB } from './config/db';
 import { env } from './config/env';
+import { seedCatalogIfEmpty } from './seed/seedCatalog';
 import { seedOwnerFromEnv } from './seed/seedOwner';
 
 async function bootstrap(): Promise<void> {
@@ -12,6 +13,11 @@ async function bootstrap(): Promise<void> {
   const seeded = await seedOwnerFromEnv();
   if (seeded) {
     console.log(`[Saitronics API] Super Admin (Owner) seeded from .env`);
+  }
+
+  const catalogSeed = await seedCatalogIfEmpty();
+  if (catalogSeed.seeded) {
+    console.log(`[Saitronics API] Seeded ${catalogSeed.count} initial catalog products`);
   }
 
   const app = createApp();

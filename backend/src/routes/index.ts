@@ -3,6 +3,7 @@ import { getCsrfToken } from '../controllers/auth.controller';
 import { asyncHandler } from '../utils/asyncHandler';
 import { createAdminRouter } from './admin.routes';
 import { createAuthRouter } from './auth.routes';
+import { createCatalogRouter } from './catalog.routes';
 import healthRoutes from './health.routes';
 
 export interface ApiRouterOptions {
@@ -20,6 +21,7 @@ export function createApiRouter(options: ApiRouterOptions = {}): Router {
     createAuthRouter({ loginMax: options.loginMax, resetMax: options.resetMax })
   );
   router.use('/admin', createAdminRouter({ loginMax: options.loginMax }));
+  router.use('/', createCatalogRouter());
 
   return router;
 }
