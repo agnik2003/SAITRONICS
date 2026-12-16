@@ -2,6 +2,7 @@ import { createApp } from './app';
 import { connectDB, disconnectDB } from './config/db';
 import { env } from './config/env';
 import { seedCatalogIfEmpty } from './seed/seedCatalog';
+import { seedCmsIfEmpty } from './seed/seedCms';
 import { seedOwnerFromEnv } from './seed/seedOwner';
 
 async function bootstrap(): Promise<void> {
@@ -18,6 +19,11 @@ async function bootstrap(): Promise<void> {
   const catalogSeed = await seedCatalogIfEmpty();
   if (catalogSeed.seeded) {
     console.log(`[Saitronics API] Seeded ${catalogSeed.count} initial catalog products`);
+  }
+
+  const cmsSeed = await seedCmsIfEmpty();
+  if (cmsSeed.contentSeeded || cmsSeed.settingsSeeded) {
+    console.log(`[Saitronics API] Initialized storefront CMS & showroom settings`);
   }
 
   const app = createApp();

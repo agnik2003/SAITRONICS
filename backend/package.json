@@ -12,6 +12,7 @@
     "lint": "eslint src --ext .ts",
     "seed:admin": "tsx src/seed/seedOwner.ts",
     "seed:catalog": "tsx src/seed/seedCatalog.ts",
+    "seed:cms": "tsx src/seed/seedCms.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },

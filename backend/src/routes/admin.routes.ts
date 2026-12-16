@@ -21,6 +21,20 @@ import {
   updateAdminProduct,
 } from '../controllers/catalog.controller';
 import {
+  createHeroSlide,
+  deleteHeroSlide,
+  getPublicSiteContent,
+  getPublicStoreSettings,
+  reorderHeroSlides,
+  resetCmsContent,
+  updateAnnouncementBar,
+  updateFeaturedCollection,
+  updateHeroSlide,
+  updateSectionsVisibility,
+  updateSiteContent,
+  updateStoreSettings,
+} from '../controllers/cms.controller';
+import {
   createStaff,
   decideDeliveryApproval,
   exportCustomersCsv,
@@ -53,6 +67,18 @@ import {
   updateCategorySchema,
   updateProductSchema,
 } from '../validators/catalog.validator';
+import {
+  announcementBarSchema,
+  featuredCollectionSchema,
+  heroSlideIdParamsSchema,
+  heroSlideSchema,
+  reorderHeroSlidesSchema,
+  resetCmsSectionSchema,
+  sectionsVisibilitySchema,
+  updateHeroSlideSchema,
+  updateSiteContentSchema,
+  updateStoreSettingsSchema,
+} from '../validators/cms.validator';
 
 export interface AdminRouterOptions {
   loginMax?: number;
@@ -221,6 +247,91 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     requireRoles('owner', 'manager'),
     imageUploadMiddleware.single('image'),
     asyncHandler(uploadImage)
+  );
+
+  // CMS & Showroom Settings (All staff can read; Owner & Manager can edit)
+  router.get(
+    '/cms/content',
+    requireAuth,
+    requireRoles('owner', 'manager', 'order_staff'),
+    asyncHandler(getPublicSiteContent)
+  );
+  router.patch(
+    '/cms/content',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    validate({ body: updateSiteContentSchema }),
+    asyncHandler(updateSiteContent)
+  );
+  router.patch(
+    '/cms/announcement',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    validate({ body: announcementBarSchema }),
+    asyncHandler(updateAnnouncementBar)
+  );
+  router.patch(
+    '/cms/visibility',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    validate({ body: sectionsVisibilitySchema }),
+    asyncHandler(updateSectionsVisibility)
+  );
+  router.post(
+    '/cms/hero-slides',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    validate({ body: heroSlideSchema }),
+    asyncHandler(createHeroSlide)
+  );
+  router.patch(
+    '/cms/hero-slides/reorder',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    validate({ body: reorderHeroSlidesSchema }),
+    asyncHandler(reorderHeroSlides)
+  );
+  router.patch(
+    '/cms/hero-slides/:id',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    validate({ params: heroSlideIdParamsSchema, body: updateHeroSlideSchema }),
+    asyncHandler(updateHeroSlide)
+  );
+  router.delete(
+    '/cms/hero-slides/:id',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    validate({ params: heroSlideIdParamsSchema }),
+    asyncHandler(deleteHeroSlide)
+  );
+  router.patch(
+    '/cms/collections/:id',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    validate({ params: heroSlideIdParamsSchema, body: featuredCollectionSchema }),
+    asyncHandler(updateFeaturedCollection)
+  );
+  router.post(
+    '/cms/reset',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    validate({ body: resetCmsSectionSchema }),
+    asyncHandler(resetCmsContent)
+  );
+
+  router.get(
+    '/settings',
+    requireAuth,
+    requireRoles('owner', 'manager', 'order_staff'),
+    asyncHandler(getPublicStoreSettings)
+  );
+  router.patch(
+    '/settings',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    validate({ body: updateStoreSettingsSchema }),
+    asyncHandler(updateStoreSettings)
   );
 
   // Delivery approval & customer CSV export (Owner & Manager)

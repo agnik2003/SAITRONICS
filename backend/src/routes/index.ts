@@ -4,6 +4,7 @@ import { asyncHandler } from '../utils/asyncHandler';
 import { createAdminRouter } from './admin.routes';
 import { createAuthRouter } from './auth.routes';
 import { createCatalogRouter } from './catalog.routes';
+import { createCmsRouter } from './cms.routes';
 import healthRoutes from './health.routes';
 
 export interface ApiRouterOptions {
@@ -22,6 +23,7 @@ export function createApiRouter(options: ApiRouterOptions = {}): Router {
   );
   router.use('/admin', createAdminRouter({ loginMax: options.loginMax }));
   router.use('/', createCatalogRouter());
+  router.use('/', createCmsRouter());
 
   return router;
 }
