@@ -1,6 +1,6 @@
 import { Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth';
-import { User } from '../models/User';
+import { buildCustomersCsv } from '../services/adminAnalytics.service';
 import * as orderService from '../services/order.service';
 import {
   createStaffUser,
@@ -53,23 +53,8 @@ export async function exportCustomersCsv(
   _req: AuthenticatedRequest,
   res: Response
 ): Promise<void> {
-  const customers = await User.find({ role: 'customer' })
-    .select('name email phone isActive createdAt')
-    .sort({ createdAt: -1 });
-
-  const header = 'ID,Name,Email,Phone,Status,CreatedAt';
-  const rows = customers.map((c) =>
-    [
-      `"${c._id.toString()}"`,
-      `"${c.name.replace(/"/g, '""')}"`,
-      `"${c.email}"`,
-      `"${c.phone ?? ''}"`,
-      c.isActive ? 'active' : 'disabled',
-      `"${c.createdAt.toISOString()}"`,
-    ].join(',')
-  );
-
+  const csv = await buildCustomersCsv();
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="saitronics-customers.csv"');
-  res.status(200).send([header, ...rows].join('\n'));
+  res.status(200).send(csv);
 }

@@ -4,6 +4,7 @@ import {
   createOrder,
   getMyOrders,
   getOrderById,
+  getOrderInvoice,
   returnOrder,
   trackGuestOrder,
 } from '../controllers/order.controller';
@@ -38,6 +39,12 @@ export function createOrderRouter(): Router {
     optionalAuth,
     validate({ params: orderIdParamsSchema }),
     asyncHandler(getOrderById)
+  );
+  router.get(
+    '/orders/:id/invoice',
+    optionalAuth,
+    validate({ params: orderIdParamsSchema }),
+    asyncHandler(getOrderInvoice)
   );
   router.post(
     '/orders/:id/cancel',

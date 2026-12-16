@@ -10,10 +10,12 @@ process.env.CORS_ORIGIN = 'http://localhost:3000';
 let mongod: MongoMemoryServer | null = null;
 
 beforeAll(async () => {
-  mongod = await MongoMemoryServer.create();
+  mongod = await MongoMemoryServer.create({
+    instance: { launchTimeout: 30000 },
+  });
   const uri = mongod.getUri();
   await connectDB(uri);
-});
+}, 40000);
 
 afterAll(async () => {
   await disconnectDB();

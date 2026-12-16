@@ -10,8 +10,13 @@ import {
   makeTimelineEvent,
   releaseExpiredReservations,
   releaseOrderStock,
+  toNotificationContext,
   toOrderDto,
 } from './order.service';
+import {
+  notifyOrderStatusUpdated,
+  notifyPaymentConfirmed,
+} from './notification.service';
 import {
   AppError,
   BadRequestError,
@@ -294,6 +299,11 @@ async function finalizePaymentOnOrder(params: {
       { eventKey },
       { $set: { note: 'Late payment captured after expiry; flagged for refund' } }
     );
+    await notifyOrderStatusUpdated(
+      toNotificationContext(order),
+      'Late Payment Captured After Expiry',
+      `Payment ${razorpayPaymentId} arrived after the 15-minute reservation expired and has been queued for automatic refund.`
+    );
 
     return {
       alreadyProcessed: false,
@@ -319,6 +329,7 @@ async function finalizePaymentOnOrder(params: {
     )
   );
   await order.save();
+  await notifyPaymentConfirmed(toNotificationContext(order), razorpayPaymentId);
 
   return {
     alreadyProcessed: false,
@@ -445,6 +456,11 @@ export async function recordPaymentFailure(params: {
       )
     );
     await order.save();
+    await notifyOrderStatusUpdated(
+      toNotificationContext(order),
+      'Online Payment Failed',
+      order.cancellationReason
+    );
   }
 
   return toOrderDto(order);

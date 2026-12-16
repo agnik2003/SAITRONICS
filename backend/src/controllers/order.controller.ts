@@ -1,5 +1,6 @@
 import { Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth';
+import * as invoiceService from '../services/invoice.service';
 import * as orderService from '../services/order.service';
 import { sendSuccess } from '../utils/apiResponse';
 
@@ -28,6 +29,20 @@ export async function getOrderById(req: AuthenticatedRequest, res: Response): Pr
       : req.get('x-order-token');
   const order = await orderService.getAuthorizedOrder(req.params.id, req.user, guestToken);
   sendSuccess(res, { order });
+}
+
+export async function getOrderInvoice(req: AuthenticatedRequest, res: Response): Promise<void> {
+  const guestToken =
+    typeof req.query.token === 'string'
+      ? req.query.token
+      : req.get('x-order-token');
+  const html = await invoiceService.generateOrderInvoiceHtml({
+    orderId: req.params.id,
+    user: req.user,
+    guestToken,
+  });
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.status(200).send(html);
 }
 
 export async function cancelOrder(req: AuthenticatedRequest, res: Response): Promise<void> {
@@ -84,4 +99,16 @@ export async function updateAdminOrderMeta(
     ...req.body,
   });
   sendSuccess(res, { order }, 200, 'Order fulfillment details updated');
+}
+
+export async function getAdminOrderPackingSlip(
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> {
+  const html = await invoiceService.generateOrderPackingSlipHtml({
+    orderId: req.params.id,
+    user: req.user!,
+  });
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.status(200).send(html);
 }

@@ -5,6 +5,7 @@ import { seedCatalogIfEmpty } from './seed/seedCatalog';
 import { seedCmsIfEmpty } from './seed/seedCms';
 import { seedCouponsIfEmpty } from './seed/seedCoupons';
 import { seedOwnerFromEnv } from './seed/seedOwner';
+import { seedReviewsIfEmpty } from './seed/seedReviews';
 
 async function bootstrap(): Promise<void> {
   process.env.TZ = env.TZ;
@@ -30,6 +31,11 @@ async function bootstrap(): Promise<void> {
   const couponSeed = await seedCouponsIfEmpty();
   if (couponSeed.seeded) {
     console.log(`[Saitronics API] Seeded ${couponSeed.count} initial coupons`);
+  }
+
+  const reviewSeed = await seedReviewsIfEmpty();
+  if (reviewSeed.seeded) {
+    console.log(`[Saitronics API] Seeded ${reviewSeed.count} initial product reviews`);
   }
 
   const app = createApp();

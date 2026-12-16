@@ -10,6 +10,11 @@ import { getStoreSettings } from './cms.service';
 import { checkDeliveryRadius } from './delivery.service';
 import { calculateOrderQuote, PricedLineItem } from './pricing.service';
 import {
+  notifyOrderCreated,
+  notifyOrderStatusUpdated,
+  OrderNotificationContext,
+} from './notification.service';
+import {
   BadRequestError,
   ConflictError,
   ForbiddenError,
@@ -38,6 +43,34 @@ export function makeTimelineEvent(status: string, title: string, description: st
     status,
     title,
     description,
+  };
+}
+
+export function toNotificationContext(doc: IOrder): OrderNotificationContext {
+  return {
+    orderNumber: doc.orderNumber,
+    customerName: doc.customerName,
+    customerEmail: doc.customerEmail,
+    customerPhone: doc.customerPhone,
+    status: doc.status,
+    paymentMethod: doc.paymentMethod,
+    paymentStatus: doc.paymentStatus,
+    fulfillmentType: doc.fulfillmentType,
+    shippingAddress: doc.shippingAddress,
+    subtotal: doc.subtotal,
+    discount: doc.discount,
+    shipping: doc.shipping,
+    grandTotal: doc.grandTotal,
+    courierName: doc.courierName,
+    trackingNumber: doc.trackingNumber,
+    items: (doc.items || []).map((it) => ({
+      name: it.name,
+      quantity: it.quantity,
+      selectedColor: it.selectedColor,
+      selectedStorage: it.selectedStorage,
+      unitPrice: it.unitPrice,
+      lineTotal: it.lineTotal,
+    })),
   };
 }
 
@@ -137,16 +170,27 @@ export async function releaseExpiredReservations(now = new Date()): Promise<numb
       'Online payment window (15 minutes) expired; stock restored automatically.'
     );
     if (released) {
-      await Order.findByIdAndUpdate(ord._id, {
-        $set: { status: 'cancelled', paymentStatus: 'failed' },
-        $push: {
-          timeline: makeTimelineEvent(
-            'cancelled',
-            'Payment Reservation Expired',
-            '15-minute online payment window elapsed; reserved stock has been released.'
-          ),
+      const updatedExpired = await Order.findByIdAndUpdate(
+        ord._id,
+        {
+          $set: { status: 'cancelled', paymentStatus: 'failed' },
+          $push: {
+            timeline: makeTimelineEvent(
+              'cancelled',
+              'Payment Reservation Expired',
+              '15-minute online payment window elapsed; reserved stock has been released.'
+            ),
+          },
         },
-      });
+        { new: true }
+      );
+      if (updatedExpired) {
+        await notifyOrderStatusUpdated(
+          toNotificationContext(updatedExpired),
+          'Payment Reservation Expired',
+          '15-minute online payment window elapsed; reserved stock has been released.'
+        );
+      }
       releasedCount += 1;
     }
   }
@@ -601,6 +645,8 @@ export async function createOrder(input: CreateOrderInput, user?: AuthUser) {
     timeline: [makeTimelineEvent(initialStatus, initialEventTitle[initialStatus], initialDesc)],
   });
 
+  await notifyOrderCreated(toNotificationContext(created));
+
   return {
     order: toOrderDto(created),
     guestAccessToken: rawGuestToken,
@@ -708,6 +754,11 @@ export async function cancelCustomerOrder(params: {
     )
   );
   await order.save();
+  await notifyOrderStatusUpdated(
+    toNotificationContext(order),
+    'Order Cancelled',
+    order.cancellationReason
+  );
   return toOrderDto(order);
 }
 
@@ -732,6 +783,11 @@ export async function requestOrderReturn(params: {
     makeTimelineEvent('return_requested', 'Return Requested', params.reason)
   );
   await order.save();
+  await notifyOrderStatusUpdated(
+    toNotificationContext(order),
+    'Return Request Received',
+    params.reason
+  );
   return toOrderDto(order);
 }
 
@@ -819,6 +875,13 @@ export async function decideDeliveryApproval(params: {
   }
 
   await order.save();
+  await notifyOrderStatusUpdated(
+    toNotificationContext(order),
+    params.decision === 'approved'
+      ? 'Out-of-Radius Delivery Approved'
+      : 'Out-of-Radius Delivery Declined',
+    params.note
+  );
   return toOrderDto(order);
 }
 
@@ -882,6 +945,11 @@ export async function adminUpdateOrderStatus(params: {
     )
   );
   await order.save();
+  await notifyOrderStatusUpdated(
+    toNotificationContext(order),
+    `Order ${params.status.replace(/_/g, ' ')}`,
+    params.note
+  );
   return toOrderDto(order);
 }
 

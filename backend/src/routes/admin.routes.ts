@@ -35,10 +35,25 @@ import {
   updateStoreSettings,
 } from '../controllers/cms.controller';
 import {
+  getAdminOrderPackingSlip,
   getAdminOrders,
+  getOrderInvoice,
   updateAdminOrderMeta,
   updateAdminOrderStatus,
 } from '../controllers/order.controller';
+import {
+  exportSalesReportCsv,
+  exportStockReportCsv,
+  getAdminCustomerDetail,
+  getAdminCustomers,
+  getAdminReportsSummary,
+} from '../controllers/analytics.controller';
+import {
+  getAdminReviews,
+  patchReviewStatus,
+  postAdminReview,
+  removeReview,
+} from '../controllers/review.controller';
 import {
   createAdminCoupon,
   deleteAdminCoupon,
@@ -90,6 +105,12 @@ import {
   updateSiteContentSchema,
   updateStoreSettingsSchema,
 } from '../validators/cms.validator';
+import {
+  adminCreateReviewSchema,
+  adminReviewsQuerySchema,
+  moderateReviewSchema,
+  reviewIdParamsSchema,
+} from '../validators/review.validator';
 import {
   adminUpdateOrderMetaSchema,
   adminUpdateOrderStatusSchema,
@@ -373,6 +394,50 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     validate({ params: orderIdParamsSchema, body: adminUpdateOrderMetaSchema }),
     asyncHandler(updateAdminOrderMeta)
   );
+  router.get(
+    '/orders/:id/invoice',
+    requireAuth,
+    requireRoles('owner', 'manager', 'order_staff'),
+    validate({ params: orderIdParamsSchema }),
+    asyncHandler(getOrderInvoice)
+  );
+  router.get(
+    '/orders/:id/packing-slip',
+    requireAuth,
+    requireRoles('owner', 'manager', 'order_staff'),
+    validate({ params: orderIdParamsSchema }),
+    asyncHandler(getAdminOrderPackingSlip)
+  );
+
+  // Reviews & Moderation
+  router.get(
+    '/reviews',
+    requireAuth,
+    requireRoles('owner', 'manager', 'order_staff'),
+    validate({ query: adminReviewsQuerySchema }),
+    asyncHandler(getAdminReviews)
+  );
+  router.post(
+    '/reviews',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    validate({ body: adminCreateReviewSchema }),
+    asyncHandler(postAdminReview)
+  );
+  router.patch(
+    '/reviews/:id/status',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    validate({ params: reviewIdParamsSchema, body: moderateReviewSchema }),
+    asyncHandler(patchReviewStatus)
+  );
+  router.delete(
+    '/reviews/:id',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    validate({ params: reviewIdParamsSchema }),
+    asyncHandler(removeReview)
+  );
 
   router.get(
     '/coupons',
@@ -402,7 +467,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     asyncHandler(deleteAdminCoupon)
   );
 
-  // Delivery approval & customer CSV export (Owner & Manager)
+  // Delivery approval, customer directory & CSV export, and sales/stock reports
   router.patch(
     '/delivery-requests/:id',
     requireAuth,
@@ -411,10 +476,40 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     asyncHandler(decideDeliveryApproval)
   );
   router.get(
+    '/customers',
+    requireAuth,
+    requireRoles('owner', 'manager', 'order_staff'),
+    asyncHandler(getAdminCustomers)
+  );
+  router.get(
     '/customers/export',
     requireAuth,
     requireRoles('owner', 'manager'),
     asyncHandler(exportCustomersCsv)
+  );
+  router.get(
+    '/customers/:id',
+    requireAuth,
+    requireRoles('owner', 'manager', 'order_staff'),
+    asyncHandler(getAdminCustomerDetail)
+  );
+  router.get(
+    '/reports/summary',
+    requireAuth,
+    requireRoles('owner', 'manager', 'order_staff'),
+    asyncHandler(getAdminReportsSummary)
+  );
+  router.get(
+    '/reports/sales/export',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    asyncHandler(exportSalesReportCsv)
+  );
+  router.get(
+    '/reports/stock/export',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    asyncHandler(exportStockReportCsv)
   );
 
   return router;
