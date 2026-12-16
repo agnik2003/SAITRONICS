@@ -46,40 +46,43 @@ export default function BrandsTab() {
     setModalOpen(true);
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !slug.trim()) {
       toast.error('Brand Name and Slug are required.');
       return;
     }
 
-    if (editingBrand) {
-      updateBrand(editingBrand.id, {
-        name: name.trim(),
-        slug: slug.trim(),
-        description: description.trim(),
-        country: country.trim(),
-        founded,
-        isActive: active,
-      });
-      toast.success(`Brand "${name}" updated.`);
-    } else {
-      addBrand({
-        id: `brand-${slug.trim()}`,
-        name: name.trim(),
-        slug: slug.trim(),
-        description: description.trim(),
-        country: country.trim(),
-        founded,
-        isActive: active,
-        order: brands.length + 1,
-      });
-      toast.success(`Brand "${name}" added.`);
+    try {
+      if (editingBrand) {
+        await updateBrand(editingBrand.id, {
+          name: name.trim(),
+          slug: slug.trim(),
+          description: description.trim(),
+          country: country.trim(),
+          founded,
+          isActive: active,
+        });
+        toast.success(`Brand "${name}" updated.`);
+      } else {
+        await addBrand({
+          name: name.trim(),
+          slug: slug.trim(),
+          description: description.trim(),
+          country: country.trim(),
+          founded,
+          isActive: active,
+          order: brands.length + 1,
+        });
+        toast.success(`Brand "${name}" added.`);
+      }
+      setModalOpen(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save brand');
     }
-    setModalOpen(false);
   };
 
-  const handleDelete = (b: Brand) => {
+  const handleDelete = async (b: Brand) => {
     const linkedCount = products.filter(
       (p) => p.brand.toLowerCase() === b.name.toLowerCase() || p.brand.toLowerCase() === b.slug.toLowerCase()
     ).length;
@@ -92,7 +95,7 @@ export default function BrandsTab() {
     }
 
     if (confirm(`Are you sure you want to remove brand "${b.name}"?`)) {
-      const res = deleteBrand(b.id);
+      const res = await deleteBrand(b.id);
       if (res.success) {
         toast.success(`Brand "${b.name}" removed.`);
       } else {

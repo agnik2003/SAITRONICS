@@ -124,7 +124,7 @@ export default function CheckoutPage() {
     };
 
     items.forEach((item) => {
-      adjustStock(item.product.id, -item.quantity, 'Order Placed', `Decremented for Order #${orderId}`);
+      void adjustStock(item.product.id, -item.quantity, 'Order Placed', `Decremented for Order #${orderId}`).catch(() => {});
     });
 
     if (appliedCoupon) {

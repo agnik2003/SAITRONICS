@@ -2,10 +2,11 @@ import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   ShoppingCart, Heart, Search, Menu, User,
-  ChevronDown, Package, X
+  ChevronDown, Package, X, GitCompare
 } from 'lucide-react';
 import { useCartStore } from '@/store/cartStore';
 import { useWishlistStore } from '@/store/wishlistStore';
+import { useCompareStore } from '@/store/compareStore';
 import { useSiteContentStore } from '@/store/siteContentStore';
 import { useAuthStore } from '@/store/authStore';
 import SaitronicsLogo from '@/components/ui/SaitronicsLogo';
@@ -28,6 +29,7 @@ const navigationLinks = [
   { name: 'Audio', href: '/category/audio' },
   { name: 'Accessories', href: '/category/accessories' },
   { name: 'All Products', href: '/products' },
+  { name: 'Compare', href: '/compare' },
   { name: 'Contact', href: '/contact' },
 ];
 
@@ -61,6 +63,7 @@ export default function Header() {
 
   const cartCount = useCartStore(state => state.items.reduce((acc, i) => acc + i.quantity, 0));
   const wishlistCount = useWishlistStore(state => state.items.length);
+  const compareCount = useCompareStore(state => state.slugs.length);
   const authUser = useAuthStore((state) => state.user);
 
   // Smart Headroom Navbar: Hides smoothly on scroll down, reveals on scroll up
@@ -325,6 +328,21 @@ export default function Header() {
                 </div>
               )}
             </div>
+
+            {/* Compare Icon */}
+            <Link
+              to="/compare"
+              className="relative p-1.5 sm:p-2.5 rounded-[8px] text-[#252525] hover:bg-[#F7F7F7] hover:text-[#B5122A] transition-colors hidden sm:inline-flex"
+              aria-label={`Compare Devices (${compareCount})`}
+              title="Compare Devices"
+            >
+              <GitCompare className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
+              {compareCount > 0 && (
+                <span className="absolute top-0.5 right-0.5 sm:top-1 sm:right-1 w-4 h-4 bg-[#B5122A] text-white text-[10px] font-bold rounded-full flex items-center justify-center tabular-nums">
+                  {compareCount}
+                </span>
+              )}
+            </Link>
 
             {/* Wishlist Icon */}
             <Link

@@ -1,15 +1,15 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ShoppingBag, Heart, Share2, ShieldCheck,
-  ChevronDown, ChevronUp, Check, Star, Store, Award
+  ChevronDown, ChevronUp, Check, Star, Store, Award, GitCompare
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Product, Review } from '@/types';
-import { getProductBySlug } from '@/data/products';
 import { useCartStore } from '@/store/cartStore';
 import { useWishlistStore } from '@/store/wishlistStore';
 import { useProductStore } from '@/store/productStore';
+import { useCompareStore } from '@/store/compareStore';
 import { useReviewStore } from '@/store/reviewStore';
 import ProductGallery from '@/components/ui/ProductGallery';
 import ColorSwatch from '@/components/ui/ColorSwatch';
@@ -25,13 +25,53 @@ interface Props {
 export default function ProductDetailPage() {
   const { slug = '' } = useParams<{ slug: string }>();
   const products = useProductStore((state) => state.products);
+  const fetchProductBySlug = useProductStore((state) => state.fetchProductBySlug);
 
-  const product = useMemo(
-    () => products.find((p) => p.slug === slug) || getProductBySlug(slug),
+  const cachedProduct = useMemo(
+    () => products.find((p) => p.slug === slug),
     [products, slug]
   );
+  const cachedProductRef = useRef(cachedProduct);
+  cachedProductRef.current = cachedProduct;
+
+  const [fetchedData, setFetchedData] = useState<{
+    product: Product;
+    related: Product[];
+  } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setNotFound(false);
+
+    fetchProductBySlug(slug)
+      .then((res) => {
+        if (!active) return;
+        setFetchedData(res);
+      })
+      .catch(() => {
+        if (!active) return;
+        if (!cachedProductRef.current) {
+          setNotFound(true);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [slug, fetchProductBySlug]);
+
+  const product = fetchedData?.product || cachedProduct;
 
   const related = useMemo(() => {
+    if (fetchedData?.related && fetchedData.related.length > 0) {
+      return fetchedData.related;
+    }
     if (!product) return [];
     return products
       .filter(
@@ -42,15 +82,30 @@ export default function ProductDetailPage() {
           p.id !== product.id
       )
       .slice(0, 4);
-  }, [products, product]);
+  }, [fetchedData, products, product]);
 
   useEffect(() => {
     if (product) {
-      document.title = `${product.name} | Saitronics Premium Electronics`;
+      document.title = product.metaTitle || `${product.name} | Saitronics Premium Electronics`;
     }
   }, [product]);
 
-  if (!product) {
+  if (loading && !product) {
+    return (
+      <div className="min-h-screen bg-[#FFFFFF] py-16 px-4">
+        <div className="container-custom grid grid-cols-1 lg:grid-cols-2 gap-10">
+          <div className="aspect-square rounded-[16px] bg-[#F7F7F7] animate-pulse" />
+          <div className="space-y-4">
+            <div className="h-6 w-32 bg-[#F7F7F7] rounded animate-pulse" />
+            <div className="h-10 w-3/4 bg-[#F7F7F7] rounded animate-pulse" />
+            <div className="h-24 w-full bg-[#F7F7F7] rounded animate-pulse" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (notFound || !product) {
     return <NotFoundPage />;
   }
 
@@ -60,8 +115,15 @@ export default function ProductDetailPage() {
 function ProductDetailView({ product, related }: Props) {
   const navigate = useNavigate();
 
+  const variantOptions = useMemo(() => {
+    if (product.variants && product.variants.length > 0) {
+      return product.variants.map((v) => v.storage || v.name);
+    }
+    return product.storageVariants || [];
+  }, [product.variants, product.storageVariants]);
+
   const [selectedColor, setSelectedColor] = useState(product.colorVariants?.[0]?.name ?? '');
-  const [selectedStorage, setSelectedStorage] = useState(product.storageVariants?.[0] ?? '');
+  const [selectedStorage, setSelectedStorage] = useState(variantOptions[0] ?? '');
   const [quantity, setQuantity] = useState(1);
   const [activeTab, setActiveTab] = useState<'features' | 'specs' | 'warranty' | 'reviews'>('features');
   const [specsExpanded, setSpecsExpanded] = useState(false);
@@ -75,6 +137,8 @@ function ProductDetailView({ product, related }: Props) {
   const addItem = useCartStore((state) => state.addItem);
   const { toggle, isWishlisted } = useWishlistStore();
   const wishlisted = isWishlisted(product.id);
+  const toggleCompare = useCompareStore((state) => state.toggleProduct);
+  const compared = useCompareStore((state) => state.slugs.includes(product.slug.toLowerCase()));
 
   const allReviews = useReviewStore((state) => state.reviews);
   const addReview = useReviewStore((state) => state.addReview);
@@ -100,19 +164,35 @@ function ProductDetailView({ product, related }: Props) {
     };
   }, [reviews, product.rating, product.reviewCount]);
 
-  const storageIndex = product.storageVariants?.indexOf(selectedStorage) ?? 0;
-  const tierPriceOffset = storageIndex > 0 ? storageIndex * 10000 : 0;
-  const activePrice = product.price + tierPriceOffset;
-  const activeOriginalPrice = product.originalPrice
-    ? product.originalPrice + (storageIndex * 12000)
+  const activeVariant = useMemo(() => {
+    if (!product.variants || product.variants.length === 0) return undefined;
+    return (
+      product.variants.find(
+        (v) =>
+          (v.storage === selectedStorage || v.name === selectedStorage) &&
+          (!v.colorName || !selectedColor || v.colorName === selectedColor)
+      ) ||
+      product.variants.find((v) => v.storage === selectedStorage || v.name === selectedStorage) ||
+      product.variants[0]
+    );
+  }, [product.variants, selectedStorage, selectedColor]);
+
+  const storageIndex = variantOptions.indexOf(selectedStorage);
+  const activePrice = activeVariant
+    ? activeVariant.price
+    : product.price + (storageIndex > 0 ? storageIndex * 10000 : 0);
+  const activeOriginalPrice = activeVariant?.originalPrice
+    ? activeVariant.originalPrice
+    : product.originalPrice
+    ? product.originalPrice + (storageIndex > 0 ? storageIndex * 12000 : 0)
     : undefined;
 
-  const currentTotalStock = product.stockCount;
+  const currentTotalStock = activeVariant ? activeVariant.stockCount : product.stockCount;
   const isOutOfStock = !product.inStock || currentTotalStock <= 0;
   const threshold = product.lowStockThreshold || 5;
   const isLowStock = !isOutOfStock && currentTotalStock <= threshold;
 
-  const discount = activeOriginalPrice
+  const discount = activeOriginalPrice && activeOriginalPrice > activePrice
     ? Math.round(((activeOriginalPrice - activePrice) / activeOriginalPrice) * 100)
     : null;
 
@@ -134,7 +214,8 @@ function ProductDetailView({ product, related }: Props) {
       { ...product, price: activePrice, originalPrice: activeOriginalPrice },
       selectedColor || undefined,
       selectedStorage || undefined,
-      currentTotalStock
+      currentTotalStock,
+      quantity
     );
 
     if (success) {
@@ -148,13 +229,16 @@ function ProductDetailView({ product, related }: Props) {
       return;
     }
 
-    addItem(
+    const success = addItem(
       { ...product, price: activePrice, originalPrice: activeOriginalPrice },
       selectedColor || undefined,
       selectedStorage || undefined,
-      currentTotalStock
+      currentTotalStock,
+      quantity
     );
-    navigate('/checkout');
+    if (success) {
+      navigate('/checkout');
+    }
   };
 
   const handleWishlist = () => {
@@ -313,28 +397,37 @@ function ProductDetailView({ product, related }: Props) {
             )}
 
             {/* Storage Variants Selector */}
-            {product.storageVariants && product.storageVariants.length > 0 && (
+            {variantOptions.length > 0 && (
               <div className="pt-1">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#666666] block mb-2">
-                  Storage / Configuration:
-                </span>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#666666]">
+                    Storage / Configuration:
+                  </span>
+                  {activeVariant?.sku && (
+                    <span className="text-[11px] font-mono text-[#858585]">SKU: {activeVariant.sku}</span>
+                  )}
+                </div>
                 <div className="flex flex-wrap gap-2">
-                  {product.storageVariants.map(v => (
-                    <button
-                      key={v}
-                      type="button"
-                      onClick={() => setSelectedStorage(v)}
-                      className={`px-3.5 py-2 rounded-[6px] text-xs font-semibold transition-all cursor-pointer border ${
-                        selectedStorage === v
-                          ? 'bg-[#B5122A] text-white border-[#B5122A] shadow-sm'
-                          : isOutOfStock
-                          ? 'bg-[#F7F7F7] text-[#858585] line-through border-[#E9E9E9]'
-                          : 'bg-white text-[#252525] hover:border-[#B5122A] border-[#E9E9E9]'
-                      }`}
-                    >
-                      {v}
-                    </button>
-                  ))}
+                  {variantOptions.map((v) => {
+                    const matched = product.variants?.find((pv) => pv.storage === v || pv.name === v);
+                    const variantOut = matched ? matched.stockCount <= 0 : isOutOfStock;
+                    return (
+                      <button
+                        key={v}
+                        type="button"
+                        onClick={() => setSelectedStorage(v)}
+                        className={`px-3.5 py-2 rounded-[6px] text-xs font-semibold transition-all cursor-pointer border ${
+                          selectedStorage === v
+                            ? 'bg-[#B5122A] text-white border-[#B5122A] shadow-sm'
+                            : variantOut
+                            ? 'bg-[#F7F7F7] text-[#858585] line-through border-[#E9E9E9]'
+                            : 'bg-white text-[#252525] hover:border-[#B5122A] border-[#E9E9E9]'
+                        }`}
+                      >
+                        {v}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -397,6 +490,18 @@ function ProductDetailView({ product, related }: Props) {
                 >
                   <ShoppingBag className="w-4 h-4 shrink-0" />
                   <span>{isOutOfStock ? 'Out Of Stock' : 'Add To Cart'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => toggleCompare(product)}
+                  className={`p-3 rounded-[6px] border bg-white transition-colors cursor-pointer shrink-0 ${
+                    compared ? 'border-[#B5122A] text-[#B5122A] bg-[#FFF1F2]' : 'border-[#E9E9E9] text-[#666666] hover:text-[#B5122A]'
+                  }`}
+                  aria-label="Compare"
+                  title={compared ? 'In comparison' : 'Compare device'}
+                >
+                  <GitCompare className="w-4 h-4" />
                 </button>
 
                 <button

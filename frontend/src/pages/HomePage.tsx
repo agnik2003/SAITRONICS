@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Store,
@@ -27,9 +27,21 @@ const trustServices = [
 export default function HomePage() {
   const siteContent = useSiteContentStore((state) => state.content);
   const products = useProductStore((state) => state.products);
+  const hasLoaded = useProductStore((state) => state.hasLoaded);
+  const fetchProducts = useProductStore((state) => state.fetchProducts);
   const categories = useTaxonomyStore((state) => state.categories);
   const brandsList = useTaxonomyStore((state) => state.brands);
+  const fetchPublicTaxonomy = useTaxonomyStore((state) => state.fetchPublicTaxonomy);
   const settings = useStoreSettingsStore((state) => state.settings);
+
+  useEffect(() => {
+    if (!hasLoaded) {
+      void fetchProducts({ limit: 60 }).catch(() => {});
+    }
+    if (categories.length === 0 || brandsList.length === 0) {
+      void fetchPublicTaxonomy();
+    }
+  }, [hasLoaded, categories.length, brandsList.length, fetchProducts, fetchPublicTaxonomy]);
 
   const [selectedBrandFilter, setSelectedBrandFilter] = useState('All');
 

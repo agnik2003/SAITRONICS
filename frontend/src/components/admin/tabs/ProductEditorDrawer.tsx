@@ -14,7 +14,7 @@ interface ProductEditorDrawerProps {
   product: Product | null; // null if creating a new product
   isOpen: boolean;
   onClose: () => void;
-  onSaved: (savedProduct: Product) => void;
+  onSaved: (savedProduct: Product) => Promise<void> | void;
 }
 
 export default function ProductEditorDrawer({
@@ -24,8 +24,10 @@ export default function ProductEditorDrawer({
   onSaved,
 }: ProductEditorDrawerProps) {
   const products = useProductStore((state) => state.products);
+  const uploadImage = useProductStore((state) => state.uploadImage);
   const categories = useTaxonomyStore((state) => state.categories);
   const brands = useTaxonomyStore((state) => state.brands);
+  const [isSaving, setIsSaving] = useState(false);
 
   const [activeTab, setActiveTab] = useState<
     'basics' | 'pricing' | 'variants' | 'colors' | 'images' | 'specs' | 'highlights' | 'merchandising' | 'seo'
@@ -222,68 +224,49 @@ export default function ProductEditorDrawer({
     toast.success('Image added to gallery');
   };
 
-  // File Upload with Browser Canvas Compression (<1400px, WebP, quality 0.8)
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Upload image to backend (Cloudinary when configured, local test store otherwise)
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      toast.error('Only JPEG, PNG, and WebP images are allowed.');
+      e.target.value = '';
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Image exceeds the 5 MB upload limit.');
+      e.target.value = '';
+      return;
+    }
+
     setIsCompressing(true);
-    const reader = new FileReader();
-    reader.onload = (readerEvent) => {
-      const img = new window.Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        let width = img.width;
-        let height = img.height;
-        const maxEdge = 1400;
-
-        if (width > maxEdge || height > maxEdge) {
-          if (width > height) {
-            height = Math.round((height * maxEdge) / width);
-            width = maxEdge;
-          } else {
-            width = Math.round((width * maxEdge) / height);
-            height = maxEdge;
-          }
-        }
-
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          toast.error('Could not process canvas context');
-          setIsCompressing(false);
-          return;
-        }
-
-        ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/webp', 0.82);
-
-        // Size check (base64 string length in bytes ~ length * 0.75)
-        const approxBytes = Math.round(dataUrl.length * 0.75);
-        if (approxBytes > 600 * 1024) {
-          toast.error(`Compressed image (${Math.round(approxBytes / 1024)} KB) exceeds 600 KB limit. Please choose a smaller file.`);
-          setIsCompressing(false);
-          return;
-        }
-
-        const newImg: ProductImage = {
-          id: `img-${Date.now()}`,
-          url: dataUrl,
-          alt: file.name.replace(/\.[^/.]+$/, ''),
-          angle: 'front',
-          isPrimary: images.length === 0,
-        };
-
-        setImages([...images, newImg]);
-        setIsDirty(true);
-        setIsCompressing(false);
-        toast.success(`Image compressed (${Math.round(approxBytes / 1024)} KB) and added.`);
+    try {
+      const uploaded = await uploadImage(file);
+      const newImg: ProductImage = {
+        id: `img-${Date.now()}`,
+        url: uploaded.url,
+        publicId: uploaded.publicId,
+        alt: file.name.replace(/\.[^/.]+$/, ''),
+        angle: 'front',
+        isPrimary: images.length === 0,
       };
-      img.src = readerEvent.target?.result as string;
-    };
-    reader.readAsDataURL(file);
-    e.target.value = '';
+
+      setImages((prev) => [...prev, newImg]);
+      setIsDirty(true);
+      toast.success(
+        uploaded.mode === 'cloudinary'
+          ? 'Image uploaded to Cloudinary.'
+          : 'Image uploaded to local test storage.'
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Image upload failed');
+    } finally {
+      setIsCompressing(false);
+      e.target.value = '';
+    }
   };
 
   // Gallery actions
@@ -351,7 +334,8 @@ export default function ProductEditorDrawer({
   };
 
   // Form Validation & Save
-  const handleSave = () => {
+  const handleSave = async () => {
+    if (isSaving) return;
     const newErrors: Record<string, string> = {};
 
     if (!name.trim()) newErrors.name = 'Device name is mandatory.';
@@ -392,10 +376,6 @@ export default function ProductEditorDrawer({
       }
     });
 
-    const calculatedDiscount = originalPrice && originalPrice > price
-      ? Math.round(((originalPrice - price) / originalPrice) * 100)
-      : undefined;
-
     const savedProduct: Product = {
       id: product ? product.id : `prod-${slug.toLowerCase()}`,
       name: name.trim(),
@@ -434,23 +414,20 @@ export default function ProductEditorDrawer({
       metaTitle: metaTitle.trim() || `${name} | Saitronics Uttarpara`,
       metaDescription: metaDescription.trim() || shortDescription.trim(),
       tags: [brand, category, isNewLaunch ? 'New Launch' : '', 'Showroom Stock'].filter(Boolean),
-      stockAdjustments: product?.stockAdjustments || [
-        {
-          id: `adj-init-${Date.now()}`,
-          date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
-          change: stockCount,
-          reason: 'Restock',
-          resultingQuantity: stockCount,
-          note: 'Initial catalog creation',
-        },
-      ],
       updatedAt: new Date().toISOString(),
     };
 
-    onSaved(savedProduct);
-    setIsDirty(false);
-    toast.success(`${savedProduct.name} saved successfully.`);
-    onClose();
+    setIsSaving(true);
+    try {
+      await onSaved(savedProduct);
+      setIsDirty(false);
+      toast.success(`${savedProduct.name} saved successfully.`);
+      onClose();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save product');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleCloseAttempt = () => {
@@ -1043,22 +1020,22 @@ export default function ProductEditorDrawer({
                   </p>
                 )}
 
-                {/* Local Canvas File Upload */}
+                {/* Server Image Upload */}
                 <div className="pt-2 border-t border-[#E9E9E9] flex items-center justify-between flex-wrap gap-3">
                   <div>
                     <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-[#F7F7F7] border border-[#E9E9E9] text-xs font-semibold text-[#252525] cursor-pointer transition-colors">
                       <Upload className="w-3.5 h-3.5 text-[#B5122A]" />
-                      <span>{isCompressing ? 'Compressing WebP...' : 'Upload Device Image'}</span>
+                      <span>{isCompressing ? 'Uploading Image...' : 'Upload Device Image'}</span>
                       <input
                         type="file"
-                        accept="image/*"
+                        accept="image/jpeg,image/png,image/webp"
                         onChange={handleFileUpload}
                         className="hidden"
                       />
                     </label>
                   </div>
                   <div className="text-[11px] text-[#858585]">
-                    Auto-compressed to WebP &bull; Max 1400px &bull; Limit 600 KB
+                    JPEG, PNG or WebP &bull; Max 5 MB
                   </div>
                 </div>
               </div>

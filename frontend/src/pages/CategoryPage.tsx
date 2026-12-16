@@ -1,8 +1,10 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import ProductCard from '@/components/ui/ProductCard';
 import { useProductStore } from '@/store/productStore';
+import { useTaxonomyStore } from '@/store/taxonomyStore';
+import { Product } from '@/types';
 
 const categoryMeta: Record<string, { title: string; subtitle: string; description: string }> = {
   smartphones: {
@@ -50,23 +52,37 @@ const categoryMeta: Record<string, { title: string; subtitle: string; descriptio
 export default function CategoryPage() {
   const { category = '' } = useParams<{ category: string }>();
   const catKey = category.toLowerCase();
+  const categories = useTaxonomyStore((state) => state.categories);
+  const fetchProducts = useProductStore((state) => state.fetchProducts);
+
+  const liveCat = categories.find((c) => c.slug.toLowerCase() === catKey);
   const meta = categoryMeta[catKey] || {
-    title: category.toUpperCase(),
+    title: liveCat?.name || category.toUpperCase(),
     subtitle: 'Saitronics Curated Electronics',
-    description: `Explore all products in the ${category} collection at Saitronics.`
+    description:
+      liveCat?.description || `Explore all products in the ${category} collection at Saitronics.`,
   };
 
-  const products = useProductStore((state) => state.products);
-  const categoryProducts = useMemo(() => {
-    return products.filter(
-      (p) =>
-        p.status !== 'draft' &&
-        p.status !== 'archived' &&
-        (p.category.toLowerCase() === catKey ||
-          p.subCategory?.toLowerCase() === catKey ||
-          p.tags?.includes(catKey))
-    );
-  }, [products, catKey]);
+  const [categoryProducts, setCategoryProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    fetchProducts({ category: catKey, limit: 48 }, { replaceStore: false })
+      .then((res) => {
+        if (active) setCategoryProducts(res.products);
+      })
+      .catch(() => {
+        if (active) setCategoryProducts([]);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [catKey, fetchProducts]);
 
   useEffect(() => {
     document.title = `${meta.title} | Saitronics Premium Electronics`;
@@ -75,7 +91,6 @@ export default function CategoryPage() {
   return (
     <div className="bg-[#FFFFFF] text-[#252525] min-h-screen py-12 sm:py-16 px-4">
       <div className="container-custom">
-
         {/* Breadcrumb */}
         <div className="flex items-center gap-2 text-xs font-semibold text-[#858585] mb-6">
           <Link to="/" className="hover:text-[#B5122A] transition-colors">Home</Link>
@@ -100,12 +115,19 @@ export default function CategoryPage() {
           </div>
 
           <p className="text-sm font-bold text-[#666666] tabular-nums shrink-0">
-            <span className="text-[#B5122A] font-black">{categoryProducts.length}</span> Verified {categoryProducts.length === 1 ? 'Model' : 'Models'}
+            <span className="text-[#B5122A] font-black">{categoryProducts.length}</span> Verified{' '}
+            {categoryProducts.length === 1 ? 'Model' : 'Models'}
           </p>
         </div>
 
         {/* Products Grid */}
-        {categoryProducts.length === 0 ? (
+        {loading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="aspect-[3/4] rounded-[14px] bg-[#F7F7F7] animate-pulse" />
+            ))}
+          </div>
+        ) : categoryProducts.length === 0 ? (
           <div className="text-center py-20 rounded-[12px] bg-[#F7F7F7]">
             <p className="text-sm text-[#666666]">No products currently available in this category.</p>
             <Link to="/products" className="mt-4 btn-primary text-xs font-bold inline-flex items-center gap-2">
@@ -114,12 +136,11 @@ export default function CategoryPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-            {categoryProducts.map(product => (
+            {categoryProducts.map((product) => (
               <ProductCard key={product.id} product={product} theme="light" />
             ))}
           </div>
         )}
-
       </div>
     </div>
   );

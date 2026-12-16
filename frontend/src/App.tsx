@@ -9,6 +9,7 @@ import HomePage from '@/pages/HomePage';
 import ProductsPage from '@/pages/ProductsPage';
 import ProductDetailPage from '@/pages/ProductDetailPage';
 import CategoryPage from '@/pages/CategoryPage';
+import ComparePage from '@/pages/ComparePage';
 import CartPage from '@/pages/CartPage';
 import CheckoutPage from '@/pages/CheckoutPage';
 import AccountPage from '@/pages/AccountPage';
@@ -51,6 +52,7 @@ export default function App() {
             <Route path="/products/:slug" element={<ProductDetailPage />} />
             <Route path="/product/:slug" element={<ProductAliasRedirect />} />
             <Route path="/category/:category" element={<CategoryPage />} />
+            <Route path="/compare" element={<ComparePage />} />
             <Route path="/cart" element={<CartPage />} />
             <Route path="/checkout" element={<CheckoutPage />} />
             <Route path="/account" element={<AccountPage />} />

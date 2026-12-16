@@ -1,136 +1,148 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
 import { Category, Brand } from '@/types';
-import { seedCategories, seedBrands } from '@/data/seedData';
-import { registerStoreForSync } from './syncEngine';
+import { apiRequest } from '@/lib/api';
 
 interface TaxonomyStore {
   categories: Category[];
   brands: Brand[];
-  addCategory: (cat: Category) => void;
-  updateCategory: (id: string, updates: Partial<Category>) => void;
-  deleteCategory: (id: string) => { success: boolean; message?: string };
-  reorderCategories: (cats: Category[]) => void;
-  toggleCategoryVisibility: (id: string) => void;
-  addBrand: (brand: Brand) => void;
-  updateBrand: (id: string, updates: Partial<Brand>) => void;
-  deleteBrand: (id: string) => { success: boolean; message?: string };
-  reorderBrands: (brands: Brand[]) => void;
-  toggleBrandActive: (id: string) => void;
-  resetToSeed: () => void;
-  importTaxonomy: (imported: { categories: Category[]; brands: Brand[] }) => void;
+  isLoading: boolean;
+
+  fetchPublicTaxonomy: () => Promise<void>;
+  fetchAdminTaxonomy: () => Promise<void>;
+
+  addCategory: (cat: Partial<Category>) => Promise<Category>;
+  updateCategory: (id: string, updates: Partial<Category>) => Promise<Category>;
+  deleteCategory: (id: string) => Promise<{ success: boolean; message?: string }>;
+  toggleCategoryVisibility: (id: string) => Promise<void>;
+
+  addBrand: (brand: Partial<Brand>) => Promise<Brand>;
+  updateBrand: (id: string, updates: Partial<Brand>) => Promise<Brand>;
+  deleteBrand: (id: string) => Promise<{ success: boolean; message?: string }>;
+  toggleBrandActive: (id: string) => Promise<void>;
 }
 
-const STORAGE_KEY = 'saitronics-taxonomy';
+export const useTaxonomyStore = create<TaxonomyStore>((set, get) => ({
+  categories: [],
+  brands: [],
+  isLoading: false,
 
-export const useTaxonomyStore = create<TaxonomyStore>()(
-  persist(
-    (set, get) => ({
-      categories: seedCategories,
-      brands: seedBrands,
-
-      addCategory: (cat) => {
-        set((state) => ({ categories: [...state.categories, cat] }));
-      },
-
-      updateCategory: (id, updates) => {
-        set((state) => ({
-          categories: state.categories.map((c) => (c.id === id ? { ...c, ...updates } : c))
-        }));
-      },
-
-      deleteCategory: (id) => {
-        const cat = get().categories.find((c) => c.id === id);
-        if (!cat) return { success: false, message: 'Category not found' };
-
-        // Check product count
-        if ((cat.productCount || 0) > 0) {
-          return {
-            success: false,
-            message: `Cannot delete "${cat.name}": There are currently ${cat.productCount} active devices categorized here. Reassign them first.`
-          };
-        }
-
-        set((state) => ({
-          categories: state.categories.filter((c) => c.id !== id)
-        }));
-        return { success: true };
-      },
-
-      reorderCategories: (cats) => {
-        set({ categories: cats });
-      },
-
-      toggleCategoryVisibility: (id) => {
-        set((state) => ({
-          categories: state.categories.map((c) =>
-            c.id === id ? { ...c, isVisible: !c.isVisible } : c
-          )
-        }));
-      },
-
-      addBrand: (brand) => {
-        set((state) => ({ brands: [...state.brands, brand] }));
-      },
-
-      updateBrand: (id, updates) => {
-        set((state) => ({
-          brands: state.brands.map((b) => (b.id === id ? { ...b, ...updates } : b))
-        }));
-      },
-
-      deleteBrand: (id) => {
-        const brand = get().brands.find((b) => b.id === id);
-        if (!brand) return { success: false, message: 'Brand not found' };
-
-        if ((brand.productCount || 0) > 0) {
-          return {
-            success: false,
-            message: `Cannot delete "${brand.name}": There are ${brand.productCount} active models associated with this brand. Reassign them first.`
-          };
-        }
-
-        set((state) => ({
-          brands: state.brands.filter((b) => b.id !== id)
-        }));
-        return { success: true };
-      },
-
-      reorderBrands: (brands) => {
-        set({ brands });
-      },
-
-      toggleBrandActive: (id) => {
-        set((state) => ({
-          brands: state.brands.map((b) =>
-            b.id === id ? { ...b, isActive: !b.isActive } : b
-          )
-        }));
-      },
-
-      resetToSeed: () => {
-        set({ categories: seedCategories, brands: seedBrands });
-      },
-
-      importTaxonomy: (imported) => {
-        if (imported && Array.isArray(imported.categories) && Array.isArray(imported.brands)) {
-          set({ categories: imported.categories, brands: imported.brands });
-        }
-      }
-    }),
-    {
-      name: STORAGE_KEY,
-      version: 1,
-      migrate: (persistedState: any) => {
-        if (!persistedState || !Array.isArray(persistedState.categories)) {
-          return { categories: seedCategories, brands: seedBrands };
-        }
-        return persistedState;
-      }
+  fetchPublicTaxonomy: async () => {
+    set({ isLoading: true });
+    try {
+      const [catRes, brandRes] = await Promise.all([
+        apiRequest<{ categories: Category[] }>('/categories'),
+        apiRequest<{ brands: Brand[] }>('/brands'),
+      ]);
+      set({
+        categories: catRes.data.categories,
+        brands: brandRes.data.brands,
+        isLoading: false,
+      });
+    } catch {
+      set({ isLoading: false });
     }
-  )
-);
+  },
 
-if (typeof window !== 'undefined') {
-  registerStoreForSync(STORAGE_KEY, () => useTaxonomyStore.persist.rehydrate());
-}
+  fetchAdminTaxonomy: async () => {
+    set({ isLoading: true });
+    try {
+      const [catRes, brandRes] = await Promise.all([
+        apiRequest<{ categories: Category[] }>('/admin/categories'),
+        apiRequest<{ brands: Brand[] }>('/admin/brands'),
+      ]);
+      set({
+        categories: catRes.data.categories,
+        brands: brandRes.data.brands,
+        isLoading: false,
+      });
+    } catch {
+      set({ isLoading: false });
+    }
+  },
+
+  addCategory: async (cat) => {
+    const { data } = await apiRequest<{ category: Category }>('/admin/categories', {
+      method: 'POST',
+      body: JSON.stringify(cat),
+    });
+    set((state) => ({ categories: [...state.categories, data.category] }));
+    return data.category;
+  },
+
+  updateCategory: async (id, updates) => {
+    const { data } = await apiRequest<{ category: Category }>(`/admin/categories/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    });
+    set((state) => ({
+      categories: state.categories.map((c) => (c.id === id ? data.category : c)),
+    }));
+    return data.category;
+  },
+
+  deleteCategory: async (id) => {
+    try {
+      await apiRequest<{ deleted: boolean }>(`/admin/categories/${id}`, {
+        method: 'DELETE',
+      });
+      set((state) => ({
+        categories: state.categories.filter((c) => c.id !== id),
+      }));
+      return { success: true };
+    } catch (error) {
+      return {
+        success: false,
+        message: error instanceof Error ? error.message : 'Failed to delete category',
+      };
+    }
+  },
+
+  toggleCategoryVisibility: async (id) => {
+    const current = get().categories.find((c) => c.id === id);
+    if (!current) return;
+    await get().updateCategory(id, { isVisible: !current.isVisible });
+  },
+
+  addBrand: async (brand) => {
+    const { data } = await apiRequest<{ brand: Brand }>('/admin/brands', {
+      method: 'POST',
+      body: JSON.stringify(brand),
+    });
+    set((state) => ({ brands: [...state.brands, data.brand] }));
+    return data.brand;
+  },
+
+  updateBrand: async (id, updates) => {
+    const { data } = await apiRequest<{ brand: Brand }>(`/admin/brands/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    });
+    set((state) => ({
+      brands: state.brands.map((b) => (b.id === id ? data.brand : b)),
+    }));
+    return data.brand;
+  },
+
+  deleteBrand: async (id) => {
+    try {
+      await apiRequest<{ deleted: boolean }>(`/admin/brands/${id}`, {
+        method: 'DELETE',
+      });
+      set((state) => ({
+        brands: state.brands.filter((b) => b.id !== id),
+      }));
+      return { success: true };
+    } catch (error) {
+      return {
+        success: false,
+        message: error instanceof Error ? error.message : 'Failed to delete brand',
+      };
+    }
+  },
+
+  toggleBrandActive: async (id) => {
+    const current = get().brands.find((b) => b.id === id);
+    if (!current) return;
+    await get().updateBrand(id, { isActive: !current.isActive });
+  },
+}));

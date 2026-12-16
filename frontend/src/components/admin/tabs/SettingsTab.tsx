@@ -12,9 +12,6 @@ import {
 import { useStoreSettingsStore } from '@/store/storeSettingsStore';
 import { useOrderStore } from '@/store/orderStore';
 import {
-  seedProducts,
-  seedCategories,
-  seedBrands,
   seedOrders,
   seedCoupons,
   seedReviews,
@@ -56,9 +53,7 @@ export default function SettingsTab() {
 
   const handleFullReset = () => {
     try {
-      localStorage.setItem('saitronics-admin-products', JSON.stringify({ state: { products: seedProducts }, version: 2 }));
       localStorage.setItem('saitronics-orders', JSON.stringify({ state: { orders: seedOrders }, version: 1 }));
-      localStorage.setItem('saitronics-taxonomy', JSON.stringify({ state: { categories: seedCategories, brands: seedBrands }, version: 1 }));
       localStorage.setItem('saitronics-coupons', JSON.stringify({ state: { coupons: seedCoupons }, version: 1 }));
       localStorage.setItem('saitronics-reviews', JSON.stringify({ state: { reviews: seedReviews }, version: 1 }));
       localStorage.setItem('saitronics-customers', JSON.stringify({ state: { customers: seedCustomers }, version: 1 }));

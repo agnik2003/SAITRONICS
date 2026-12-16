@@ -43,38 +43,41 @@ export default function CategoriesTab() {
     setModalOpen(true);
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !slug.trim()) {
       toast.error('Category Name and Slug are required.');
       return;
     }
 
-    if (editingCategory) {
-      updateCategory(editingCategory.id, {
-        name: name.trim(),
-        slug: slug.trim(),
-        description: description.trim(),
-        icon: icon.trim(),
-        isVisible: active,
-      });
-      toast.success(`Category "${name}" updated.`);
-    } else {
-      addCategory({
-        id: `cat-${slug.trim()}`,
-        name: name.trim(),
-        slug: slug.trim(),
-        description: description.trim(),
-        icon: icon.trim(),
-        order: categories.length + 1,
-        isVisible: active,
-      });
-      toast.success(`Category "${name}" created.`);
+    try {
+      if (editingCategory) {
+        await updateCategory(editingCategory.id, {
+          name: name.trim(),
+          slug: slug.trim(),
+          description: description.trim(),
+          icon: icon.trim(),
+          isVisible: active,
+        });
+        toast.success(`Category "${name}" updated.`);
+      } else {
+        await addCategory({
+          name: name.trim(),
+          slug: slug.trim(),
+          description: description.trim(),
+          icon: icon.trim(),
+          order: categories.length + 1,
+          isVisible: active,
+        });
+        toast.success(`Category "${name}" created.`);
+      }
+      setModalOpen(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save category');
     }
-    setModalOpen(false);
   };
 
-  const handleDelete = (c: Category) => {
+  const handleDelete = async (c: Category) => {
     const assignedCount = products.filter(
       (p) => p.category.toLowerCase() === c.slug.toLowerCase() || p.category.toLowerCase() === c.name.toLowerCase()
     ).length;
@@ -87,7 +90,7 @@ export default function CategoriesTab() {
     }
 
     if (confirm(`Are you sure you want to delete category "${c.name}"?`)) {
-      const res = deleteCategory(c.id);
+      const res = await deleteCategory(c.id);
       if (res.success) {
         toast.success(`Category "${c.name}" removed.`);
       } else {

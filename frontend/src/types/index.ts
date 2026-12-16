@@ -1,6 +1,7 @@
 export interface ProductImage {
   id: string;
   url: string;
+  publicId?: string;
   alt: string;
   angle: 'front' | 'back' | 'side' | 'camera' | 'detail' | 'lifestyle' | 'box';
   colorName?: string;
@@ -18,19 +19,28 @@ export interface ColorVariant {
 export interface ProductVariant {
   id: string;
   name: string;
+  colorName?: string;
+  storage?: string;
   price: number;
   originalPrice?: number;
   sku: string;
   stockCount: number;
+  reservedCount?: number;
 }
 
 export interface StockAdjustment {
   id: string;
+  productId?: string;
+  productName?: string;
+  variantId?: string;
+  sku?: string;
   date: string;
   change: number;
   reason: 'Restock' | 'Correction' | 'Damaged' | 'Returned' | 'Order Placed' | 'Order Cancelled' | string;
   resultingQuantity: number;
   note?: string;
+  actorName?: string;
+  createdAt?: string;
 }
 
 export interface Product {

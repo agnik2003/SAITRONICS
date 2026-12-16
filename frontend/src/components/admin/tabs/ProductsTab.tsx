@@ -89,50 +89,71 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
     }
   };
 
-  const handleBulkPublish = () => {
-    bulkUpdateStatus(selectedIds, 'published');
-    toast.success(`Published ${selectedIds.length} devices.`);
-    setSelectedIds([]);
-  };
-
-  const handleBulkUnpublish = () => {
-    bulkUpdateStatus(selectedIds, 'draft');
-    toast.success(`Unpublished ${selectedIds.length} devices.`);
-    setSelectedIds([]);
-  };
-
-  const handleBulkDelete = () => {
-    if (confirm(`Are you sure you want to delete ${selectedIds.length} selected devices?`)) {
-      bulkDelete(selectedIds);
-      toast.success(`Deleted ${selectedIds.length} devices.`);
+  const handleBulkPublish = async () => {
+    try {
+      const count = selectedIds.length;
+      await bulkUpdateStatus(selectedIds, 'published');
+      toast.success(`Published ${count} devices.`);
       setSelectedIds([]);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to publish products');
     }
   };
 
-  const handleDuplicate = (id: string) => {
-    duplicateProduct(id);
-    toast.success('Device cloned as draft with updated slug.');
+  const handleBulkUnpublish = async () => {
+    try {
+      const count = selectedIds.length;
+      await bulkUpdateStatus(selectedIds, 'draft');
+      toast.success(`Unpublished ${count} devices.`);
+      setSelectedIds([]);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to unpublish products');
+    }
   };
 
-  const handleDeleteSingle = (product: Product) => {
+  const handleBulkDelete = async () => {
+    if (confirm(`Are you sure you want to delete ${selectedIds.length} selected devices?`)) {
+      try {
+        const count = selectedIds.length;
+        await bulkDelete(selectedIds);
+        toast.success(`Deleted ${count} devices.`);
+        setSelectedIds([]);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to delete products');
+      }
+    }
+  };
+
+  const handleDuplicate = async (id: string) => {
+    try {
+      await duplicateProduct(id);
+      toast.success('Device cloned as draft with updated slug.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to duplicate product');
+    }
+  };
+
+  const handleDeleteSingle = async (product: Product) => {
     const isInOrders = orders.some((o) =>
       o.items.some((it) => it.product.id === product.id || it.product.slug === product.slug)
     );
 
-    if (isInOrders) {
-      if (
-        confirm(
-          `Notice: "${product.name}" appears in past customer orders. To preserve historical receipt data, it will be safely Archived instead of permanently removed. Proceed?`
-        )
-      ) {
-        updateProduct(product.id, { status: 'archived' });
-        toast.success(`Product ${product.name} archived.`);
-      }
-    } else {
-      if (confirm(`Permanently remove ${product.name} from showroom inventory?`)) {
-        deleteProduct(product.id);
+    try {
+      if (isInOrders) {
+        if (
+          confirm(
+            `Notice: "${product.name}" appears in past customer orders. To preserve historical receipt data, it will be safely Archived instead of permanently removed. Proceed?`
+          )
+        ) {
+          await updateProduct(product.id, { status: 'archived' });
+          toast.success(`Product ${product.name} archived.`);
+        }
+      } else if (confirm(`Permanently remove ${product.name} from showroom inventory?`)) {
+        await deleteProduct(product.id);
         toast.success(`${product.name} removed.`);
       }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to update product');
     }
   };
 

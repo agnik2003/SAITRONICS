@@ -6,7 +6,13 @@ import { registerStoreForSync } from './syncEngine';
 
 interface CartStore {
   items: CartItem[];
-  addItem: (product: Product, selectedColor?: string, selectedStorage?: string, maxStock?: number) => boolean;
+  addItem: (
+    product: Product,
+    selectedColor?: string,
+    selectedStorage?: string,
+    maxStock?: number,
+    quantity?: number
+  ) => boolean;
   removeItem: (productId: string, selectedColor?: string, selectedStorage?: string) => void;
   updateQuantity: (productId: string, quantity: number, maxStock?: number, selectedColor?: string, selectedStorage?: string) => void;
   syncCartWithStock: (currentProducts: Product[]) => void;
@@ -22,13 +28,14 @@ export const useCartStore = create<CartStore>()(
     (set, get) => ({
       items: [],
 
-      addItem: (product, selectedColor, selectedStorage, maxStock) => {
+      addItem: (product, selectedColor, selectedStorage, maxStock, quantity = 1) => {
         const availableStock = typeof maxStock === 'number' ? maxStock : product.stockCount;
         if (availableStock <= 0) {
           toast.error(`${product.name} is currently out of stock`);
           return false;
         }
 
+        const safeQty = Math.max(1, Math.floor(quantity));
         const existing = get().items.find(
           (i) =>
             i.product.id === product.id &&
@@ -37,7 +44,7 @@ export const useCartStore = create<CartStore>()(
         );
 
         if (existing) {
-          if (existing.quantity >= availableStock) {
+          if (existing.quantity + safeQty > availableStock) {
             toast.error(`Only ${availableStock} units available in Uttarpara showroom`);
             return false;
           }
@@ -46,13 +53,17 @@ export const useCartStore = create<CartStore>()(
               i.product.id === product.id &&
               i.selectedColor === selectedColor &&
               i.selectedStorage === selectedStorage
-                ? { ...i, quantity: i.quantity + 1 }
+                ? { ...i, quantity: i.quantity + safeQty }
                 : i
             )
           }));
         } else {
+          if (safeQty > availableStock) {
+            toast.error(`Only ${availableStock} units available in Uttarpara showroom`);
+            return false;
+          }
           set((state) => ({
-            items: [...state.items, { product, quantity: 1, selectedColor, selectedStorage }]
+            items: [...state.items, { product, quantity: safeQty, selectedColor, selectedStorage }]
           }));
         }
         return true;

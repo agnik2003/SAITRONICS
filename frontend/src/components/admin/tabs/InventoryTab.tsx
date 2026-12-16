@@ -10,6 +10,7 @@ export default function InventoryTab() {
   const products = useProductStore((state) => state.products);
   const adjustStock = useProductStore((state) => state.adjustStock);
   const updateProduct = useProductStore((state) => state.updateProduct);
+  const fetchStockAdjustments = useProductStore((state) => state.fetchStockAdjustments);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'in_stock' | 'low_stock' | 'out_of_stock'>('all');
@@ -20,6 +21,8 @@ export default function InventoryTab() {
   const [adjustNote, setAdjustNote] = useState('');
 
   const [historyProduct, setHistoryProduct] = useState<Product | null>(null);
+  const [historyLogs, setHistoryLogs] = useState<StockAdjustment[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
 
   const filtered = products.filter((p) => {
     if (searchTerm && !p.name.toLowerCase().includes(searchTerm.toLowerCase()) && !p.brand.toLowerCase().includes(searchTerm.toLowerCase())) {
@@ -32,40 +35,69 @@ export default function InventoryTab() {
     return true;
   });
 
-  const handleQuickDelta = (p: Product, delta: number) => {
+  const handleQuickDelta = async (p: Product, delta: number) => {
     const newQty = Math.max(0, p.stockCount + delta);
     if (newQty === p.stockCount) return;
-    adjustStock(p.id, delta, delta > 0 ? 'Restock' : 'Correction', `Quick inline adjustment (${delta > 0 ? '+1' : '-1'})`);
-    toast.success(`${p.name} count updated to ${newQty}.`);
+    try {
+      await adjustStock(p.id, delta, delta > 0 ? 'Restock' : 'Correction', `Quick inline adjustment (${delta > 0 ? '+1' : '-1'})`);
+      toast.success(`${p.name} count updated to ${newQty}.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Stock adjustment failed');
+    }
   };
 
-  const handleInlineInput = (p: Product, newTotalStr: string) => {
+  const handleInlineInput = async (p: Product, newTotalStr: string) => {
     const newTotal = parseInt(newTotalStr, 10);
     if (isNaN(newTotal) || newTotal < 0) return;
     const delta = newTotal - p.stockCount;
     if (delta === 0) return;
-    adjustStock(p.id, delta, 'Correction', 'Direct inline count override');
-    toast.success(`${p.name} updated to ${newTotal}.`);
+    try {
+      await adjustStock(p.id, delta, 'Correction', 'Direct inline count override');
+      toast.success(`${p.name} updated to ${newTotal}.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Stock update failed');
+    }
   };
 
-  const handlePerformAdjustment = (e: React.FormEvent) => {
+  const handlePerformAdjustment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedProduct) return;
 
-    const multiplier = (adjustReason === 'Damaged' || adjustReason === 'Correction' && adjustAmount < 0) ? -1 : 1;
+    const multiplier = (adjustReason === 'Damaged' || (adjustReason === 'Correction' && adjustAmount < 0)) ? -1 : 1;
     const finalChange = adjustAmount * multiplier;
+    if (finalChange === 0) {
+      toast.error('Quantity change cannot be zero');
+      return;
+    }
 
-    adjustStock(
-      selectedProduct.id,
-      finalChange,
-      adjustReason,
-      adjustNote.trim() || undefined
-    );
+    try {
+      await adjustStock(
+        selectedProduct.id,
+        finalChange,
+        adjustReason,
+        adjustNote.trim() || undefined
+      );
+      toast.success(`Inventory adjusted for ${selectedProduct.name}.`);
+      setSelectedProduct(null);
+      setAdjustAmount(5);
+      setAdjustNote('');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to adjust inventory');
+    }
+  };
 
-    toast.success(`Inventory adjusted for ${selectedProduct.name}.`);
-    setSelectedProduct(null);
-    setAdjustAmount(5);
-    setAdjustNote('');
+  const handleOpenHistory = async (p: Product) => {
+    setHistoryProduct(p);
+    setHistoryLogs(p.stockAdjustments || []);
+    setHistoryLoading(true);
+    try {
+      const logs = await fetchStockAdjustments(p.id);
+      setHistoryLogs(logs);
+    } catch {
+      // keep fallback logs if any
+    } finally {
+      setHistoryLoading(false);
+    }
   };
 
   const handleExportCSV = () => {
@@ -266,7 +298,7 @@ export default function InventoryTab() {
 
                         <button
                           type="button"
-                          onClick={() => setHistoryProduct(p)}
+                          onClick={() => void handleOpenHistory(p)}
                           title="Adjustment Audit Log"
                           className="p-1.5 rounded-[6px] text-[#666666] hover:text-[#252525] hover:bg-[#F1F1F1] transition-colors cursor-pointer"
                         >
@@ -402,12 +434,16 @@ export default function InventoryTab() {
             </div>
 
             <div className="max-h-72 overflow-y-auto space-y-2.5 custom-scrollbar">
-              {!historyProduct.stockAdjustments || historyProduct.stockAdjustments.length === 0 ? (
+              {historyLoading ? (
+                <p className="text-xs text-[#666666] text-center py-6">
+                  Loading audit trail...
+                </p>
+              ) : historyLogs.length === 0 ? (
                 <p className="text-xs text-[#666666] text-center py-6">
                   No adjustments recorded for this device yet.
                 </p>
               ) : (
-                historyProduct.stockAdjustments.map((adj) => (
+                historyLogs.map((adj) => (
                   <div
                     key={adj.id}
                     className="p-3 rounded-[8px] bg-[#F7F7F7] border border-[#EEEEEE] flex items-center justify-between"

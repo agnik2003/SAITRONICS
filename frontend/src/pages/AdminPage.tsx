@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAdminSessionStore } from '@/store/adminSessionStore';
 import { useProductStore } from '@/store/productStore';
+import { useTaxonomyStore } from '@/store/taxonomyStore';
 import { Product } from '@/types';
 
 import AdminLogin from '@/components/admin/AdminLogin';
@@ -26,6 +27,9 @@ export default function AdminPage() {
   const { isAuthenticated, isInitialized, user, fetchSession } = useAdminSessionStore();
   const addProduct = useProductStore((state) => state.addProduct);
   const updateProduct = useProductStore((state) => state.updateProduct);
+  const fetchAdminProducts = useProductStore((state) => state.fetchAdminProducts);
+  const fetchLowStockAlerts = useProductStore((state) => state.fetchLowStockAlerts);
+  const fetchAdminTaxonomy = useTaxonomyStore((state) => state.fetchAdminTaxonomy);
 
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -37,6 +41,14 @@ export default function AdminPage() {
   useEffect(() => {
     void fetchSession();
   }, [fetchSession]);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      void fetchAdminProducts().catch(() => {});
+      void fetchAdminTaxonomy();
+      void fetchLowStockAlerts().catch(() => {});
+    }
+  }, [isAuthenticated, fetchAdminProducts, fetchAdminTaxonomy, fetchLowStockAlerts]);
 
   if (!isInitialized) {
     return (
@@ -55,11 +67,11 @@ export default function AdminPage() {
     setEditorOpen(true);
   };
 
-  const handleSaveProduct = (saved: Product) => {
+  const handleSaveProduct = async (saved: Product) => {
     if (editingProduct) {
-      updateProduct(saved.id, saved);
+      await updateProduct(saved.id, saved);
     } else {
-      addProduct(saved);
+      await addProduct(saved);
     }
   };
 

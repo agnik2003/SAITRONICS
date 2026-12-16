@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ShoppingBag, Heart, Star } from 'lucide-react';
+import { ShoppingBag, Heart, Star, GitCompare } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Product } from '@/types';
 import { useCartStore } from '@/store/cartStore';
 import { useWishlistStore } from '@/store/wishlistStore';
+import { useCompareStore } from '@/store/compareStore';
 import { FALLBACK_PRODUCT_IMAGE } from '@/data/productImages';
 import Badge from './Badge';
 
@@ -18,6 +19,8 @@ export default function ProductCard({ product }: ProductCardProps) {
   const addItem = useCartStore((state) => state.addItem);
   const toggleWishlist = useWishlistStore((state) => state.toggle);
   const wishlisted = useWishlistStore((state) => state.items.some((i) => i.id === product.id));
+  const toggleCompare = useCompareStore((state) => state.toggleProduct);
+  const compared = useCompareStore((state) => state.slugs.includes(product.slug.toLowerCase()));
 
   const rawImgUrl = product.images?.[0]?.url;
   const displayImg = (!rawImgUrl || imgError) ? FALLBACK_PRODUCT_IMAGE : rawImgUrl;
@@ -48,6 +51,12 @@ export default function ProductCard({ product }: ProductCardProps) {
     toast(wishlisted ? 'Removed from Wishlist' : 'Saved to Wishlist');
   };
 
+  const handleCompare = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleCompare(product);
+  };
+
   return (
     <div className="group h-full flex flex-col">
       <Link to={`/products/${product.slug}`} className="flex-1 flex flex-col">
@@ -64,18 +73,33 @@ export default function ProductCard({ product }: ProductCardProps) {
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={handleWishlist}
-              className={`w-8 h-8 rounded-full flex items-center justify-center transition-all pointer-events-auto cursor-pointer ${
-                wishlisted
-                  ? 'bg-[#FFF1F2] text-[#B5122A]'
-                  : 'bg-white/90 text-[#666666] opacity-80 group-hover:opacity-100 hover:text-[#B5122A]'
-              }`}
-              aria-label="Wishlist"
-            >
-              <Heart className={`w-4 h-4 ${wishlisted ? 'fill-[#B5122A] text-[#B5122A]' : ''}`} />
-            </button>
+            <div className="flex items-center gap-1.5 pointer-events-auto">
+              <button
+                type="button"
+                onClick={handleCompare}
+                className={`w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+                  compared
+                    ? 'bg-[#B5122A] text-white shadow-sm'
+                    : 'bg-white/90 text-[#666666] opacity-80 group-hover:opacity-100 hover:text-[#B5122A]'
+                }`}
+                aria-label="Compare"
+                title={compared ? 'Remove from comparison' : 'Compare device'}
+              >
+                <GitCompare className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={handleWishlist}
+                className={`w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+                  wishlisted
+                    ? 'bg-[#FFF1F2] text-[#B5122A]'
+                    : 'bg-white/90 text-[#666666] opacity-80 group-hover:opacity-100 hover:text-[#B5122A]'
+                }`}
+                aria-label="Wishlist"
+              >
+                <Heart className={`w-4 h-4 ${wishlisted ? 'fill-[#B5122A] text-[#B5122A]' : ''}`} />
+              </button>
+            </div>
           </div>
 
           <img
