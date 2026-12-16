@@ -42,6 +42,8 @@ const envSchema = z.object({
   ML_SERVICE_URL: z.string().optional().default(''),
   ML_SERVICE_API_KEY: z.string().optional().default(''),
 
+  GOOGLE_MAPS_API_KEY: z.string().optional().default(''),
+
   SUPER_ADMIN_EMAIL: z.string().email().optional().or(z.literal('')).default(''),
   SUPER_ADMIN_PASSWORD: z.string().optional().default(''),
 });
@@ -53,6 +55,7 @@ export type EnvConfig = z.infer<typeof envSchema> & {
     cloudinaryConfigured: boolean;
     smtpConfigured: boolean;
     mlConfigured: boolean;
+    googleMapsConfigured: boolean;
   };
 };
 
@@ -83,6 +86,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): EnvConfig {
       ),
       smtpConfigured: Boolean(data.SMTP_HOST && data.SMTP_USER && data.SMTP_PASS),
       mlConfigured: Boolean(data.ML_SERVICE_URL),
+      googleMapsConfigured: Boolean(data.GOOGLE_MAPS_API_KEY),
     },
   };
 }

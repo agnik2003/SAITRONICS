@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app';
 import { env } from '../config/env';
 import { Cart } from '../models/Cart';
@@ -497,5 +497,86 @@ describe('Phase 5: Cart, Coupons, Delivery Radius, Orders & Stock Reservations',
       .send({ reason: 'Display dead pixel noticed on unboxing' });
     expect(returnRes.status).toBe(200);
     expect(returnRes.body.data.order.status).toBe('return_requested');
+  });
+
+  it('uses Google Maps Geocoding API for live GPS coordinates and address lookup when configured', async () => {
+    const originalMapsKey = env.GOOGLE_MAPS_API_KEY;
+    const originalMapsConfigured = env.integrations.googleMapsConfigured;
+    const originalFetch = globalThis.fetch;
+
+    try {
+      const app = createApp();
+      const { agent, csrfToken } = await getGuestAgent(app);
+
+      env.GOOGLE_MAPS_API_KEY = 'test_google_maps_api_key';
+      env.integrations.googleMapsConfigured = true;
+
+      // 1. Live GPS reverse geocoding within 10km (Konnagar ~4.9 km north of Uttarpara showroom)
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          status: 'OK',
+          results: [
+            {
+              formatted_address: '12 GT Road, Konnagar, West Bengal 712235, India',
+              geometry: { location: { lat: 22.7005, lng: 88.3481 } },
+              address_components: [
+                { long_name: '12', short_name: '12', types: ['street_number'] },
+                { long_name: 'GT Road', short_name: 'GT Road', types: ['route'] },
+                { long_name: 'Konnagar', short_name: 'Konnagar', types: ['locality'] },
+                { long_name: 'West Bengal', short_name: 'WB', types: ['administrative_area_level_1'] },
+                { long_name: '712235', short_name: '712235', types: ['postal_code'] },
+              ],
+            },
+          ],
+        }),
+      }) as unknown as typeof fetch;
+
+      const liveRes = await agent
+        .post('/api/v1/delivery/check')
+        .set('X-CSRF-Token', csrfToken)
+        .send({ lat: 22.7005, lng: 88.3481 });
+
+      expect(liveRes.status).toBe(200);
+      expect(liveRes.body.data.withinRadius).toBe(true);
+      expect(liveRes.body.data.geocodeSource).toBe('google-maps');
+      expect(liveRes.body.data.googleMapsConfigured).toBe(true);
+      expect(liveRes.body.data.addressComponents.city).toBe('Konnagar');
+      expect(liveRes.body.data.addressComponents.pincode).toBe('712235');
+      expect(liveRes.body.data.googleMapsUrl).toContain('destination=22.7005,88.3481');
+
+      // 2. Address forward geocoding outside 10km (Salt Lake ~12.6 km)
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          status: 'OK',
+          results: [
+            {
+              formatted_address: 'Sector V, Salt Lake, Kolkata, West Bengal 700091, India',
+              geometry: { location: { lat: 22.5726, lng: 88.431 } },
+              address_components: [
+                { long_name: 'Kolkata', short_name: 'Kolkata', types: ['locality'] },
+                { long_name: '700091', short_name: '700091', types: ['postal_code'] },
+              ],
+            },
+          ],
+        }),
+      }) as unknown as typeof fetch;
+
+      const farRes = await agent
+        .post('/api/v1/delivery/check')
+        .set('X-CSRF-Token', csrfToken)
+        .send({ address: 'Sector V, Salt Lake', city: 'Kolkata', pincode: '700091' });
+
+      expect(farRes.status).toBe(200);
+      expect(farRes.body.data.withinRadius).toBe(false);
+      expect(farRes.body.data.distanceKm).toBeGreaterThan(10);
+      expect(farRes.body.data.geocodeSource).toBe('google-maps');
+    } finally {
+      env.GOOGLE_MAPS_API_KEY = originalMapsKey;
+      env.integrations.googleMapsConfigured = originalMapsConfigured;
+      globalThis.fetch = originalFetch;
+      vi.restoreAllMocks();
+    }
   });
 });
