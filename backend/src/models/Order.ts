@@ -80,6 +80,11 @@ export interface IOrder extends Document {
   status: OrderStatus;
   paymentMethod: PaymentMethod;
   paymentStatus: 'pending' | 'paid' | 'failed' | 'refunded';
+  paymentMethodDetail?: string;
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
+  razorpaySignature?: string;
+  paidAt?: Date;
   reservationExpiresAt?: Date;
   stockReserved: boolean;
   stockReleased: boolean;
@@ -197,6 +202,11 @@ const orderSchema = new Schema<IOrder>(
       enum: ['pending', 'paid', 'failed', 'refunded'],
       default: 'pending',
     },
+    paymentMethodDetail: { type: String, trim: true },
+    razorpayOrderId: { type: String, trim: true, index: true },
+    razorpayPaymentId: { type: String, trim: true },
+    razorpaySignature: { type: String, trim: true, select: false },
+    paidAt: { type: Date },
     reservationExpiresAt: { type: Date, index: true },
     stockReserved: { type: Boolean, default: false },
     stockReleased: { type: Boolean, default: false },

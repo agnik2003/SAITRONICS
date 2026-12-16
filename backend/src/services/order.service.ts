@@ -29,7 +29,7 @@ function timingSafeHexEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-function makeTimelineEvent(status: string, title: string, description: string) {
+export function makeTimelineEvent(status: string, title: string, description: string) {
   const now = new Date();
   return {
     id: `t-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
@@ -103,6 +103,10 @@ export function toOrderDto(doc: IOrder) {
     status: obj.status,
     paymentMethod: obj.paymentMethod,
     paymentStatus: obj.paymentStatus,
+    paymentMethodDetail: obj.paymentMethodDetail,
+    razorpayOrderId: obj.razorpayOrderId,
+    razorpayPaymentId: obj.razorpayPaymentId,
+    paidAt: obj.paidAt ? obj.paidAt.toISOString() : undefined,
     reservationExpiresAt: obj.reservationExpiresAt ? obj.reservationExpiresAt.toISOString() : undefined,
     isNew: obj.isNewOrder,
     courierName: obj.courierName,
@@ -384,6 +388,9 @@ export async function getCheckoutConfig() {
   return {
     enableCod: env.ENABLE_COD,
     enablePayAtStore: env.ENABLE_PAY_AT_STORE,
+    razorpayConfigured: env.integrations.razorpayConfigured,
+    razorpayMode: env.integrations.razorpayConfigured ? ('razorpay' as const) : ('mock' as const),
+    razorpayKeyId: env.integrations.razorpayConfigured ? env.RAZORPAY_KEY_ID : 'rzp_test_mock_key',
     reservationTtlMinutes: 15,
     deliveryRadiusKm: settings.deliveryRadiusKm,
     gst: settings.gst,
@@ -623,7 +630,7 @@ export async function trackGuestOrder(params: { orderNumber: string; token: stri
   return toOrderDto(doc);
 }
 
-async function authorizeOrderAccess(
+export async function authorizeOrderAccess(
   orderId: string,
   user?: AuthUser,
   guestToken?: string

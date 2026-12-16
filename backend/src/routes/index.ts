@@ -6,6 +6,7 @@ import { createAuthRouter } from './auth.routes';
 import { createCatalogRouter } from './catalog.routes';
 import { createCmsRouter } from './cms.routes';
 import { createOrderRouter } from './order.routes';
+import { createPaymentRouter } from './payment.routes';
 import { createShoppingRouter } from './shopping.routes';
 import healthRoutes from './health.routes';
 
@@ -28,6 +29,7 @@ export function createApiRouter(options: ApiRouterOptions = {}): Router {
   router.use('/', createCmsRouter());
   router.use('/', createShoppingRouter());
   router.use('/', createOrderRouter());
+  router.use('/', createPaymentRouter());
 
   return router;
 }
