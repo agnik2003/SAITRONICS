@@ -1,204 +1,227 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
 import { SiteContent, HeroSlide, FeaturedCollection } from '@/types';
-import { seedSiteContent } from '@/data/seedData';
-import { registerStoreForSync } from './syncEngine';
+import { apiRequest } from '@/lib/api';
+
+const EMPTY_SITE_CONTENT: SiteContent = {
+  announcementBar: {
+    text: '',
+    link: '',
+    isVisible: false,
+  },
+  heroSlides: [],
+  sectionsVisibility: {
+    announcementBar: true,
+    hero: true,
+    trustServices: true,
+    categories: true,
+    newLaunches: true,
+    featured: true,
+    collections: true,
+    bestsellers: true,
+    audioBanner: true,
+    showroom: true,
+  },
+  newLaunchesHeading: {
+    title: 'New Flagship Launches',
+    subtitle: '',
+    label: 'NEW ARRIVALS',
+    productIds: [],
+  },
+  featuredHeading: {
+    title: 'Flagship Devices',
+    subtitle: '',
+    label: 'SMARTPHONE COLLECTION',
+    productIds: [],
+  },
+  featuredCollections: [],
+  bestsellersHeading: {
+    title: 'Most Acclaimed Electronics',
+    subtitle: '',
+    productIds: [],
+  },
+  audioBanner: {
+    title: 'ACOUSTIC ENGINEERING',
+    subtitle: '',
+    highlight: 'PURE SOUND.',
+    link: '/products',
+    specs: [],
+  },
+  promoBlock: {
+    title: '',
+    desc: '',
+    phone: '',
+    location: '',
+  },
+};
+
+type SectionKey = keyof SiteContent['sectionsVisibility'];
+type ResetSection = 'hero' | 'announcement' | 'launches' | 'featured' | 'collections' | 'bestsellers' | 'all';
 
 interface SiteContentStore {
   content: SiteContent;
-  updateAnnouncementBar: (bar: Partial<SiteContent['announcementBar']>) => void;
-  addHeroSlide: (slide: HeroSlide) => void;
-  updateHeroSlide: (id: string, updates: Partial<HeroSlide>) => void;
-  deleteHeroSlide: (id: string) => void;
-  reorderHeroSlides: (slides: HeroSlide[]) => void;
-  toggleSectionVisibility: (sectionKey: keyof SiteContent['sectionsVisibility']) => void;
-  updateNewLaunches: (data: Partial<SiteContent['newLaunchesHeading']>) => void;
-  updateFeaturedCollections: (collections: FeaturedCollection[]) => void;
-  updateFeaturedCollection: (id: string, updates: Partial<FeaturedCollection>) => void;
-  updateBestsellersHeading: (data: Partial<SiteContent['bestsellersHeading']>) => void;
-  updateAudioBanner: (data: Partial<SiteContent['audioBanner']>) => void;
-  updatePromoBlock: (data: Partial<SiteContent['promoBlock']>) => void;
-  resetSection: (section: 'hero' | 'announcement' | 'launches' | 'collections' | 'all') => void;
-  importContent: (imported: SiteContent) => void;
+  isLoading: boolean;
+  hasLoaded: boolean;
+
+  fetchSiteContent: (admin?: boolean) => Promise<SiteContent>;
+  updateAnnouncementBar: (bar: Partial<SiteContent['announcementBar']>) => Promise<SiteContent>;
+  addHeroSlide: (slide: Partial<HeroSlide>) => Promise<SiteContent>;
+  updateHeroSlide: (id: string, updates: Partial<HeroSlide>) => Promise<SiteContent>;
+  deleteHeroSlide: (id: string) => Promise<SiteContent>;
+  reorderHeroSlides: (slides: HeroSlide[]) => Promise<SiteContent>;
+  toggleSectionVisibility: (sectionKey: SectionKey) => Promise<SiteContent>;
+  updateNewLaunches: (data: Partial<SiteContent['newLaunchesHeading']>) => Promise<SiteContent>;
+  updateFeaturedHeading: (data: Partial<SiteContent['featuredHeading']>) => Promise<SiteContent>;
+  updateFeaturedCollections: (collections: FeaturedCollection[]) => Promise<SiteContent>;
+  updateFeaturedCollection: (id: string, updates: Partial<FeaturedCollection>) => Promise<SiteContent>;
+  updateBestsellersHeading: (data: Partial<SiteContent['bestsellersHeading']>) => Promise<SiteContent>;
+  updateAudioBanner: (data: Partial<SiteContent['audioBanner']>) => Promise<SiteContent>;
+  updatePromoBlock: (data: Partial<SiteContent['promoBlock']>) => Promise<SiteContent>;
+  resetSection: (section: ResetSection) => Promise<SiteContent>;
 }
 
-const STORAGE_KEY = 'saitronics-site-content';
+export const useSiteContentStore = create<SiteContentStore>((set, get) => ({
+  content: EMPTY_SITE_CONTENT,
+  isLoading: false,
+  hasLoaded: false,
 
-export const useSiteContentStore = create<SiteContentStore>()(
-  persist(
-    (set) => ({
-      content: seedSiteContent,
-
-      updateAnnouncementBar: (bar) => {
-        set((state) => ({
-          content: {
-            ...state.content,
-            announcementBar: { ...state.content.announcementBar, ...bar }
-          }
-        }));
-      },
-
-      addHeroSlide: (slide) => {
-        set((state) => ({
-          content: {
-            ...state.content,
-            heroSlides: [...state.content.heroSlides, slide]
-          }
-        }));
-      },
-
-      updateHeroSlide: (id, updates) => {
-        set((state) => ({
-          content: {
-            ...state.content,
-            heroSlides: state.content.heroSlides.map((s) => (s.id === id ? { ...s, ...updates } : s))
-          }
-        }));
-      },
-
-      deleteHeroSlide: (id) => {
-        set((state) => ({
-          content: {
-            ...state.content,
-            heroSlides: state.content.heroSlides.filter((s) => s.id !== id)
-          }
-        }));
-      },
-
-      reorderHeroSlides: (slides) => {
-        set((state) => ({
-          content: {
-            ...state.content,
-            heroSlides: slides
-          }
-        }));
-      },
-
-      toggleSectionVisibility: (sectionKey) => {
-        set((state) => ({
-          content: {
-            ...state.content,
-            sectionsVisibility: {
-              ...state.content.sectionsVisibility,
-              [sectionKey]: !state.content.sectionsVisibility[sectionKey]
-            }
-          }
-        }));
-      },
-
-      updateNewLaunches: (data) => {
-        set((state) => ({
-          content: {
-            ...state.content,
-            newLaunchesHeading: { ...state.content.newLaunchesHeading, ...data }
-          }
-        }));
-      },
-
-      updateFeaturedCollections: (collections) => {
-        set((state) => ({
-          content: {
-            ...state.content,
-            featuredCollections: collections
-          }
-        }));
-      },
-
-      updateFeaturedCollection: (id, updates) => {
-        set((state) => ({
-          content: {
-            ...state.content,
-            featuredCollections: state.content.featuredCollections.map((c) =>
-              c.id === id ? { ...c, ...updates } : c
-            )
-          }
-        }));
-      },
-
-      updateBestsellersHeading: (data) => {
-        set((state) => ({
-          content: {
-            ...state.content,
-            bestsellersHeading: { ...state.content.bestsellersHeading, ...data }
-          }
-        }));
-      },
-
-      updateAudioBanner: (data) => {
-        set((state) => ({
-          content: {
-            ...state.content,
-            audioBanner: { ...state.content.audioBanner, ...data }
-          }
-        }));
-      },
-
-      updatePromoBlock: (data) => {
-        set((state) => ({
-          content: {
-            ...state.content,
-            promoBlock: { ...state.content.promoBlock, ...data }
-          }
-        }));
-      },
-
-      resetSection: (section) => {
-        set((state) => {
-          if (section === 'hero') {
-            return { content: { ...state.content, heroSlides: seedSiteContent.heroSlides } };
-          }
-          if (section === 'announcement') {
-            return { content: { ...state.content, announcementBar: seedSiteContent.announcementBar } };
-          }
-          if (section === 'launches') {
-            return { content: { ...state.content, newLaunchesHeading: seedSiteContent.newLaunchesHeading } };
-          }
-          if (section === 'collections') {
-            return { content: { ...state.content, featuredCollections: seedSiteContent.featuredCollections } };
-          }
-          return { content: seedSiteContent };
-        });
-      },
-
-      importContent: (imported) => {
-        if (imported && typeof imported === 'object') {
-          set({ content: imported });
-        }
-      }
-    }),
-    {
-      name: STORAGE_KEY,
-      version: 2,
-      migrate: (persistedState: any, version: number) => {
-        if (!persistedState || !persistedState.content) {
-          return { content: seedSiteContent };
-        }
-        // Ensure hero slides have valid images and structure
-        const existingSlides = Array.isArray(persistedState.content.heroSlides) ? persistedState.content.heroSlides : [];
-        const mergedSlides = existingSlides.length > 0
-          ? existingSlides.map((s: any, idx: number) => {
-              const fallback = seedSiteContent.heroSlides[idx] || seedSiteContent.heroSlides[0];
-              return {
-                ...fallback,
-                ...s,
-                image: s.image || fallback.image
-              };
-            })
-          : seedSiteContent.heroSlides;
-
-        return {
-          ...persistedState,
-          content: {
-            ...seedSiteContent,
-            ...persistedState.content,
-            heroSlides: mergedSlides
-          }
-        };
-      }
+  fetchSiteContent: async (admin = false) => {
+    set({ isLoading: true });
+    try {
+      const { data } = await apiRequest<{ content: SiteContent }>(
+        admin ? '/admin/cms/content' : '/cms/content'
+      );
+      set({ content: data.content, isLoading: false, hasLoaded: true });
+      return data.content;
+    } catch (error) {
+      set({ isLoading: false });
+      throw error;
     }
-  )
-);
+  },
 
-if (typeof window !== 'undefined') {
-  registerStoreForSync(STORAGE_KEY, () => useSiteContentStore.persist.rehydrate());
-}
+  updateAnnouncementBar: async (bar) => {
+    const { data } = await apiRequest<{ content: SiteContent }>('/admin/cms/announcement', {
+      method: 'PATCH',
+      body: JSON.stringify(bar),
+    });
+    set({ content: data.content });
+    return data.content;
+  },
+
+  addHeroSlide: async (slide) => {
+    const { data } = await apiRequest<{ content: SiteContent }>('/admin/cms/hero-slides', {
+      method: 'POST',
+      body: JSON.stringify(slide),
+    });
+    set({ content: data.content });
+    return data.content;
+  },
+
+  updateHeroSlide: async (id, updates) => {
+    const { data } = await apiRequest<{ content: SiteContent }>(`/admin/cms/hero-slides/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    });
+    set({ content: data.content });
+    return data.content;
+  },
+
+  deleteHeroSlide: async (id) => {
+    const { data } = await apiRequest<{ content: SiteContent }>(`/admin/cms/hero-slides/${id}`, {
+      method: 'DELETE',
+    });
+    set({ content: data.content });
+    return data.content;
+  },
+
+  reorderHeroSlides: async (slides) => {
+    const slideIds = slides.map((s) => s.id);
+    const { data } = await apiRequest<{ content: SiteContent }>('/admin/cms/hero-slides/reorder', {
+      method: 'PATCH',
+      body: JSON.stringify({ slideIds }),
+    });
+    set({ content: data.content });
+    return data.content;
+  },
+
+  toggleSectionVisibility: async (sectionKey) => {
+    const nextValue = !get().content.sectionsVisibility[sectionKey];
+    const { data } = await apiRequest<{ content: SiteContent }>('/admin/cms/visibility', {
+      method: 'PATCH',
+      body: JSON.stringify({ [sectionKey]: nextValue }),
+    });
+    set({ content: data.content });
+    return data.content;
+  },
+
+  updateNewLaunches: async (patch) => {
+    const { data } = await apiRequest<{ content: SiteContent }>('/admin/cms/content', {
+      method: 'PATCH',
+      body: JSON.stringify({ newLaunchesHeading: patch }),
+    });
+    set({ content: data.content });
+    return data.content;
+  },
+
+  updateFeaturedHeading: async (patch) => {
+    const { data } = await apiRequest<{ content: SiteContent }>('/admin/cms/content', {
+      method: 'PATCH',
+      body: JSON.stringify({ featuredHeading: patch }),
+    });
+    set({ content: data.content });
+    return data.content;
+  },
+
+  updateFeaturedCollections: async (featuredCollections) => {
+    const { data } = await apiRequest<{ content: SiteContent }>('/admin/cms/content', {
+      method: 'PATCH',
+      body: JSON.stringify({ featuredCollections }),
+    });
+    set({ content: data.content });
+    return data.content;
+  },
+
+  updateFeaturedCollection: async (id, updates) => {
+    const { data } = await apiRequest<{ content: SiteContent }>(`/admin/cms/collections/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    });
+    set({ content: data.content });
+    return data.content;
+  },
+
+  updateBestsellersHeading: async (patch) => {
+    const { data } = await apiRequest<{ content: SiteContent }>('/admin/cms/content', {
+      method: 'PATCH',
+      body: JSON.stringify({ bestsellersHeading: patch }),
+    });
+    set({ content: data.content });
+    return data.content;
+  },
+
+  updateAudioBanner: async (patch) => {
+    const { data } = await apiRequest<{ content: SiteContent }>('/admin/cms/content', {
+      method: 'PATCH',
+      body: JSON.stringify({ audioBanner: patch }),
+    });
+    set({ content: data.content });
+    return data.content;
+  },
+
+  updatePromoBlock: async (patch) => {
+    const { data } = await apiRequest<{ content: SiteContent }>('/admin/cms/content', {
+      method: 'PATCH',
+      body: JSON.stringify({ promoBlock: patch }),
+    });
+    set({ content: data.content });
+    return data.content;
+  },
+
+  resetSection: async (section) => {
+    const { data } = await apiRequest<{ content: SiteContent }>('/admin/cms/reset', {
+      method: 'POST',
+      body: JSON.stringify({ section }),
+    });
+    set({ content: data.content });
+    return data.content;
+  },
+}));

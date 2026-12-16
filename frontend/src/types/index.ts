@@ -221,7 +221,7 @@ export interface HeroSlide {
 
 export interface FeaturedCollection {
   id: string;
-  key: 'flagship' | 'everyday' | 'audio' | 'smart-living' | 'accessories';
+  key: 'flagship' | 'everyday' | 'audio' | 'smart-living' | 'accessories' | string;
   title: string;
   description: string;
   image: string;
@@ -243,12 +243,19 @@ export interface SiteContent {
     trustServices: boolean;
     categories: boolean;
     newLaunches: boolean;
+    featured?: boolean;
     collections: boolean;
     bestsellers: boolean;
     audioBanner: boolean;
     showroom: boolean;
   };
   newLaunchesHeading: {
+    title: string;
+    subtitle: string;
+    label: string;
+    productIds: string[];
+  };
+  featuredHeading?: {
     title: string;
     subtitle: string;
     label: string;
@@ -287,6 +294,15 @@ export interface StoreSettings {
   email: string;
   hours: string;
   mapsDirectionsUrl: string;
+  showroomLat?: number;
+  showroomLng?: number;
+  deliveryRadiusKm?: number;
+  gst?: {
+    enabled: boolean;
+    ratePercent: number;
+    gstin?: string;
+    priceInclusive: boolean;
+  };
   currencySymbol: string;
   currencyCode: string;
   defaultLowStockThreshold: number;

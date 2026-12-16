@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MapPin, Phone, Mail, Clock, ShieldCheck, ArrowLeft, Send, CheckCircle2 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useStoreSettingsStore } from '@/store/storeSettingsStore';
 
 export default function ContactPage() {
+  const settings = useStoreSettingsStore((state) => state.settings);
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
@@ -20,10 +22,18 @@ export default function ContactPage() {
       return;
     }
     setSubmitted(true);
-    toast.success('Inquiry submitted! Our Uttarpara showroom team will call you shortly.');
+    toast.success('Inquiry submitted! Our showroom team will call you shortly.');
   };
 
-  const googleMapsUrl = "https://www.google.com/maps/place/Saitronics+-+Uttarpara/@22.656358,88.3483971,17z/data=!3m1!4b1!4m6!3m5!1s0x39f89ce6bfffffe7:0xf9cc18239ca26bfa!8m2!3d22.656358!4d88.3483971!16s%2Fg%2F11r9ny3b0?entry=ttu&g_ep=EgoyMDI2MTExNS4wIKXMDSoASAFQAw%3D%3D";
+  const fullAddress = [settings.address, settings.city, settings.state, settings.pincode]
+    .filter(Boolean)
+    .join(', ');
+  const googleMapsUrl =
+    settings.mapsDirectionsUrl ||
+    `https://maps.google.com/?q=${encodeURIComponent(fullAddress || 'Saitronics Uttarpara')}`;
+  const embedMapUrl = `https://maps.google.com/maps?q=${encodeURIComponent(
+    `${settings.storeName}, ${fullAddress || 'Uttarpara, West Bengal'}`
+  )}&t=&z=16&ie=UTF8&iwloc=&output=embed`;
 
   return (
     <div className="bg-[#FFFFFF] text-[#252525] min-h-screen py-10 px-4">
@@ -55,7 +65,7 @@ export default function ContactPage() {
                     Flagship Store
                   </span>
                   <h2 className="font-heading text-xl font-bold text-[#252525] mt-0.5">
-                    Saitronics Uttarpara
+                    {settings.storeName} {settings.city}
                   </h2>
                 </div>
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[6px] bg-[#E8F5EC] border border-[#198754]/20 text-[#198754] text-[11px] font-bold uppercase tracking-wider">
@@ -68,7 +78,7 @@ export default function ContactPage() {
                   <span className="text-[10px] uppercase font-bold text-[#666666] tracking-wider block">Showroom Address</span>
                   <p className="text-[#252525] font-medium flex items-start gap-2">
                     <MapPin className="w-4 h-4 text-[#B5122A] flex-shrink-0 mt-0.5" />
-                    <span>58/3, New GT Road, Near College Bus Stop, Uttarpara, West Bengal – 712258</span>
+                    <span>{fullAddress || 'Showroom address updating...'}</span>
                   </p>
                 </div>
 
@@ -76,7 +86,7 @@ export default function ContactPage() {
                   <span className="text-[10px] uppercase font-bold text-[#666666] tracking-wider block">Store Timings</span>
                   <p className="text-[#252525] font-medium flex items-start gap-2">
                     <Clock className="w-4 h-4 text-[#B5122A] flex-shrink-0 mt-0.5" />
-                    <span>Monday – Sunday: 10:00 AM – 9:00 PM (All 7 Days Open)</span>
+                    <span>{settings.hours || 'Monday – Sunday: 10:30 AM – 9:00 PM'}</span>
                   </p>
                 </div>
 
@@ -84,7 +94,9 @@ export default function ContactPage() {
                   <span className="text-[10px] uppercase font-bold text-[#666666] tracking-wider block">Direct Phone Line</span>
                   <p className="text-[#252525] font-medium flex items-center gap-2">
                     <Phone className="w-4 h-4 text-[#B5122A] flex-shrink-0" />
-                    <a href="tel:09831250575" className="text-[#B5122A] font-bold hover:underline tabular-nums">09831250575</a>
+                    <a href={`tel:${settings.phone}`} className="text-[#B5122A] font-bold hover:underline tabular-nums">
+                      {settings.phone || '09831250575'}
+                    </a>
                   </p>
                 </div>
 
@@ -92,13 +104,15 @@ export default function ContactPage() {
                   <span className="text-[10px] uppercase font-bold text-[#666666] tracking-wider block">Customer Support</span>
                   <p className="text-[#252525] font-medium flex items-center gap-2">
                     <Mail className="w-4 h-4 text-[#B5122A] flex-shrink-0" />
-                    <span className="text-[#666666]">support@saitronics.com</span>
+                    <a href={`mailto:${settings.email}`} className="text-[#666666] hover:text-[#B5122A]">
+                      {settings.email || 'support@saitronics.com'}
+                    </a>
                   </p>
                 </div>
               </div>
 
               <div className="pt-2 flex flex-wrap gap-3">
-                <a href="tel:09831250575" className="btn-primary">
+                <a href={`tel:${settings.phone}`} className="btn-primary">
                   <Phone className="w-3.5 h-3.5" /> Call Showroom Now
                 </a>
                 <a
@@ -118,7 +132,7 @@ export default function ContactPage() {
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-[#B5122A]" />
                   <span className="font-heading font-bold text-[#252525] text-xs">
-                    Live Location Map (Uttarpara)
+                    Live Location Map ({settings.city || 'Showroom'})
                   </span>
                 </div>
                 <a
@@ -133,14 +147,14 @@ export default function ContactPage() {
 
               <div className="w-full h-[360px] sm:h-[400px] bg-[#F7F7F7]">
                 <iframe
-                  src="https://maps.google.com/maps?q=Saitronics+-+Uttarpara,+58/3,+New+GT+Road,+near+College+Bus+Stop,+Uttarpara,+West+Bengal+712258&t=&z=16&ie=UTF8&iwloc=&output=embed"
+                  src={embedMapUrl}
                   width="100%"
                   height="100%"
                   style={{ border: 0 }}
                   allowFullScreen={false}
                   loading="lazy"
                   referrerPolicy="no-referrer-when-downgrade"
-                  title="Saitronics Uttarpara Google Map"
+                  title="Saitronics Showroom Google Map"
                   className="w-full h-full"
                 />
               </div>

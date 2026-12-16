@@ -9,6 +9,7 @@ import HeroTextEditorial from './HeroTextEditorial';
 
 export default function HeroCinematic() {
   const siteContent = useSiteContentStore((state) => state.content);
+  const hasLoaded = useSiteContentStore((state) => state.hasLoaded);
   const rawSlides = siteContent?.heroSlides;
   const heroSlides = React.useMemo(() => {
     return rawSlides?.filter((s) => s.isActive) || [];
@@ -75,6 +76,12 @@ export default function HeroCinematic() {
     }
     touchStartXRef.current = null;
   };
+
+  if (!hasLoaded) {
+    return (
+      <section className="relative min-h-[480px] sm:min-h-[560px] lg:min-h-[620px] border-b border-[#E9E9E9] bg-[#FDFCFC] animate-pulse" />
+    );
+  }
 
   if (!currentHero) return null;
 

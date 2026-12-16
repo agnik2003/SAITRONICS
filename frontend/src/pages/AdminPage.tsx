@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useAdminSessionStore } from '@/store/adminSessionStore';
 import { useProductStore } from '@/store/productStore';
 import { useTaxonomyStore } from '@/store/taxonomyStore';
+import { useSiteContentStore } from '@/store/siteContentStore';
+import { useStoreSettingsStore } from '@/store/storeSettingsStore';
 import { Product } from '@/types';
 
 import AdminLogin from '@/components/admin/AdminLogin';
@@ -30,6 +32,8 @@ export default function AdminPage() {
   const fetchAdminProducts = useProductStore((state) => state.fetchAdminProducts);
   const fetchLowStockAlerts = useProductStore((state) => state.fetchLowStockAlerts);
   const fetchAdminTaxonomy = useTaxonomyStore((state) => state.fetchAdminTaxonomy);
+  const fetchSiteContent = useSiteContentStore((state) => state.fetchSiteContent);
+  const fetchStoreSettings = useStoreSettingsStore((state) => state.fetchStoreSettings);
 
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -47,8 +51,17 @@ export default function AdminPage() {
       void fetchAdminProducts().catch(() => {});
       void fetchAdminTaxonomy();
       void fetchLowStockAlerts().catch(() => {});
+      void fetchSiteContent(true).catch(() => {});
+      void fetchStoreSettings(true).catch(() => {});
     }
-  }, [isAuthenticated, fetchAdminProducts, fetchAdminTaxonomy, fetchLowStockAlerts]);
+  }, [
+    isAuthenticated,
+    fetchAdminProducts,
+    fetchAdminTaxonomy,
+    fetchLowStockAlerts,
+    fetchSiteContent,
+    fetchStoreSettings,
+  ]);
 
   if (!isInitialized) {
     return (

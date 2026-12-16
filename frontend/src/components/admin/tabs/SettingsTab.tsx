@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Settings,
   Store,
@@ -16,8 +16,6 @@ import {
   seedCoupons,
   seedReviews,
   seedCustomers,
-  seedSiteContent,
-  seedStoreSettings
 } from '@/data/seedData';
 import toast from 'react-hot-toast';
 
@@ -31,24 +29,76 @@ export default function SettingsTab() {
   const [email, setEmail] = useState(settings.email);
   const [address, setAddress] = useState(settings.address);
   const [city, setCity] = useState(settings.city);
+  const [stateName, setStateName] = useState(settings.state);
+  const [pincode, setPincode] = useState(settings.pincode);
   const [hours, setHours] = useState(settings.hours);
+  const [mapsDirectionsUrl, setMapsDirectionsUrl] = useState(settings.mapsDirectionsUrl);
+  const [showroomLat, setShowroomLat] = useState(settings.showroomLat);
+  const [showroomLng, setShowroomLng] = useState(settings.showroomLng);
+  const [deliveryRadiusKm, setDeliveryRadiusKm] = useState(settings.deliveryRadiusKm);
+  const [gstEnabled, setGstEnabled] = useState(settings.gst?.enabled ?? true);
+  const [gstRatePercent, setGstRatePercent] = useState(settings.gst?.ratePercent ?? 18);
+  const [gstin, setGstin] = useState(settings.gst?.gstin || '');
+  const [gstInclusive, setGstInclusive] = useState(settings.gst?.priceInclusive ?? true);
   const [orderIdPrefix, setOrderIdPrefix] = useState(settings.orderIdPrefix);
   const [lowStockThreshold, setLowStockThreshold] = useState(settings.defaultLowStockThreshold);
+  const [saving, setSaving] = useState(false);
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  useEffect(() => {
+    setStoreName(settings.storeName || '');
+    setTagline(settings.tagline || '');
+    setPhone(settings.phone || '');
+    setEmail(settings.email || '');
+    setAddress(settings.address || '');
+    setCity(settings.city || '');
+    setStateName(settings.state || '');
+    setPincode(settings.pincode || '');
+    setHours(settings.hours || '');
+    setMapsDirectionsUrl(settings.mapsDirectionsUrl || '');
+    setShowroomLat(settings.showroomLat ?? 22.656358);
+    setShowroomLng(settings.showroomLng ?? 88.3483971);
+    setDeliveryRadiusKm(settings.deliveryRadiusKm ?? 10);
+    setGstEnabled(settings.gst?.enabled ?? true);
+    setGstRatePercent(settings.gst?.ratePercent ?? 18);
+    setGstin(settings.gst?.gstin || '');
+    setGstInclusive(settings.gst?.priceInclusive ?? true);
+    setOrderIdPrefix(settings.orderIdPrefix || 'ST-');
+    setLowStockThreshold(settings.defaultLowStockThreshold ?? 5);
+  }, [settings]);
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateSettings({
-      storeName: storeName.trim(),
-      tagline: tagline.trim(),
-      phone: phone.trim(),
-      email: email.trim(),
-      address: address.trim(),
-      city: city.trim(),
-      hours: hours.trim(),
-      orderIdPrefix: orderIdPrefix.trim() || 'SAIT',
-      defaultLowStockThreshold: Number(lowStockThreshold) || 5
-    });
-    toast.success('Showroom & portal settings saved');
+    setSaving(true);
+    try {
+      await updateSettings({
+        storeName: storeName.trim(),
+        tagline: tagline.trim(),
+        phone: phone.trim(),
+        email: email.trim(),
+        address: address.trim(),
+        city: city.trim(),
+        state: stateName.trim(),
+        pincode: pincode.trim(),
+        hours: hours.trim(),
+        mapsDirectionsUrl: mapsDirectionsUrl.trim(),
+        showroomLat: Number(showroomLat),
+        showroomLng: Number(showroomLng),
+        deliveryRadiusKm: Math.max(1, Number(deliveryRadiusKm) || 10),
+        gst: {
+          enabled: gstEnabled,
+          ratePercent: Math.max(0, Number(gstRatePercent) || 0),
+          gstin: gstin.trim(),
+          priceInclusive: gstInclusive,
+        },
+        orderIdPrefix: orderIdPrefix.trim() || 'ST-',
+        defaultLowStockThreshold: Math.max(0, Number(lowStockThreshold) || 5),
+      });
+      toast.success('Showroom & portal settings saved to database');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save settings');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleFullReset = () => {
@@ -57,9 +107,7 @@ export default function SettingsTab() {
       localStorage.setItem('saitronics-coupons', JSON.stringify({ state: { coupons: seedCoupons }, version: 1 }));
       localStorage.setItem('saitronics-reviews', JSON.stringify({ state: { reviews: seedReviews }, version: 1 }));
       localStorage.setItem('saitronics-customers', JSON.stringify({ state: { customers: seedCustomers }, version: 1 }));
-      localStorage.setItem('saitronics-site-content', JSON.stringify({ state: { content: seedSiteContent }, version: 1 }));
-      localStorage.setItem('saitronics-store-settings', JSON.stringify({ state: { settings: seedStoreSettings }, version: 1 }));
-      toast.success('All demo data restored cleanly. Refreshing...');
+      toast.success('Demo order/review data restored cleanly. Refreshing...');
       setTimeout(() => window.location.reload(), 900);
     } catch {
       toast.error('Failed to reset local storage');
@@ -169,8 +217,47 @@ export default function SettingsTab() {
               <input type="text" value={city} onChange={(e) => setCity(e.target.value)} className="w-full px-3.5 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white" />
             </div>
             <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">State &amp; Pincode</label>
+              <div className="flex gap-2">
+                <input type="text" value={stateName} onChange={(e) => setStateName(e.target.value)} placeholder="State" className="w-2/3 px-3.5 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white" />
+                <input type="text" value={pincode} onChange={(e) => setPincode(e.target.value)} placeholder="712258" className="w-1/3 px-3 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white" />
+              </div>
+            </div>
+            <div>
               <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Showroom Hours</label>
               <input type="text" value={hours} onChange={(e) => setHours(e.target.value)} className="w-full px-3.5 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white" />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Google Maps URL</label>
+              <input type="text" value={mapsDirectionsUrl} onChange={(e) => setMapsDirectionsUrl(e.target.value)} className="w-full px-3.5 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white" />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Delivery Radius (km)</label>
+              <input type="number" min={1} max={500} value={deliveryRadiusKm} onChange={(e) => setDeliveryRadiusKm(Number(e.target.value))} className="w-full px-3.5 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white" />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Showroom Coordinates (Lat / Lng)</label>
+              <div className="flex gap-2">
+                <input type="number" step="0.000001" value={showroomLat} onChange={(e) => setShowroomLat(Number(e.target.value))} className="w-1/2 px-3 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-xs text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white" />
+                <input type="number" step="0.000001" value={showroomLng} onChange={(e) => setShowroomLng(Number(e.target.value))} className="w-1/2 px-3 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-xs text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white" />
+              </div>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">GST Rate (%) &amp; GSTIN</label>
+              <div className="flex gap-2">
+                <input type="number" min={0} max={50} value={gstRatePercent} onChange={(e) => setGstRatePercent(Number(e.target.value))} className="w-1/3 px-3 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white" />
+                <input type="text" value={gstin} onChange={(e) => setGstin(e.target.value)} placeholder="GSTIN (optional)" className="w-2/3 px-3.5 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white" />
+              </div>
+            </div>
+            <div className="flex flex-col justify-end gap-2 pb-1">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#252525] cursor-pointer">
+                <input type="checkbox" checked={gstEnabled} onChange={(e) => setGstEnabled(e.target.checked)} className="w-4 h-4 accent-[#B5122A]" />
+                GST Billing Enabled
+              </label>
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#252525] cursor-pointer">
+                <input type="checkbox" checked={gstInclusive} onChange={(e) => setGstInclusive(e.target.checked)} className="w-4 h-4 accent-[#B5122A]" />
+                Catalog Prices Inclusive of GST
+              </label>
             </div>
             <div>
               <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Order ID Prefix</label>
@@ -194,10 +281,11 @@ export default function SettingsTab() {
             </p>
             <button
               type="submit"
-              className="w-full py-2.5 rounded-[8px] bg-[#B5122A] hover:bg-[#8F1024] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              disabled={saving}
+              className="w-full py-2.5 rounded-[8px] bg-[#B5122A] hover:bg-[#8F1024] disabled:opacity-50 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <Save className="w-4 h-4" />
-              Save All Settings
+              {saving ? 'Saving...' : 'Save All Settings'}
             </button>
           </div>
         </div>

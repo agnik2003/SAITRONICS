@@ -3,12 +3,16 @@ import { initLiveSync } from '@/store/syncEngine';
 import { useCartStore } from '@/store/cartStore';
 import { useProductStore } from '@/store/productStore';
 import { useTaxonomyStore } from '@/store/taxonomyStore';
+import { useSiteContentStore } from '@/store/siteContentStore';
+import { useStoreSettingsStore } from '@/store/storeSettingsStore';
 import { useAuthStore } from '@/store/authStore';
 
 export default function SyncProvider({ children }: { children: React.ReactNode }) {
   const products = useProductStore((state) => state.products);
   const fetchProducts = useProductStore((state) => state.fetchProducts);
   const fetchPublicTaxonomy = useTaxonomyStore((state) => state.fetchPublicTaxonomy);
+  const fetchSiteContent = useSiteContentStore((state) => state.fetchSiteContent);
+  const fetchStoreSettings = useStoreSettingsStore((state) => state.fetchStoreSettings);
   const syncCartWithStock = useCartStore((state) => state.syncCartWithStock);
   const fetchMe = useAuthStore((state) => state.fetchMe);
 
@@ -18,6 +22,8 @@ export default function SyncProvider({ children }: { children: React.ReactNode }
       localStorage.removeItem('saitronics-admin-session');
       localStorage.removeItem('saitronics-admin-products');
       localStorage.removeItem('saitronics-taxonomy');
+      localStorage.removeItem('saitronics-site-content');
+      localStorage.removeItem('saitronics-store-settings');
     } catch {
       // ignore storage cleanup errors
     }
@@ -25,7 +31,9 @@ export default function SyncProvider({ children }: { children: React.ReactNode }
     void fetchMe();
     void fetchProducts({ limit: 60 }).catch(() => {});
     void fetchPublicTaxonomy();
-  }, [fetchMe, fetchProducts, fetchPublicTaxonomy]);
+    void fetchSiteContent().catch(() => {});
+    void fetchStoreSettings().catch(() => {});
+  }, [fetchMe, fetchProducts, fetchPublicTaxonomy, fetchSiteContent, fetchStoreSettings]);
 
   // Whenever product stock updates (locally or cross-tab), verify cart quantities
   useEffect(() => {

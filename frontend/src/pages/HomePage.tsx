@@ -49,35 +49,54 @@ export default function HomePage() {
 
   const newLaunchProductIds = siteContent?.newLaunchesHeading?.productIds || [];
   const newLaunches = publishedProducts.filter(
-    (p) => p.isNewLaunch || newLaunchProductIds.includes(p.id) || p.badge === 'new'
+    (p) =>
+      newLaunchProductIds.includes(p.id) ||
+      newLaunchProductIds.includes(p.slug) ||
+      p.isNewLaunch ||
+      p.badge === 'new'
+  );
+
+  const featuredProductIds = siteContent?.featuredHeading?.productIds || [];
+  const featuredProducts = publishedProducts.filter(
+    (p) =>
+      featuredProductIds.includes(p.id) ||
+      featuredProductIds.includes(p.slug) ||
+      p.isFeatured
   );
 
   const bestsellerProductIds = siteContent?.bestsellersHeading?.productIds || [];
   const bestsellers = publishedProducts.filter(
-    (p) => p.isBestSeller || bestsellerProductIds.includes(p.id) || p.badge === 'bestseller'
+    (p) =>
+      bestsellerProductIds.includes(p.id) ||
+      bestsellerProductIds.includes(p.slug) ||
+      p.isBestSeller ||
+      p.badge === 'bestseller'
   );
 
   const allSmartphones = publishedProducts.filter((p) => p.category === 'smartphones');
   const audioProducts = publishedProducts.filter((p) => p.category === 'audio');
-
-  const brandNames = ['All', ...brandsList.filter((b) => b.isActive).map((b) => b.name).slice(0, 7)];
-
-  const filteredPhones = selectedBrandFilter === 'All'
-    ? allSmartphones
-    : allSmartphones.filter((p) => p.brand.toLowerCase() === selectedBrandFilter.toLowerCase());
-
-  const visibleCategories = categories.filter((c) => c.isVisible).slice(0, 5);
+  const visibleCollections = (siteContent?.featuredCollections || []).filter((c) => c.isVisible);
 
   const sec = siteContent?.sectionsVisibility || {
+    announcementBar: true,
     hero: true,
     trustServices: true,
     categories: true,
     newLaunches: true,
+    featured: true,
     collections: true,
     bestsellers: true,
     audioBanner: true,
     showroom: true,
   };
+
+  const brandNames = ['All', ...brandsList.filter((b) => b.isActive).map((b) => b.name).slice(0, 7)];
+
+  const filteredPhones = selectedBrandFilter === 'All'
+    ? (featuredProducts.length > 0 ? featuredProducts : allSmartphones)
+    : allSmartphones.filter((p) => p.brand.toLowerCase() === selectedBrandFilter.toLowerCase());
+
+  const visibleCategories = categories.filter((c) => c.isVisible).slice(0, 5);
 
   return (
     <div className="bg-[#FFFFFF] text-[#252525] overflow-hidden">
@@ -252,17 +271,17 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* 6. FLAGSHIP SMARTPHONES */}
-      {sec.collections && (
+      {/* 6. FEATURED FLAGSHIP DEVICES */}
+      {sec.featured !== false && (
         <section className="py-20 sm:py-28 px-4 bg-[#FFFFFF]">
           <div className="container-custom">
             <div className="flex flex-col lg:flex-row lg:items-end justify-between mb-12 gap-6">
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#B5122A] mb-2">
-                  Smartphone Collection
+                  {siteContent?.featuredHeading?.label || 'Smartphone Collection'}
                 </p>
                 <h2 className="font-heading text-3xl sm:text-5xl font-black text-[#252525] tracking-tight">
-                  Flagship Devices
+                  {siteContent?.featuredHeading?.title || 'Flagship Devices'}
                 </h2>
               </div>
 
@@ -292,6 +311,45 @@ export default function HomePage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
               {filteredPhones.slice(0, 8).map((product) => (
                 <ProductCard key={product.id} product={product} theme="light" />
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* 6B. CURATED COLLECTIONS */}
+      {sec.collections && visibleCollections.length > 0 && (
+        <section className="pb-20 px-4 bg-[#FFFFFF]">
+          <div className="container-custom">
+            <div className="mb-8">
+              <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#B5122A] mb-1.5">
+                Curated Sets
+              </p>
+              <h2 className="font-heading text-2xl sm:text-3xl font-black text-[#252525] tracking-tight">
+                Featured Collections
+              </h2>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {visibleCollections.map((col) => (
+                <Link
+                  key={col.id}
+                  to={`/products?collection=${encodeURIComponent(col.key)}`}
+                  className="group rounded-[14px] border border-[#E9E9E9] bg-[#FAFAFA] hover:border-[#B5122A]/40 overflow-hidden flex items-center gap-4 p-4 transition-all"
+                >
+                  <div className="w-20 h-20 rounded-[10px] bg-white border border-[#E9E9E9] overflow-hidden shrink-0">
+                    <img
+                      src={col.image || '/images/cat-smartphones.jpg'}
+                      alt={col.title}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-heading text-sm sm:text-base font-extrabold text-[#252525] group-hover:text-[#B5122A] transition-colors truncate">
+                      {col.title}
+                    </h3>
+                    <p className="text-xs text-[#666666] line-clamp-2 mt-1">{col.description}</p>
+                  </div>
+                </Link>
               ))}
             </div>
           </div>
