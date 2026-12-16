@@ -54,7 +54,7 @@ export default function CouponsTab() {
     setModalOpen(true);
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanCode = code.trim().toUpperCase();
     if (!cleanCode) {
@@ -62,8 +62,7 @@ export default function CouponsTab() {
       return;
     }
 
-    const couponData: Coupon = {
-      id: editingCoupon ? editingCoupon.id : `cpn-${cleanCode.toLowerCase()}`,
+    const couponData: Partial<Coupon> = {
       code: cleanCode,
       description: description.trim() || undefined,
       type: discountType,
@@ -73,18 +72,21 @@ export default function CouponsTab() {
       startDate: editingCoupon ? editingCoupon.startDate : new Date().toISOString().split('T')[0],
       endDate: expiryDate,
       usageLimit: usageLimit || 1000,
-      usageCount: editingCoupon ? editingCoupon.usageCount : 0,
       isActive,
     };
 
-    if (editingCoupon) {
-      updateCoupon(editingCoupon.id, couponData);
-      toast.success(`Coupon ${cleanCode} updated.`);
-    } else {
-      addCoupon(couponData);
-      toast.success(`Coupon ${cleanCode} active and live.`);
+    try {
+      if (editingCoupon) {
+        await updateCoupon(editingCoupon.id, couponData);
+        toast.success(`Coupon ${cleanCode} updated.`);
+      } else {
+        await addCoupon(couponData);
+        toast.success(`Coupon ${cleanCode} active and live.`);
+      }
+      setModalOpen(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save coupon');
     }
-    setModalOpen(false);
   };
 
   const handleCopyCode = (c: string) => {
@@ -92,10 +94,14 @@ export default function CouponsTab() {
     toast.success(`Copied "${c}" to clipboard`);
   };
 
-  const handleDelete = (id: string, codeStr: string) => {
+  const handleDelete = async (id: string, codeStr: string) => {
     if (confirm(`Delete promotional code "${codeStr}"?`)) {
-      deleteCoupon(id);
-      toast.success(`Coupon ${codeStr} deleted.`);
+      try {
+        await deleteCoupon(id);
+        toast.success(`Coupon ${codeStr} deleted.`);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to delete coupon');
+      }
     }
   };
 
@@ -152,14 +158,20 @@ export default function CouponsTab() {
                     <span className="text-[11px] text-[#198754] font-bold block">
                       {c.type === 'percentage'
                         ? `${c.value}% OFF`
-                        : `â‚¹${c.value.toLocaleString('en-IN')} FLAT OFF`}
+                        : `₹${c.value.toLocaleString('en-IN')} FLAT OFF`}
                     </span>
                   </div>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => toggleCouponActive(c.id)}
+                  onClick={async () => {
+                    try {
+                      await toggleCouponActive(c.id);
+                    } catch (err) {
+                      toast.error(err instanceof Error ? err.message : 'Could not update coupon');
+                    }
+                  }}
                   className={`px-2 py-0.5 rounded-[5px] text-[10px] font-bold uppercase border transition-colors cursor-pointer ${
                     c.isActive
                       ? 'bg-[#E8F5EC] text-[#198754] border-[#198754]/20'
@@ -178,14 +190,14 @@ export default function CouponsTab() {
                 <div className="flex justify-between">
                   <span>Minimum Spend:</span>
                   <span className="font-mono text-[#252525] font-semibold">
-                    â‚¹{c.minOrder.toLocaleString('en-IN')}
+                    ₹{c.minOrder.toLocaleString('en-IN')}
                   </span>
                 </div>
                 {c.maxDiscount && (
                   <div className="flex justify-between">
                     <span>Max Cap:</span>
                     <span className="font-mono text-[#252525] font-semibold">
-                      â‚¹{c.maxDiscount.toLocaleString('en-IN')}
+                      ₹{c.maxDiscount.toLocaleString('en-IN')}
                     </span>
                   </div>
                 )}

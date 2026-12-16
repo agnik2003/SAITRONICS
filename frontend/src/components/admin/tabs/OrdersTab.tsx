@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { Order, OrderStatus } from '@/types';
 import { useOrderStore } from '@/store/orderStore';
+import { useAdminSessionStore } from '@/store/adminSessionStore';
 import { useProductStore } from '@/store/productStore';
 import OrderInvoiceModal from './OrderInvoiceModal';
 import toast from 'react-hot-toast';
@@ -15,10 +16,12 @@ interface OrdersTabProps {
 export default function OrdersTab({ searchTerm: globalSearch }: OrdersTabProps) {
   const orders = useOrderStore((state) => state.orders);
   const updateOrderStatus = useOrderStore((state) => state.updateOrderStatus);
+  const decideDeliveryApproval = useOrderStore((state) => state.decideDeliveryApproval);
   const setTrackingNumberAction = useOrderStore((state) => state.setTrackingNumber);
   const addInternalNoteAction = useOrderStore((state) => state.addInternalNote);
   const markAsRead = useOrderStore((state) => state.markAsRead);
-  const adjustStock = useProductStore((state) => state.adjustStock);
+  const fetchAdminProducts = useProductStore((state) => state.fetchAdminProducts);
+  const staffUser = useAdminSessionStore((state) => state.user);
 
   const [localSearch, setLocalSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
@@ -35,7 +38,8 @@ export default function OrdersTab({ searchTerm: globalSearch }: OrdersTabProps) 
 
   const filteredOrders = orders.filter((o) => {
     if (query) {
-      const matchId = o.id.toLowerCase().includes(query);
+      const ref = (o.orderNumber || o.id).toLowerCase();
+      const matchId = ref.includes(query) || o.id.toLowerCase().includes(query);
       const matchName = o.customerName.toLowerCase().includes(query);
       const matchPhone = o.customerPhone.toLowerCase().includes(query);
       if (!matchId && !matchName && !matchPhone) return false;
@@ -48,59 +52,77 @@ export default function OrdersTab({ searchTerm: globalSearch }: OrdersTabProps) 
   });
 
   const handleOpenOrder = (o: Order) => {
-    markAsRead(o.id);
+    void markAsRead(o.id);
     setSelectedOrder(o);
     setCourierName(o.courierName || 'BlueDart Express');
     setTrackingNumber(o.trackingNumber || '');
     setInternalNote(o.internalNotes || '');
   };
 
-  const handleStatusChange = (newStatus: OrderStatus) => {
+  const handleStatusChange = async (newStatus: OrderStatus) => {
     if (!selectedOrder) return;
-    const current = selectedOrder.status;
-
-    if (current === 'delivered' && newStatus !== 'delivered' && newStatus !== 'cancelled') {
-      toast.error('Illegal transition: Delivered orders cannot be moved backward.');
-      return;
-    }
-    if (current === 'cancelled') {
-      toast.error('Cancelled orders cannot be reopened.');
-      return;
-    }
-
     if (newStatus === 'cancelled') {
-      if (confirm('Cancelling this order will restore reserved device stock. Proceed?')) {
-        selectedOrder.items.forEach((item) => {
-          adjustStock(item.product.id, item.quantity, 'Order Cancelled', `Restored from cancelled Order #${selectedOrder.id}`);
-        });
-      } else {
+      if (!confirm('Cancelling this order will restore reserved device stock. Proceed?')) {
         return;
       }
     }
 
-    updateOrderStatus(selectedOrder.id, newStatus);
-    setSelectedOrder({ ...selectedOrder, status: newStatus });
-    toast.success(`Order #${selectedOrder.id} status changed to ${newStatus.toUpperCase()}.`);
+    try {
+      const updated = await updateOrderStatus(selectedOrder.id, newStatus);
+      setSelectedOrder(updated);
+      toast.success(`Order #${updated.orderNumber || updated.id} status changed to ${newStatus.toUpperCase()}.`);
+      if (newStatus === 'cancelled' || newStatus === 'returned' || newStatus === 'refunded') {
+        void fetchAdminProducts().catch(() => {});
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Status update failed');
+    }
   };
 
-  const handleSaveTracking = () => {
+  const handleDeliveryDecision = async (decision: 'approved' | 'rejected') => {
     if (!selectedOrder) return;
-    setTrackingNumberAction(selectedOrder.id, trackingNumber.trim(), courierName.trim());
-    setSelectedOrder({ ...selectedOrder, trackingNumber: trackingNumber.trim(), courierName: courierName.trim() });
-    toast.success('Fulfillment tracking reference saved.');
+    try {
+      const updated = await decideDeliveryApproval(selectedOrder.id, decision);
+      setSelectedOrder(updated);
+      toast.success(`Out-of-radius delivery ${decision}.`);
+      if (decision === 'rejected') {
+        void fetchAdminProducts().catch(() => {});
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Delivery decision failed');
+    }
   };
 
-  const handleSaveNotes = () => {
+  const handleSaveTracking = async () => {
     if (!selectedOrder) return;
-    addInternalNoteAction(selectedOrder.id, internalNote.trim());
-    setSelectedOrder({ ...selectedOrder, internalNotes: internalNote.trim() });
-    toast.success('Internal order notes saved.');
+    try {
+      const updated = await setTrackingNumberAction(
+        selectedOrder.id,
+        trackingNumber.trim(),
+        courierName.trim()
+      );
+      setSelectedOrder(updated);
+      toast.success('Fulfillment tracking reference saved.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save tracking');
+    }
+  };
+
+  const handleSaveNotes = async () => {
+    if (!selectedOrder) return;
+    try {
+      const updated = await addInternalNoteAction(selectedOrder.id, internalNote.trim());
+      setSelectedOrder(updated);
+      toast.success('Internal order notes saved.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save notes');
+    }
   };
 
   const handleExportCSV = () => {
     const headers = ['Order ID', 'Date', 'Customer Name', 'Phone', 'Email', 'Shipping Address', 'Status', 'Grand Total', 'Payment Method', 'Tracking Number'];
     const rows = orders.map((o) => [
-      `"${o.id}"`,
+      `"${o.orderNumber || o.id}"`,
       `"${o.date}"`,
       `"${o.customerName.replace(/"/g, '""')}"`,
       `"${o.customerPhone}"`,
@@ -124,11 +146,18 @@ export default function OrdersTab({ searchTerm: globalSearch }: OrdersTabProps) 
   };
 
   const statusStyles: Record<OrderStatus, { bg: string; text: string; border: string }> = {
+    pending_payment: { bg: 'bg-[#FFF6E5]', text: 'text-[#B7791F]', border: 'border-[#B7791F]/25' },
+    pending_delivery_approval: { bg: 'bg-[#FFF1F2]', text: 'text-[#B5122A]', border: 'border-[#B5122A]/25' },
+    delivery_rejected: { bg: 'bg-[#FDECEC]', text: 'text-[#C62828]', border: 'border-[#C62828]/25' },
+    ready_for_pickup: { bg: 'bg-[#E8F5EC]', text: 'text-[#198754]', border: 'border-[#198754]/25' },
     placed: { bg: 'bg-[#FFF6E5]', text: 'text-[#B7791F]', border: 'border-[#B7791F]/25' },
     processing: { bg: 'bg-[#EAF3FA]', text: 'text-[#2874A6]', border: 'border-[#2874A6]/25' },
     shipped: { bg: 'bg-[#FFF1F2]', text: 'text-[#B5122A]', border: 'border-[#B5122A]/25' },
     delivered: { bg: 'bg-[#E8F5EC]', text: 'text-[#198754]', border: 'border-[#198754]/25' },
     cancelled: { bg: 'bg-[#FDECEC]', text: 'text-[#C62828]', border: 'border-[#C62828]/25' },
+    return_requested: { bg: 'bg-[#FFF6E5]', text: 'text-[#B7791F]', border: 'border-[#B7791F]/25' },
+    returned: { bg: 'bg-[#EAF3FA]', text: 'text-[#2874A6]', border: 'border-[#2874A6]/25' },
+    refunded: { bg: 'bg-[#F1F1F1]', text: 'text-[#666666]', border: 'border-[#E9E9E9]' },
   };
 
   return (
@@ -176,11 +205,18 @@ export default function OrdersTab({ searchTerm: globalSearch }: OrdersTabProps) 
             className="bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] px-3 py-2 text-xs text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
           >
             <option value="all">All Statuses</option>
+            <option value="pending_delivery_approval">Pending Delivery Approval</option>
+            <option value="pending_payment">Pending Payment</option>
+            <option value="ready_for_pickup">Ready for Pickup</option>
             <option value="placed">Placed</option>
             <option value="processing">Processing</option>
             <option value="shipped">Shipped</option>
             <option value="delivered">Delivered</option>
             <option value="cancelled">Cancelled</option>
+            <option value="delivery_rejected">Delivery Rejected</option>
+            <option value="return_requested">Return Requested</option>
+            <option value="returned">Returned</option>
+            <option value="refunded">Refunded</option>
           </select>
 
           <select
@@ -192,6 +228,7 @@ export default function OrdersTab({ searchTerm: globalSearch }: OrdersTabProps) 
             <option value="upi">UPI</option>
             <option value="card">Card</option>
             <option value="cod">COD</option>
+            <option value="pay_at_store">Pay at Store</option>
           </select>
         </div>
 
@@ -238,7 +275,7 @@ export default function OrdersTab({ searchTerm: globalSearch }: OrdersTabProps) 
                     >
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-[#252525]">#{o.id}</span>
+                          <span className="font-mono font-bold text-[#252525]">#{o.orderNumber || o.id}</span>
                           {o.isNew && (
                             <span className="px-1.5 py-0.5 rounded-[4px] text-[9px] font-bold bg-[#B5122A] text-white uppercase">
                               New
@@ -319,7 +356,7 @@ export default function OrdersTab({ searchTerm: globalSearch }: OrdersTabProps) 
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="text-sm font-bold text-[#252525] tracking-wide font-mono">
-                    Order #{selectedOrder.id}
+                    Order #{selectedOrder.orderNumber || selectedOrder.id}
                   </h3>
                   <span
                     className={`px-2 py-0.5 rounded-[5px] text-[10px] font-bold uppercase border ${
@@ -328,7 +365,7 @@ export default function OrdersTab({ searchTerm: globalSearch }: OrdersTabProps) 
                       statusStyles[selectedOrder.status].border
                     }`}
                   >
-                    {selectedOrder.status}
+                    {selectedOrder.status.replace(/_/g, ' ')}
                   </span>
                 </div>
                 <span className="text-[10px] text-[#666666]">Submitted on {selectedOrder.date}</span>
@@ -354,24 +391,71 @@ export default function OrdersTab({ searchTerm: globalSearch }: OrdersTabProps) 
             </div>
 
             <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar">
+              {/* Out-of-radius Delivery Approval Workflow (Owner & Manager Only) */}
+              {selectedOrder.status === 'pending_delivery_approval' && (
+                <div className="p-4 rounded-[8px] bg-[#FFF1F2] border border-[#B5122A]/25 space-y-3">
+                  <div>
+                    <p className="text-xs font-bold text-[#B5122A] uppercase tracking-wider">
+                      Out-of-Radius Delivery Request
+                    </p>
+                    <p className="text-[11px] text-[#252525] mt-1">
+                      Distance: <strong>{selectedOrder.deliveryCheck?.distanceKm ?? '—'} km</strong> (Showroom radius: {selectedOrder.deliveryCheck?.radiusKm ?? 10} km)
+                    </p>
+                  </div>
+                  {staffUser?.role === 'owner' || staffUser?.role === 'manager' ? (
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleDeliveryDecision('approved')}
+                        className="flex-1 py-2 rounded-[6px] bg-[#198754] hover:bg-[#146c43] text-white text-xs font-bold cursor-pointer"
+                      >
+                        Approve Delivery
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeliveryDecision('rejected')}
+                        className="flex-1 py-2 rounded-[6px] bg-[#C62828] hover:bg-[#A61E1E] text-white text-xs font-bold cursor-pointer"
+                      >
+                        Reject &amp; Release Stock
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-[#B5122A] font-semibold">
+                      Only Owner or Manager can approve or reject out-of-radius delivery requests.
+                    </p>
+                  )}
+                </div>
+              )}
+
               {/* Status Workflow */}
               <div className="p-4 rounded-[8px] bg-[#F7F7F7] border border-[#E9E9E9] space-y-3">
                 <label className="block text-xs font-bold text-[#252525] uppercase tracking-wider">
                   Update Order Pipeline Status
                 </label>
-                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                  {(['placed', 'processing', 'shipped', 'delivered', 'cancelled'] as OrderStatus[]).map((st) => (
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                  {(
+                    [
+                      'placed',
+                      'ready_for_pickup',
+                      'processing',
+                      'shipped',
+                      'delivered',
+                      'cancelled',
+                      'returned',
+                      'refunded',
+                    ] as OrderStatus[]
+                  ).map((st) => (
                     <button
                       key={st}
                       type="button"
-                      onClick={() => handleStatusChange(st)}
+                      onClick={() => void handleStatusChange(st)}
                       className={`py-2 px-1 rounded-[6px] text-[10px] font-bold uppercase transition-all border cursor-pointer ${
                         selectedOrder.status === st
                           ? 'bg-[#B5122A] text-white border-[#B5122A]'
                           : 'bg-white text-[#666666] hover:text-[#252525] border-[#E9E9E9]'
                       }`}
                     >
-                      {st}
+                      {st.replace(/_/g, ' ')}
                     </button>
                   ))}
                 </div>

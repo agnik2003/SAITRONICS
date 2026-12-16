@@ -5,6 +5,7 @@ import { useProductStore } from '@/store/productStore';
 import { useTaxonomyStore } from '@/store/taxonomyStore';
 import { useSiteContentStore } from '@/store/siteContentStore';
 import { useStoreSettingsStore } from '@/store/storeSettingsStore';
+import { useWishlistStore } from '@/store/wishlistStore';
 import { useAuthStore } from '@/store/authStore';
 
 export default function SyncProvider({ children }: { children: React.ReactNode }) {
@@ -14,6 +15,9 @@ export default function SyncProvider({ children }: { children: React.ReactNode }
   const fetchSiteContent = useSiteContentStore((state) => state.fetchSiteContent);
   const fetchStoreSettings = useStoreSettingsStore((state) => state.fetchStoreSettings);
   const syncCartWithStock = useCartStore((state) => state.syncCartWithStock);
+  const fetchCartFromServer = useCartStore((state) => state.fetchCartFromServer);
+  const fetchWishlistFromServer = useWishlistStore((state) => state.fetchWishlistFromServer);
+  const authUser = useAuthStore((state) => state.user);
   const fetchMe = useAuthStore((state) => state.fetchMe);
 
   useEffect(() => {
@@ -24,6 +28,8 @@ export default function SyncProvider({ children }: { children: React.ReactNode }
       localStorage.removeItem('saitronics-taxonomy');
       localStorage.removeItem('saitronics-site-content');
       localStorage.removeItem('saitronics-store-settings');
+      localStorage.removeItem('saitronics-orders');
+      localStorage.removeItem('saitronics-coupons');
     } catch {
       // ignore storage cleanup errors
     }
@@ -34,6 +40,13 @@ export default function SyncProvider({ children }: { children: React.ReactNode }
     void fetchSiteContent().catch(() => {});
     void fetchStoreSettings().catch(() => {});
   }, [fetchMe, fetchProducts, fetchPublicTaxonomy, fetchSiteContent, fetchStoreSettings]);
+
+  useEffect(() => {
+    if (authUser && authUser.role === 'customer') {
+      void fetchCartFromServer();
+      void fetchWishlistFromServer();
+    }
+  }, [authUser, fetchCartFromServer, fetchWishlistFromServer]);
 
   // Whenever product stock updates (locally or cross-tab), verify cart quantities
   useEffect(() => {

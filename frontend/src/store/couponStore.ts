@@ -1,10 +1,8 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
 import { Coupon } from '@/types';
-import { seedCoupons } from '@/data/seedData';
-import { registerStoreForSync } from './syncEngine';
+import { apiRequest } from '@/lib/api';
 
-interface CouponValidationResult {
+export interface CouponValidationResult {
   valid: boolean;
   discountAmount: number;
   coupon?: Coupon;
@@ -13,133 +11,72 @@ interface CouponValidationResult {
 
 interface CouponStore {
   coupons: Coupon[];
-  addCoupon: (coupon: Coupon) => void;
-  updateCoupon: (id: string, updates: Partial<Coupon>) => void;
-  deleteCoupon: (id: string) => void;
-  toggleCouponActive: (id: string) => void;
-  incrementCouponUsage: (code: string) => void;
-  validateCoupon: (code: string, cartTotal: number) => CouponValidationResult;
-  resetToSeed: () => void;
-  importCoupons: (imported: Coupon[]) => void;
+  isLoading: boolean;
+
+  fetchAdminCoupons: () => Promise<Coupon[]>;
+  addCoupon: (coupon: Partial<Coupon>) => Promise<Coupon>;
+  updateCoupon: (id: string, updates: Partial<Coupon>) => Promise<Coupon>;
+  deleteCoupon: (id: string) => Promise<void>;
+  toggleCouponActive: (id: string) => Promise<void>;
+  validateCoupon: (code: string, subtotal: number) => Promise<CouponValidationResult>;
 }
 
-const STORAGE_KEY = 'saitronics-coupons';
+export const useCouponStore = create<CouponStore>((set, get) => ({
+  coupons: [],
+  isLoading: false,
 
-export const useCouponStore = create<CouponStore>()(
-  persist(
-    (set, get) => ({
-      coupons: seedCoupons,
-
-      addCoupon: (coupon) => {
-        set((state) => ({ coupons: [coupon, ...state.coupons] }));
-      },
-
-      updateCoupon: (id, updates) => {
-        set((state) => ({
-          coupons: state.coupons.map((c) => (c.id === id ? { ...c, ...updates } : c))
-        }));
-      },
-
-      deleteCoupon: (id) => {
-        set((state) => ({
-          coupons: state.coupons.filter((c) => c.id !== id)
-        }));
-      },
-
-      toggleCouponActive: (id) => {
-        set((state) => ({
-          coupons: state.coupons.map((c) =>
-            c.id === id ? { ...c, isActive: !c.isActive } : c
-          )
-        }));
-      },
-
-      incrementCouponUsage: (code) => {
-        set((state) => ({
-          coupons: state.coupons.map((c) =>
-            c.code.toUpperCase() === code.toUpperCase()
-              ? { ...c, usageCount: c.usageCount + 1 }
-              : c
-          )
-        }));
-      },
-
-      validateCoupon: (code, cartTotal) => {
-        if (!code || !code.trim()) {
-          return { valid: false, discountAmount: 0, message: 'Please enter a coupon code' };
-        }
-
-        const normalized = code.trim().toUpperCase();
-        const coupon = get().coupons.find((c) => c.code.toUpperCase() === normalized);
-
-        if (!coupon) {
-          return { valid: false, discountAmount: 0, message: `Coupon "${normalized}" does not exist` };
-        }
-
-        if (!coupon.isActive) {
-          return { valid: false, discountAmount: 0, message: `Coupon "${normalized}" is currently disabled` };
-        }
-
-        const today = new Date().toISOString().split('T')[0];
-        if (coupon.startDate && today < coupon.startDate) {
-          return { valid: false, discountAmount: 0, message: `Promotion starts on ${coupon.startDate}` };
-        }
-
-        if (coupon.endDate && today > coupon.endDate) {
-          return { valid: false, discountAmount: 0, message: `Coupon "${normalized}" expired on ${coupon.endDate}` };
-        }
-
-        if (coupon.usageLimit && coupon.usageCount >= coupon.usageLimit) {
-          return { valid: false, discountAmount: 0, message: `Coupon "${normalized}" has reached its maximum usage limit` };
-        }
-
-        if (cartTotal < coupon.minOrder) {
-          return {
-            valid: false,
-            discountAmount: 0,
-            message: `Minimum order amount for this coupon is â‚¹${coupon.minOrder.toLocaleString('en-IN')}`
-          };
-        }
-
-        let discountAmount = 0;
-        if (coupon.type === 'percentage') {
-          discountAmount = Math.round((cartTotal * coupon.value) / 100);
-          if (coupon.maxDiscount && discountAmount > coupon.maxDiscount) {
-            discountAmount = coupon.maxDiscount;
-          }
-        } else {
-          discountAmount = Math.min(coupon.value, cartTotal);
-        }
-
-        return {
-          valid: true,
-          discountAmount,
-          coupon,
-          message: `Coupon "${normalized}" applied successfully! (Saved â‚¹${discountAmount.toLocaleString('en-IN')})`
-        };
-      },
-
-      resetToSeed: () => set({ coupons: seedCoupons }),
-
-      importCoupons: (imported) => {
-        if (Array.isArray(imported)) {
-          set({ coupons: imported });
-        }
-      }
-    }),
-    {
-      name: STORAGE_KEY,
-      version: 1,
-      migrate: (persistedState: any) => {
-        if (!persistedState || !Array.isArray(persistedState.coupons)) {
-          return { coupons: seedCoupons };
-        }
-        return persistedState;
-      }
+  fetchAdminCoupons: async () => {
+    set({ isLoading: true });
+    try {
+      const { data } = await apiRequest<{ coupons: Coupon[] }>('/admin/coupons');
+      set({ coupons: data.coupons, isLoading: false });
+      return data.coupons;
+    } catch (error) {
+      set({ isLoading: false });
+      throw error;
     }
-  )
-);
+  },
 
-if (typeof window !== 'undefined') {
-  registerStoreForSync(STORAGE_KEY, () => useCouponStore.persist.rehydrate());
-}
+  addCoupon: async (coupon) => {
+    const { data } = await apiRequest<{ coupon: Coupon }>('/admin/coupons', {
+      method: 'POST',
+      body: JSON.stringify(coupon),
+    });
+    set((state) => ({ coupons: [data.coupon, ...state.coupons] }));
+    return data.coupon;
+  },
+
+  updateCoupon: async (id, updates) => {
+    const { data } = await apiRequest<{ coupon: Coupon }>(`/admin/coupons/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    });
+    set((state) => ({
+      coupons: state.coupons.map((c) => (c.id === id ? data.coupon : c)),
+    }));
+    return data.coupon;
+  },
+
+  deleteCoupon: async (id) => {
+    await apiRequest<{ deleted: boolean }>(`/admin/coupons/${id}`, {
+      method: 'DELETE',
+    });
+    set((state) => ({
+      coupons: state.coupons.filter((c) => c.id !== id),
+    }));
+  },
+
+  toggleCouponActive: async (id) => {
+    const current = get().coupons.find((c) => c.id === id);
+    if (!current) return;
+    await get().updateCoupon(id, { isActive: !current.isActive });
+  },
+
+  validateCoupon: async (code, subtotal) => {
+    const { data } = await apiRequest<CouponValidationResult>('/coupons/validate', {
+      method: 'POST',
+      body: JSON.stringify({ code, subtotal }),
+    });
+    return data;
+  },
+}));

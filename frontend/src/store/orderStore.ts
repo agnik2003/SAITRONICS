@@ -1,126 +1,281 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
-import { Order, OrderTimelineEvent } from '@/types';
-import { seedOrders } from '@/data/seedData';
-import { registerStoreForSync } from './syncEngine';
+import { Order, OrderStatus } from '@/types';
+import { apiRequest } from '@/lib/api';
+
+export interface CheckoutConfig {
+  enableCod: boolean;
+  enablePayAtStore: boolean;
+  reservationTtlMinutes: number;
+  deliveryRadiusKm: number;
+  gst: {
+    enabled: boolean;
+    ratePercent: number;
+    gstin?: string;
+    priceInclusive: boolean;
+  };
+  showroom: {
+    storeName: string;
+    address: string;
+    phone: string;
+    hours: string;
+    lat: number;
+    lng: number;
+  };
+}
+
+export interface DeliveryCheckResponse {
+  withinRadius: boolean;
+  eligible: boolean;
+  distanceKm: number;
+  radiusKm: number;
+  lat: number;
+  lng: number;
+  resolvedAddress: string;
+  geocodeSource: string;
+  canRequestDelivery: boolean;
+}
+
+export interface ServerCartQuote {
+  items: Array<{
+    productId: string;
+    name: string;
+    unitPrice: number;
+    quantity: number;
+    lineTotal: number;
+    availableStock: number;
+  }>;
+  subtotal: number;
+  discount: number;
+  couponCode?: string;
+  couponMessage?: string;
+  couponError?: string;
+  taxableAmount: number;
+  gstAmount: number;
+  gstRatePercent: number;
+  gstInclusive: boolean;
+  shipping: number;
+  grandTotal: number;
+}
 
 interface OrderStore {
   orders: Order[];
-  addOrder: (order: Order) => void;
-  updateOrderStatus: (orderId: string, newStatus: Order['status'], note?: string) => void;
-  markAsRead: (orderId: string) => void;
-  addInternalNote: (orderId: string, note: string) => void;
-  setTrackingNumber: (orderId: string, trackingNumber: string, courierName?: string) => void;
+  isLoading: boolean;
+  checkoutConfig: CheckoutConfig | null;
+
+  fetchCheckoutConfig: () => Promise<CheckoutConfig>;
+  quoteCart: (payload: {
+    items: Array<{
+      productId: string;
+      variantId?: string;
+      selectedColor?: string;
+      selectedStorage?: string;
+      quantity: number;
+    }>;
+    couponCode?: string;
+    fulfillmentType?: 'delivery' | 'pickup';
+  }) => Promise<ServerCartQuote>;
+  checkDelivery: (payload: {
+    address?: string;
+    city?: string;
+    state?: string;
+    pincode?: string;
+    lat?: number;
+    lng?: number;
+  }) => Promise<DeliveryCheckResponse>;
+  placeOrder: (payload: {
+    customerName: string;
+    customerEmail: string;
+    customerPhone: string;
+    fulfillmentType: 'delivery' | 'pickup';
+    shippingAddress: string;
+    city?: string;
+    state?: string;
+    pincode?: string;
+    lat?: number;
+    lng?: number;
+    requestDeliveryApproval?: boolean;
+    paymentMethod: Order['paymentMethod'];
+    couponCode?: string;
+    items: Array<{
+      productId: string;
+      variantId?: string;
+      selectedColor?: string;
+      selectedStorage?: string;
+      quantity: number;
+    }>;
+  }) => Promise<{ order: Order; guestAccessToken: string }>;
+
+  fetchMyOrders: () => Promise<Order[]>;
+  trackGuestOrder: (orderNumber: string, token: string) => Promise<Order>;
+  cancelOrder: (orderId: string, reason?: string, guestToken?: string) => Promise<Order>;
+  requestReturn: (orderId: string, reason: string, guestToken?: string) => Promise<Order>;
+
+  fetchAdminOrders: (params?: { status?: string; search?: string }) => Promise<Order[]>;
+  updateOrderStatus: (orderId: string, newStatus: OrderStatus, note?: string) => Promise<Order>;
+  decideDeliveryApproval: (
+    orderId: string,
+    decision: 'approved' | 'rejected',
+    note?: string
+  ) => Promise<Order>;
+  markAsRead: (orderId: string) => Promise<void>;
+  addInternalNote: (orderId: string, note: string) => Promise<Order>;
+  setTrackingNumber: (
+    orderId: string,
+    trackingNumber: string,
+    courierName?: string
+  ) => Promise<Order>;
   clearOrders: () => void;
-  resetToSeed: () => void;
-  importOrders: (imported: Order[]) => void;
 }
 
-const STORAGE_KEY = 'saitronics-orders';
+export const useOrderStore = create<OrderStore>((set) => ({
+  orders: [],
+  isLoading: false,
+  checkoutConfig: null,
 
-export const useOrderStore = create<OrderStore>()(
-  persist(
-    (set, get) => ({
-      orders: seedOrders,
+  fetchCheckoutConfig: async () => {
+    const { data } = await apiRequest<CheckoutConfig>('/checkout/config');
+    set({ checkoutConfig: data });
+    return data;
+  },
 
-      addOrder: (newOrder) => {
-        const orderWithTimeline: Order = {
-          ...newOrder,
-          isNew: true,
-          timeline: newOrder.timeline && newOrder.timeline.length > 0 ? newOrder.timeline : [
-            {
-              id: `t-${Date.now()}`,
-              date: newOrder.date,
-              time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-              status: 'placed',
-              title: 'Order Received',
-              description: `Payment authorized via ${newOrder.paymentMethod.toUpperCase()}`
-            }
-          ]
-        };
+  quoteCart: async (payload) => {
+    const { data } = await apiRequest<{ quote: ServerCartQuote }>('/cart/quote', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return data.quote;
+  },
 
-        set((state) => ({
-          orders: [orderWithTimeline, ...state.orders]
-        }));
-      },
+  checkDelivery: async (payload) => {
+    const { data } = await apiRequest<DeliveryCheckResponse>('/delivery/check', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return data;
+  },
 
-      updateOrderStatus: (orderId, newStatus, note) => {
-        set((state) => ({
-          orders: state.orders.map((o) => {
-            if (o.id !== orderId) return o;
+  placeOrder: async (payload) => {
+    const { data } = await apiRequest<{ order: Order; guestAccessToken: string }>('/orders', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    set((state) => ({ orders: [data.order, ...state.orders] }));
+    return data;
+  },
 
-            const now = new Date();
-            const timeString = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            const dateString = now.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-
-            const statusTitles: Record<string, string> = {
-              placed: 'Order Placed',
-              processing: 'Quality Check & Processing',
-              shipped: 'Dispatched via Courier',
-              delivered: 'Delivered to Customer',
-              cancelled: 'Order Cancelled'
-            };
-
-            const newEvent: OrderTimelineEvent = {
-              id: `t-${Date.now()}`,
-              date: dateString,
-              time: timeString,
-              status: newStatus,
-              title: statusTitles[newStatus] || `Status updated to ${newStatus}`,
-              description: note || `Order marked as ${newStatus.toUpperCase()} by Uttarpara Showroom Admin`
-            };
-
-            return {
-              ...o,
-              status: newStatus,
-              isNew: false,
-              timeline: [...(o.timeline || []), newEvent]
-            };
-          })
-        }));
-      },
-
-      markAsRead: (orderId) => {
-        set((state) => ({
-          orders: state.orders.map((o) => (o.id === orderId ? { ...o, isNew: false } : o))
-        }));
-      },
-
-      addInternalNote: (orderId, note) => {
-        set((state) => ({
-          orders: state.orders.map((o) => (o.id === orderId ? { ...o, internalNotes: note } : o))
-        }));
-      },
-
-      setTrackingNumber: (orderId, trackingNumber, courierName) => {
-        set((state) => ({
-          orders: state.orders.map((o) => (o.id === orderId ? { ...o, trackingNumber, ...(courierName ? { courierName } : {}) } : o))
-        }));
-      },
-
-      clearOrders: () => set({ orders: [] }),
-
-      resetToSeed: () => set({ orders: seedOrders }),
-
-      importOrders: (imported) => {
-        if (Array.isArray(imported)) {
-          set({ orders: imported });
-        }
-      }
-    }),
-    {
-      name: STORAGE_KEY,
-      version: 1,
-      migrate: (persistedState: any) => {
-        if (!persistedState || !Array.isArray(persistedState.orders)) {
-          return { orders: seedOrders };
-        }
-        return persistedState;
-      }
+  fetchMyOrders: async () => {
+    set({ isLoading: true });
+    try {
+      const { data } = await apiRequest<{ orders: Order[] }>('/orders/my');
+      set({ orders: data.orders, isLoading: false });
+      return data.orders;
+    } catch (error) {
+      set({ isLoading: false });
+      throw error;
     }
-  )
-);
+  },
 
-if (typeof window !== 'undefined') {
-  registerStoreForSync(STORAGE_KEY, () => useOrderStore.persist.rehydrate());
-}
+  trackGuestOrder: async (orderNumber, token) => {
+    const qs = new URLSearchParams({ orderNumber: orderNumber.trim(), token: token.trim() });
+    const { data } = await apiRequest<{ order: Order }>(`/orders/track?${qs.toString()}`);
+    return data.order;
+  },
+
+  cancelOrder: async (orderId, reason, guestToken) => {
+    const { data } = await apiRequest<{ order: Order }>(`/orders/${orderId}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ reason, guestToken }),
+    });
+    set((state) => ({
+      orders: state.orders.map((o) => (o.id === orderId ? data.order : o)),
+    }));
+    return data.order;
+  },
+
+  requestReturn: async (orderId, reason, guestToken) => {
+    const { data } = await apiRequest<{ order: Order }>(`/orders/${orderId}/return`, {
+      method: 'POST',
+      body: JSON.stringify({ reason, guestToken }),
+    });
+    set((state) => ({
+      orders: state.orders.map((o) => (o.id === orderId ? data.order : o)),
+    }));
+    return data.order;
+  },
+
+  fetchAdminOrders: async (params = {}) => {
+    set({ isLoading: true });
+    try {
+      const sp = new URLSearchParams();
+      if (params.status && params.status !== 'all') sp.set('status', params.status);
+      if (params.search) sp.set('search', params.search);
+      const qs = sp.toString() ? `?${sp.toString()}` : '';
+      const { data } = await apiRequest<{ orders: Order[] }>(`/admin/orders${qs}`);
+      set({ orders: data.orders, isLoading: false });
+      return data.orders;
+    } catch (error) {
+      set({ isLoading: false });
+      throw error;
+    }
+  },
+
+  updateOrderStatus: async (orderId, newStatus, note) => {
+    const { data } = await apiRequest<{ order: Order }>(`/admin/orders/${orderId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: newStatus, note }),
+    });
+    set((state) => ({
+      orders: state.orders.map((o) => (o.id === orderId ? data.order : o)),
+    }));
+    return data.order;
+  },
+
+  decideDeliveryApproval: async (orderId, decision, note) => {
+    const { data } = await apiRequest<{ order: Order }>(`/admin/delivery-requests/${orderId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ decision, note }),
+    });
+    set((state) => ({
+      orders: state.orders.map((o) => (o.id === orderId ? data.order : o)),
+    }));
+    return data.order;
+  },
+
+  markAsRead: async (orderId) => {
+    try {
+      const { data } = await apiRequest<{ order: Order }>(`/admin/orders/${orderId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ markRead: true }),
+      });
+      set((state) => ({
+        orders: state.orders.map((o) => (o.id === orderId ? data.order : o)),
+      }));
+    } catch {
+      // non-critical read marker failure ignored
+    }
+  },
+
+  addInternalNote: async (orderId, internalNotes) => {
+    const { data } = await apiRequest<{ order: Order }>(`/admin/orders/${orderId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ internalNotes }),
+    });
+    set((state) => ({
+      orders: state.orders.map((o) => (o.id === orderId ? data.order : o)),
+    }));
+    return data.order;
+  },
+
+  setTrackingNumber: async (orderId, trackingNumber, courierName) => {
+    const { data } = await apiRequest<{ order: Order }>(`/admin/orders/${orderId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ trackingNumber, courierName }),
+    });
+    set((state) => ({
+      orders: state.orders.map((o) => (o.id === orderId ? data.order : o)),
+    }));
+    return data.order;
+  },
+
+  clearOrders: () => set({ orders: [] }),
+}));

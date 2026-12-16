@@ -4,6 +4,8 @@ import { useProductStore } from '@/store/productStore';
 import { useTaxonomyStore } from '@/store/taxonomyStore';
 import { useSiteContentStore } from '@/store/siteContentStore';
 import { useStoreSettingsStore } from '@/store/storeSettingsStore';
+import { useOrderStore } from '@/store/orderStore';
+import { useCouponStore } from '@/store/couponStore';
 import { Product } from '@/types';
 
 import AdminLogin from '@/components/admin/AdminLogin';
@@ -34,6 +36,8 @@ export default function AdminPage() {
   const fetchAdminTaxonomy = useTaxonomyStore((state) => state.fetchAdminTaxonomy);
   const fetchSiteContent = useSiteContentStore((state) => state.fetchSiteContent);
   const fetchStoreSettings = useStoreSettingsStore((state) => state.fetchStoreSettings);
+  const fetchAdminOrders = useOrderStore((state) => state.fetchAdminOrders);
+  const fetchAdminCoupons = useCouponStore((state) => state.fetchAdminCoupons);
 
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -53,6 +57,8 @@ export default function AdminPage() {
       void fetchLowStockAlerts().catch(() => {});
       void fetchSiteContent(true).catch(() => {});
       void fetchStoreSettings(true).catch(() => {});
+      void fetchAdminOrders().catch(() => {});
+      void fetchAdminCoupons().catch(() => {});
     }
   }, [
     isAuthenticated,
@@ -61,6 +67,8 @@ export default function AdminPage() {
     fetchLowStockAlerts,
     fetchSiteContent,
     fetchStoreSettings,
+    fetchAdminOrders,
+    fetchAdminCoupons,
   ]);
 
   if (!isInitialized) {

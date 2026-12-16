@@ -12,8 +12,6 @@ import {
 import { useStoreSettingsStore } from '@/store/storeSettingsStore';
 import { useOrderStore } from '@/store/orderStore';
 import {
-  seedOrders,
-  seedCoupons,
   seedReviews,
   seedCustomers,
 } from '@/data/seedData';
@@ -103,11 +101,9 @@ export default function SettingsTab() {
 
   const handleFullReset = () => {
     try {
-      localStorage.setItem('saitronics-orders', JSON.stringify({ state: { orders: seedOrders }, version: 1 }));
-      localStorage.setItem('saitronics-coupons', JSON.stringify({ state: { coupons: seedCoupons }, version: 1 }));
       localStorage.setItem('saitronics-reviews', JSON.stringify({ state: { reviews: seedReviews }, version: 1 }));
       localStorage.setItem('saitronics-customers', JSON.stringify({ state: { customers: seedCustomers }, version: 1 }));
-      toast.success('Demo order/review data restored cleanly. Refreshing...');
+      toast.success('Demo review/customer data restored cleanly. Refreshing...');
       setTimeout(() => window.location.reload(), 900);
     } catch {
       toast.error('Failed to reset local storage');

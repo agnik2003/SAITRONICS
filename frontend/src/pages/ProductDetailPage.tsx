@@ -215,7 +215,8 @@ function ProductDetailView({ product, related }: Props) {
       selectedColor || undefined,
       selectedStorage || undefined,
       currentTotalStock,
-      quantity
+      quantity,
+      activeVariant?.id
     );
 
     if (success) {
@@ -234,7 +235,8 @@ function ProductDetailView({ product, related }: Props) {
       selectedColor || undefined,
       selectedStorage || undefined,
       currentTotalStock,
-      quantity
+      quantity,
+      activeVariant?.id
     );
     if (success) {
       navigate('/checkout');

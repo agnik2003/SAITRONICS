@@ -72,10 +72,10 @@ export default function OrderInvoiceModal({ order, isOpen, onClose }: OrderInvoi
                 {settings.storeName}
               </p>
               <p className="text-[10px] text-gray-500 max-w-xs mt-0.5">
-                {settings.address} â€¢ Phone: {settings.phone}
+                {settings.address} • Phone: {settings.phone}
               </p>
               <p className="text-[10px] text-gray-500">
-                GSTIN: 19AAHCS2810C1Z4 â€¢ Official Brand Authorized
+                {settings.gst?.gstin ? `GSTIN: ${settings.gst.gstin} • ` : ''}Official Brand Authorized
               </p>
             </div>
 
@@ -84,7 +84,7 @@ export default function OrderInvoiceModal({ order, isOpen, onClose }: OrderInvoi
                 Original Receipt
               </span>
               <span className="text-base font-black font-mono text-black block mt-0.5">
-                #{order.id}
+                #{order.orderNumber || order.id}
               </span>
               <span className="text-[10px] text-gray-500 block mt-1">
                 Date: {order.date}
@@ -122,7 +122,7 @@ export default function OrderInvoiceModal({ order, isOpen, onClose }: OrderInvoi
                 )}
                 {order.couponCode && (
                   <p className="text-emerald-700 font-semibold">
-                    Promo Applied: {order.couponCode} (-â‚¹{order.couponDiscount?.toLocaleString('en-IN')})
+                    Promo Applied: {order.couponCode} (-₹{(order.discount || order.couponDiscount || 0).toLocaleString('en-IN')})
                   </p>
                 )}
               </div>
@@ -153,10 +153,10 @@ export default function OrderInvoiceModal({ order, isOpen, onClose }: OrderInvoi
                     {item.quantity}
                   </td>
                   <td className="py-3 text-right font-mono text-gray-800">
-                    â‚¹{item.product.price.toLocaleString('en-IN')}
+                    ₹{item.product.price.toLocaleString('en-IN')}
                   </td>
                   <td className="py-3 text-right font-mono font-bold text-gray-900">
-                    â‚¹{(item.product.price * item.quantity).toLocaleString('en-IN')}
+                    ₹{(item.product.price * item.quantity).toLocaleString('en-IN')}
                   </td>
                 </tr>
               ))}
@@ -168,25 +168,25 @@ export default function OrderInvoiceModal({ order, isOpen, onClose }: OrderInvoi
             <div className="w-64 space-y-1.5 text-right">
               <div className="flex justify-between text-gray-600">
                 <span>Subtotal:</span>
-                <span className="font-mono">â‚¹{order.total.toLocaleString('en-IN')}</span>
+                <span className="font-mono">₹{order.total.toLocaleString('en-IN')}</span>
               </div>
-              {order.couponDiscount && order.couponDiscount > 0 ? (
+              {(order.discount || order.couponDiscount || 0) > 0 ? (
                 <div className="flex justify-between text-emerald-600 font-medium">
                   <span>Coupon Discount:</span>
-                  <span className="font-mono">-â‚¹{order.couponDiscount.toLocaleString('en-IN')}</span>
+                  <span className="font-mono">-₹{(order.discount || order.couponDiscount || 0).toLocaleString('en-IN')}</span>
                 </div>
               ) : null}
               <div className="flex justify-between text-gray-600">
-                <span>Estimated GST (18% Included):</span>
-                <span className="font-mono">â‚¹{Math.round((order.grandTotal * 0.18) / 1.18).toLocaleString('en-IN')}</span>
+                <span>GST ({order.gstRatePercent ?? settings.gst?.ratePercent ?? 18}% {order.gstInclusive !== false ? 'Included' : 'Added'}):</span>
+                <span className="font-mono">₹{(order.gstAmount ?? Math.round((order.grandTotal * 0.18) / 1.18)).toLocaleString('en-IN')}</span>
               </div>
               <div className="flex justify-between text-gray-600">
-                <span>Express Shipping:</span>
-                <span className="font-mono">Free Showroom Delivery</span>
+                <span>Shipping:</span>
+                <span className="font-mono">{order.shipping === 0 ? 'FREE' : `₹${order.shipping}`}</span>
               </div>
               <div className="flex justify-between text-sm font-black text-black pt-2 border-t border-gray-300">
                 <span>Total Amount:</span>
-                <span className="font-mono">â‚¹{order.grandTotal.toLocaleString('en-IN')}</span>
+                <span className="font-mono">₹{order.grandTotal.toLocaleString('en-IN')}</span>
               </div>
             </div>
           </div>

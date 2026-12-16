@@ -103,28 +103,67 @@ export interface OrderTimelineEvent {
   description: string;
 }
 
-export type OrderStatus = 'placed' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
+export type OrderStatus =
+  | 'pending_payment'
+  | 'pending_delivery_approval'
+  | 'delivery_rejected'
+  | 'ready_for_pickup'
+  | 'placed'
+  | 'processing'
+  | 'shipped'
+  | 'delivered'
+  | 'cancelled'
+  | 'return_requested'
+  | 'returned'
+  | 'refunded';
+
+export interface DeliveryCheckInfo {
+  address: string;
+  lat: number;
+  lng: number;
+  distanceKm: number;
+  radiusKm: number;
+  withinRadius: boolean;
+  requestedOutOfRadiusDelivery: boolean;
+  approvalStatus: 'not_required' | 'pending' | 'approved' | 'rejected';
+  decisionNote?: string;
+}
 
 export interface Order {
   id: string;
+  orderNumber?: string;
   date: string;
   customerName: string;
   customerEmail: string;
   customerPhone: string;
+  fulfillmentType?: 'delivery' | 'pickup';
   shippingAddress: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  deliveryCheck?: DeliveryCheckInfo;
   items: CartItem[];
   total: number;
+  subtotal?: number;
+  taxableAmount?: number;
+  gstAmount?: number;
+  gstRatePercent?: number;
+  gstInclusive?: boolean;
   discount: number;
   shipping: number;
   grandTotal: number;
-  status: 'placed' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
-  paymentMethod: 'cod' | 'upi' | 'card' | 'netbanking';
+  status: OrderStatus;
+  paymentMethod: 'cod' | 'pay_at_store' | 'upi' | 'card' | 'netbanking' | 'wallet';
+  paymentStatus?: 'pending' | 'paid' | 'failed' | 'refunded';
+  reservationExpiresAt?: string;
   isNew?: boolean;
   couponCode?: string;
   couponDiscount?: number;
   trackingNumber?: string;
   courierName?: string;
   internalNotes?: string;
+  cancellationReason?: string;
+  returnReason?: string;
   timeline?: OrderTimelineEvent[];
 }
 

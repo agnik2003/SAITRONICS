@@ -1,25 +1,42 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  ArrowLeft, Truck, Lock, CreditCard,
-  Smartphone, Building, Tag, CheckCircle2
+  ArrowLeft,
+  Truck,
+  Lock,
+  CreditCard,
+  Smartphone,
+  Building,
+  Tag,
+  CheckCircle2,
+  MapPin,
+  Store,
+  AlertTriangle,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useCartStore } from '@/store/cartStore';
-import { useOrderStore } from '@/store/orderStore';
-import { useProductStore } from '@/store/productStore';
 import { useCouponStore } from '@/store/couponStore';
-import { useCustomerStore } from '@/store/customerStore';
+import {
+  DeliveryCheckResponse,
+  ServerCartQuote,
+  useOrderStore,
+} from '@/store/orderStore';
+import { useAuthStore } from '@/store/authStore';
 import { Order } from '@/types';
 
 export default function CheckoutPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { items, total, clearCart } = useCartStore();
-  const addOrder = useOrderStore((state) => state.addOrder);
-  const adjustStock = useProductStore((state) => state.adjustStock);
+  const authUser = useAuthStore((state) => state.user);
   const validateCoupon = useCouponStore((state) => state.validateCoupon);
-  const incrementCouponUsage = useCouponStore((state) => state.incrementCouponUsage);
-  const recordOrderForCustomer = useCustomerStore((state) => state.recordOrderForCustomer);
+  const {
+    checkoutConfig,
+    fetchCheckoutConfig,
+    quoteCart,
+    checkDelivery,
+    placeOrder,
+  } = useOrderStore();
 
   const [formData, setFormData] = useState({
     firstName: '',
@@ -27,21 +44,76 @@ export default function CheckoutPage() {
     email: '',
     phone: '',
     address: '',
-    city: 'Kolkata',
+    city: 'Uttarpara',
     state: 'West Bengal',
-    pincode: '700001',
-    paymentMethod: 'upi' as 'cod' | 'upi' | 'card'
+    pincode: '712258',
+    fulfillmentType: 'delivery' as 'delivery' | 'pickup',
+    paymentMethod: 'upi' as Order['paymentMethod'],
   });
 
+  const [deliveryResult, setDeliveryResult] = useState<DeliveryCheckResponse | null>(null);
+  const [checkingRadius, setCheckingRadius] = useState(false);
+  const [requestOutOfRadius, setRequestOutOfRadius] = useState(false);
+
+  const [couponInput, setCouponInput] = useState(searchParams.get('coupon') || '');
+  const [appliedCoupon, setAppliedCoupon] = useState<string | undefined>(
+    searchParams.get('coupon') || undefined
+  );
+  const [serverQuote, setServerQuote] = useState<ServerCartQuote | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const [couponInput, setCouponInput] = useState('');
-  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discount: number; note: string } | null>(null);
+  useEffect(() => {
+    void fetchCheckoutConfig().catch(() => {});
+  }, [fetchCheckoutConfig]);
 
-  const subtotal = total();
-  const discount = appliedCoupon ? appliedCoupon.discount : 0;
-  const shipping = subtotal > 15000 ? 0 : 499;
-  const grandTotal = Math.max(0, subtotal - discount + shipping);
+  useEffect(() => {
+    if (authUser) {
+      const parts = authUser.name.trim().split(/\s+/);
+      setFormData((prev) => ({
+        ...prev,
+        firstName: prev.firstName || parts[0] || '',
+        lastName: prev.lastName || parts.slice(1).join(' ') || '',
+        email: prev.email || authUser.email || '',
+        phone: prev.phone || authUser.phone || '',
+      }));
+    }
+  }, [authUser]);
+
+  useEffect(() => {
+    if (items.length === 0) return;
+    let active = true;
+    quoteCart({
+      items: items.map((i) => ({
+        productId: i.product.id,
+        variantId: i.variantId,
+        selectedColor: i.selectedColor,
+        selectedStorage: i.selectedStorage,
+        quantity: i.quantity,
+      })),
+      couponCode: appliedCoupon,
+      fulfillmentType: formData.fulfillmentType,
+    })
+      .then((q) => {
+        if (active) setServerQuote(q);
+      })
+      .catch(() => {
+        if (active) setServerQuote(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [items, appliedCoupon, formData.fulfillmentType, quoteCart]);
+
+  const subtotal = serverQuote ? serverQuote.subtotal : total();
+  const discount = serverQuote ? serverQuote.discount : 0;
+  const shipping = serverQuote
+    ? serverQuote.shipping
+    : formData.fulfillmentType === 'pickup'
+    ? 0
+    : subtotal >= 999
+    ? 0
+    : 99;
+  const grandTotal = serverQuote ? serverQuote.grandTotal : Math.max(0, subtotal - discount + shipping);
 
   if (items.length === 0) {
     return (
@@ -59,118 +131,218 @@ export default function CheckoutPage() {
     );
   }
 
-  const handleApplyCoupon = (e: React.FormEvent) => {
+  const handleCheckRadius = async () => {
+    if (!formData.pincode && !formData.address) {
+      toast.error('Enter your street address and pincode first');
+      return;
+    }
+    setCheckingRadius(true);
+    try {
+      const res = await checkDelivery({
+        address: formData.address,
+        city: formData.city,
+        state: formData.state,
+        pincode: formData.pincode,
+      });
+      setDeliveryResult(res);
+      if (res.withinRadius) {
+        setRequestOutOfRadius(false);
+        toast.success(`Eligible! ${res.distanceKm} km from showroom (within ${res.radiusKm} km)`);
+      } else {
+        toast(`Address is ${res.distanceKm} km away (outside ${res.radiusKm} km standard radius)`);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Unable to check delivery radius');
+    } finally {
+      setCheckingRadius(false);
+    }
+  };
+
+  const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!couponInput.trim()) {
+    const clean = couponInput.trim().toUpperCase();
+    if (!clean) {
       toast.error('Please enter a coupon code');
       return;
     }
-
-    const result = validateCoupon(couponInput, subtotal);
-    if (result.valid) {
-      setAppliedCoupon({
-        code: result.coupon!.code,
-        discount: result.discountAmount,
-        note: result.message
-      });
-      toast.success(result.message);
-    } else {
-      toast.error(result.message);
+    try {
+      const result = await validateCoupon(clean, subtotal);
+      if (result.valid && result.coupon) {
+        setAppliedCoupon(result.coupon.code);
+        toast.success(result.message);
+      } else {
+        toast.error(result.message);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Coupon check failed');
     }
   };
 
-  const handleRemoveCoupon = () => {
-    setAppliedCoupon(null);
-    setCouponInput('');
-    toast('Coupon removed');
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.firstName || !formData.phone || !formData.address) {
-      toast.error('Please complete all required shipping fields');
+    if (!formData.firstName.trim() || !formData.email.trim() || !formData.phone.trim()) {
+      toast.error('Please complete name, email, and phone details');
+      return;
+    }
+    if (formData.fulfillmentType === 'delivery' && !formData.address.trim()) {
+      toast.error('Please enter a delivery street address');
       return;
     }
 
     setIsSubmitting(true);
-
-    const orderId = `ST-${Math.floor(100000 + Math.random() * 900000)}`;
-    const newOrder: Order = {
-      id: orderId,
-      date: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
-      customerName: `${formData.firstName} ${formData.lastName}`.trim(),
-      customerEmail: formData.email,
-      customerPhone: formData.phone,
-      shippingAddress: `${formData.address}, ${formData.city}, ${formData.state} - ${formData.pincode}`,
-      items: [...items],
-      total: subtotal,
-      discount: discount,
-      couponCode: appliedCoupon?.code,
-      shipping: shipping,
-      grandTotal: grandTotal,
-      status: 'placed',
-      paymentMethod: formData.paymentMethod,
-      isNew: true,
-      timeline: [
-        {
-          id: `t-${Date.now()}`,
-          date: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          status: 'placed',
-          title: 'Order Received',
-          description: `Authorized via ${formData.paymentMethod.toUpperCase()} (Online Store Checkout)`
-        }
-      ]
-    };
-
-    items.forEach((item) => {
-      void adjustStock(item.product.id, -item.quantity, 'Order Placed', `Decremented for Order #${orderId}`).catch(() => {});
-    });
-
-    if (appliedCoupon) {
-      incrementCouponUsage(appliedCoupon.code);
-    }
-
-    addOrder(newOrder);
-    recordOrderForCustomer(newOrder);
-
     try {
-      sessionStorage.setItem('latest-order', JSON.stringify(newOrder));
-    } catch {
-      // storage unavailable
-    }
+      let approvalFlag = requestOutOfRadius;
+      if (formData.fulfillmentType === 'delivery' && !deliveryResult) {
+        const check = await checkDelivery({
+          address: formData.address,
+          city: formData.city,
+          state: formData.state,
+          pincode: formData.pincode,
+        });
+        setDeliveryResult(check);
+        if (!check.withinRadius && !requestOutOfRadius) {
+          toast.error(
+            `Address is ${check.distanceKm} km away (outside ${check.radiusKm} km radius). Tick "Request Delivery Approval" or switch to Showroom Pickup.`
+          );
+          setIsSubmitting(false);
+          return;
+        }
+      }
 
-    setTimeout(() => {
+      if (deliveryResult && !deliveryResult.withinRadius && !requestOutOfRadius && formData.fulfillmentType === 'delivery') {
+        toast.error('Please tick "Request Out-of-Radius Delivery Approval" or choose Showroom Pickup.');
+        setIsSubmitting(false);
+        return;
+      }
+
+      if (deliveryResult && !deliveryResult.withinRadius) {
+        approvalFlag = requestOutOfRadius;
+      }
+
+      const { order, guestAccessToken } = await placeOrder({
+        customerName: `${formData.firstName} ${formData.lastName}`.trim(),
+        customerEmail: formData.email.trim(),
+        customerPhone: formData.phone.trim(),
+        fulfillmentType: formData.paymentMethod === 'pay_at_store' ? 'pickup' : formData.fulfillmentType,
+        shippingAddress:
+          formData.fulfillmentType === 'pickup' || formData.paymentMethod === 'pay_at_store'
+            ? 'Showroom Pickup — Uttarpara'
+            : `${formData.address}, ${formData.city}, ${formData.state} - ${formData.pincode}`,
+        city: formData.city,
+        state: formData.state,
+        pincode: formData.pincode,
+        requestDeliveryApproval: approvalFlag,
+        paymentMethod: formData.paymentMethod,
+        couponCode: appliedCoupon,
+        items: items.map((i) => ({
+          productId: i.product.id,
+          variantId: i.variantId,
+          selectedColor: i.selectedColor,
+          selectedStorage: i.selectedStorage,
+          quantity: i.quantity,
+        })),
+      });
+
+      try {
+        sessionStorage.setItem(
+          'latest-order',
+          JSON.stringify({ order, guestAccessToken })
+        );
+      } catch {
+        // storage unavailable
+      }
+
       clearCart();
+      toast.success(`Order ${order.orderNumber || order.id} placed!`);
+      navigate(
+        `/order-success?id=${encodeURIComponent(order.id)}&orderNumber=${encodeURIComponent(
+          order.orderNumber || order.id
+        )}&token=${encodeURIComponent(guestAccessToken)}`
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Checkout failed');
+    } finally {
       setIsSubmitting(false);
-      navigate(`/order-success?id=${orderId}`);
-    }, 800);
+    }
   };
+
+  const paymentOptions: Array<{
+    id: Order['paymentMethod'];
+    name: string;
+    desc: string;
+    icon: typeof Smartphone;
+    enabled: boolean;
+  }> = [
+    { id: 'upi', name: 'Instant UPI / QR', desc: '15-min stock lock (Online)', icon: Smartphone, enabled: true },
+    { id: 'card', name: 'Credit / Debit Card', desc: 'Visa, Mastercard, RuPay', icon: CreditCard, enabled: true },
+    {
+      id: 'cod',
+      name: 'Cash On Delivery',
+      desc: 'Pay at doorstep within radius',
+      icon: Building,
+      enabled: checkoutConfig ? checkoutConfig.enableCod : true,
+    },
+    {
+      id: 'pay_at_store',
+      name: 'Pay at Store',
+      desc: 'Reserve now & pay on showroom pickup',
+      icon: Store,
+      enabled: checkoutConfig ? checkoutConfig.enablePayAtStore : true,
+    },
+  ];
 
   return (
     <div className="bg-[#FFFFFF] text-[#252525] min-h-screen py-10 px-4">
       <div className="container-custom">
-
-        {/* Header */}
         <div className="flex items-center gap-3 mb-8 pb-4 border-b border-[#E9E9E9]">
           <Link to="/cart" className="p-2 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] text-[#252525] hover:text-[#B5122A] transition-colors">
             <ArrowLeft className="w-4 h-4" />
           </Link>
-          <h1 className="font-heading text-2xl sm:text-3xl font-extrabold text-[#252525]">
-            Secure Checkout
-          </h1>
+          <div>
+            <h1 className="font-heading text-2xl sm:text-3xl font-extrabold text-[#252525]">
+              Express Checkout
+            </h1>
+            <p className="text-xs text-[#666666] mt-0.5 font-sans">
+              Server-verified totals, 10 km showroom radius check, and atomic stock reservation
+            </p>
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
-
-          {/* LEFT: Shipping & Payment Form */}
+        <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           <div className="lg:col-span-7 space-y-6">
-
-            {/* Step 1: Delivery Info */}
+            {/* Step 1: Fulfillment & Address */}
             <div className="bg-white border border-[#E9E9E9] rounded-[10px] p-6 sm:p-8 space-y-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
               <h2 className="font-heading text-lg font-bold text-[#252525] flex items-center gap-2 pb-3 border-b border-[#EEEEEE]">
-                <Truck className="w-4 h-4 text-[#B5122A]" /> 1. Showroom Delivery Destination
+                <Truck className="w-4 h-4 text-[#B5122A]" /> 1. Customer &amp; Fulfillment
               </h2>
+
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setFormData({ ...formData, fulfillmentType: 'delivery' })}
+                  className={`p-3 rounded-[8px] border text-left font-bold flex items-center gap-2 cursor-pointer transition-all ${
+                    formData.fulfillmentType === 'delivery'
+                      ? 'bg-[#FFF1F2] border-[#B5122A] text-[#B5122A]'
+                      : 'bg-[#FAFAFA] border-[#E9E9E9] text-[#666666]'
+                  }`}
+                >
+                  <Truck className="w-4 h-4 shrink-0" /> Home Delivery (10 km Check)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFormData({ ...formData, fulfillmentType: 'pickup' });
+                    setDeliveryResult(null);
+                  }}
+                  className={`p-3 rounded-[8px] border text-left font-bold flex items-center gap-2 cursor-pointer transition-all ${
+                    formData.fulfillmentType === 'pickup'
+                      ? 'bg-[#FFF1F2] border-[#B5122A] text-[#B5122A]'
+                      : 'bg-[#FAFAFA] border-[#E9E9E9] text-[#666666]'
+                  }`}
+                >
+                  <Store className="w-4 h-4 shrink-0" /> Free Showroom Pickup
+                </button>
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 <div>
@@ -179,9 +351,9 @@ export default function CheckoutPage() {
                     type="text"
                     required
                     value={formData.firstName}
-                    onChange={e => setFormData({ ...formData, firstName: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:bg-white focus:border-[#B5122A] focus:ring-2 focus:ring-[#B5122A]/15 outline-none"
-                    placeholder="e.g. Marcus"
+                    onChange={(e) => setFormData({ ...formData, firstName: e.target.value })}
+                    className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:bg-white focus:border-[#B5122A] outline-none"
+                    placeholder="e.g. Rahul"
                   />
                 </div>
                 <div>
@@ -189,78 +361,146 @@ export default function CheckoutPage() {
                   <input
                     type="text"
                     value={formData.lastName}
-                    onChange={e => setFormData({ ...formData, lastName: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:bg-white focus:border-[#B5122A] focus:ring-2 focus:ring-[#B5122A]/15 outline-none"
-                    placeholder="e.g. Arilius"
+                    onChange={(e) => setFormData({ ...formData, lastName: e.target.value })}
+                    className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:bg-white focus:border-[#B5122A] outline-none"
+                    placeholder="e.g. Sen"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 <div>
-                  <label className="text-[#666666] font-semibold block mb-1">Phone Number (Required for dispatch) *</label>
+                  <label className="text-[#666666] font-semibold block mb-1">Phone Number *</label>
                   <input
                     type="tel"
                     required
                     value={formData.phone}
-                    onChange={e => setFormData({ ...formData, phone: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:bg-white focus:border-[#B5122A] focus:ring-2 focus:ring-[#B5122A]/15 outline-none font-mono"
-                    placeholder="e.g. 09831250575"
+                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                    className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:bg-white focus:border-[#B5122A] outline-none tabular-nums"
+                    placeholder="9831250575"
                   />
                 </div>
                 <div>
-                  <label className="text-[#666666] font-semibold block mb-1">Email (Order Receipt)</label>
+                  <label className="text-[#666666] font-semibold block mb-1">Email (Order Tracking &amp; Receipt) *</label>
                   <input
                     type="email"
+                    required
                     value={formData.email}
-                    onChange={e => setFormData({ ...formData, email: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:bg-white focus:border-[#B5122A] focus:ring-2 focus:ring-[#B5122A]/15 outline-none"
-                    placeholder="marcus@example.com"
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:bg-white focus:border-[#B5122A] outline-none"
+                    placeholder="you@example.com"
                   />
                 </div>
               </div>
 
-              <div className="text-xs">
-                <label className="text-[#666666] font-semibold block mb-1">Delivery Street Address / Showroom Pickup Note *</label>
-                <textarea
-                  required
-                  rows={2}
-                  value={formData.address}
-                  onChange={e => setFormData({ ...formData, address: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:bg-white focus:border-[#B5122A] focus:ring-2 focus:ring-[#B5122A]/15 outline-none"
-                  placeholder="Apartment, building, street, or write 'Store Pickup in Uttarpara'"
-                />
-              </div>
+              {formData.fulfillmentType === 'delivery' && (
+                <>
+                  <div className="text-xs">
+                    <label className="text-[#666666] font-semibold block mb-1">Delivery Street Address *</label>
+                    <textarea
+                      required
+                      rows={2}
+                      value={formData.address}
+                      onChange={(e) => {
+                        setFormData({ ...formData, address: e.target.value });
+                        setDeliveryResult(null);
+                      }}
+                      className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:bg-white focus:border-[#B5122A] outline-none"
+                      placeholder="House/Flat No, Street, Landmark..."
+                    />
+                  </div>
 
-              <div className="grid grid-cols-3 gap-3 text-xs">
-                <div>
-                  <label className="text-[#666666] font-semibold block mb-1">City</label>
-                  <input
-                    type="text"
-                    value={formData.city}
-                    onChange={e => setFormData({ ...formData, city: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:bg-white focus:border-[#B5122A] outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-[#666666] font-semibold block mb-1">State</label>
-                  <input
-                    type="text"
-                    value={formData.state}
-                    onChange={e => setFormData({ ...formData, state: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:bg-white focus:border-[#B5122A] outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-[#666666] font-semibold block mb-1">PIN Code</label>
-                  <input
-                    type="text"
-                    value={formData.pincode}
-                    onChange={e => setFormData({ ...formData, pincode: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:bg-white focus:border-[#B5122A] outline-none font-mono"
-                  />
-                </div>
-              </div>
+                  <div className="grid grid-cols-3 gap-3 text-xs">
+                    <div>
+                      <label className="text-[#666666] font-semibold block mb-1">City</label>
+                      <input
+                        type="text"
+                        value={formData.city}
+                        onChange={(e) => {
+                          setFormData({ ...formData, city: e.target.value });
+                          setDeliveryResult(null);
+                        }}
+                        className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:bg-white focus:border-[#B5122A] outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[#666666] font-semibold block mb-1">State</label>
+                      <input
+                        type="text"
+                        value={formData.state}
+                        onChange={(e) => setFormData({ ...formData, state: e.target.value })}
+                        className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:bg-white focus:border-[#B5122A] outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[#666666] font-semibold block mb-1">PIN Code *</label>
+                      <input
+                        type="text"
+                        required
+                        value={formData.pincode}
+                        onChange={(e) => {
+                          setFormData({ ...formData, pincode: e.target.value });
+                          setDeliveryResult(null);
+                        }}
+                        className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:bg-white focus:border-[#B5122A] outline-none font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Delivery Radius Check Banner */}
+                  <div className="pt-2 flex flex-col gap-3">
+                    <button
+                      type="button"
+                      onClick={() => void handleCheckRadius()}
+                      disabled={checkingRadius}
+                      className="w-fit px-4 py-2 rounded-[6px] bg-[#252525] hover:bg-[#B5122A] text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <MapPin className="w-3.5 h-3.5" />
+                      {checkingRadius ? 'Checking Distance...' : 'Verify Delivery Eligibility (10 km Check)'}
+                    </button>
+
+                    {deliveryResult && (
+                      <div
+                        className={`p-3.5 rounded-[8px] border text-xs space-y-2 ${
+                          deliveryResult.withinRadius
+                            ? 'bg-[#E8F5EC] border-[#198754]/25 text-[#198754]'
+                            : 'bg-[#FFF6E5] border-[#B7791F]/30 text-[#8A5A12]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between font-bold">
+                          <span className="flex items-center gap-1.5">
+                            {deliveryResult.withinRadius ? (
+                              <CheckCircle2 className="w-4 h-4" />
+                            ) : (
+                              <AlertTriangle className="w-4 h-4" />
+                            )}
+                            {deliveryResult.withinRadius
+                              ? `Within ${deliveryResult.radiusKm} km delivery zone (${deliveryResult.distanceKm} km away)`
+                              : `Outside ${deliveryResult.radiusKm} km standard delivery zone (${deliveryResult.distanceKm} km away)`}
+                          </span>
+                        </div>
+                        <p className="text-[11px] opacity-90">{deliveryResult.resolvedAddress}</p>
+
+                        {!deliveryResult.withinRadius && (
+                          <div className="pt-2 border-t border-[#B7791F]/20 flex flex-col gap-2">
+                            <label className="inline-flex items-start gap-2 font-bold text-[#252525] cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={requestOutOfRadius}
+                                onChange={(e) => setRequestOutOfRadius(e.target.checked)}
+                                className="w-4 h-4 mt-0.5 accent-[#B5122A]"
+                              />
+                              <span>
+                                Request Delivery Approval (Owner/Manager will review and confirm dispatch eligibility)
+                              </span>
+                            </label>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Step 2: Payment Method */}
@@ -269,71 +509,87 @@ export default function CheckoutPage() {
                 <CreditCard className="w-4 h-4 text-[#B5122A]" /> 2. Payment Method
               </h2>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                {[
-                  { id: 'upi', name: 'Instant UPI / QR', desc: 'Google Pay, PhonePe, Paytm', icon: Smartphone },
-                  { id: 'card', name: 'Credit / Debit Card', desc: 'Visa, Mastercard, RuPay', icon: CreditCard },
-                  { id: 'cod', name: 'Cash On Delivery', desc: 'Verify before payment', icon: Building },
-                ].map(m => (
-                  <label
-                    key={m.id}
-                    className={`p-4 rounded-[8px] border cursor-pointer transition-all flex flex-col justify-between ${
-                      formData.paymentMethod === m.id
-                        ? 'bg-[#FFF1F2] border-[#B5122A] text-[#252525] ring-1 ring-[#B5122A]/20'
-                        : 'bg-[#FAFAFA] border-[#E9E9E9] text-[#666666] hover:border-[#252525]/30'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-2">
-                      <m.icon className="w-5 h-5 text-[#B5122A]" />
-                      <input
-                        type="radio"
-                        name="paymentMethod"
-                        value={m.id}
-                        checked={formData.paymentMethod === m.id}
-                        onChange={() => setFormData({ ...formData, paymentMethod: m.id as 'upi' | 'card' | 'cod' })}
-                        className="accent-[#B5122A]"
-                      />
-                    </div>
-                    <div>
-                      <p className="font-bold text-xs text-[#252525]">{m.name}</p>
-                      <p className="text-[11px] text-[#666666] mt-0.5">{m.desc}</p>
-                    </div>
-                  </label>
-                ))}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {paymentOptions
+                  .filter((m) => m.enabled)
+                  .map((m) => (
+                    <label
+                      key={m.id}
+                      className={`p-4 rounded-[8px] border cursor-pointer transition-all flex flex-col justify-between ${
+                        formData.paymentMethod === m.id
+                          ? 'bg-[#FFF1F2] border-[#B5122A] text-[#252525] ring-1 ring-[#B5122A]/20'
+                          : 'bg-[#FAFAFA] border-[#E9E9E9] text-[#666666] hover:border-[#252525]/30'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between mb-2">
+                        <m.icon className="w-5 h-5 text-[#B5122A]" />
+                        <input
+                          type="radio"
+                          name="paymentMethod"
+                          value={m.id}
+                          checked={formData.paymentMethod === m.id}
+                          onChange={() =>
+                            setFormData({
+                              ...formData,
+                              paymentMethod: m.id,
+                              ...(m.id === 'pay_at_store' ? { fulfillmentType: 'pickup' } : {}),
+                            })
+                          }
+                          className="accent-[#B5122A]"
+                        />
+                      </div>
+                      <div>
+                        <p className="font-bold text-xs text-[#252525]">{m.name}</p>
+                        <p className="text-[11px] text-[#666666] mt-0.5">{m.desc}</p>
+                      </div>
+                    </label>
+                  ))}
               </div>
             </div>
           </div>
 
-          {/* RIGHT: Order Summary & Coupon Module */}
+          {/* RIGHT: Order Summary */}
           <div className="lg:col-span-5 space-y-6">
             <div className="bg-[#F7F7F7] border border-[#E9E9E9] rounded-[10px] p-6 sm:p-7 sticky top-24 space-y-6">
               <h2 className="font-heading text-lg font-bold text-[#252525] pb-3 border-b border-[#E9E9E9]">
                 Order Review ({items.length} items)
               </h2>
 
-              {/* Items List */}
               <div className="space-y-3 max-h-60 overflow-y-auto scrollbar-hide pr-1">
-                {items.map(item => (
-                  <div key={`${item.product.id}-${item.selectedColor}-${item.selectedStorage}`} className="flex items-center justify-between gap-3 text-xs">
-                    <div className="flex items-center gap-3">
-                      <div className="relative w-12 h-12 rounded-[6px] bg-white border border-[#E9E9E9] overflow-hidden flex-shrink-0 p-1">
-                        <img src={item.product.images[0]?.url || '/products/huawei/mate-70-rs/front.webp'} alt={item.product.name} className="absolute inset-0 w-full h-full object-contain" />
+                {items.map((item) => {
+                  const unitPrice =
+                    serverQuote?.items.find((qi) => qi.productId === item.product.id)?.unitPrice ??
+                    item.product.price;
+                  return (
+                    <div
+                      key={`${item.product.id}-${item.selectedColor}-${item.selectedStorage}`}
+                      className="flex items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="relative w-12 h-12 rounded-[6px] bg-white border border-[#E9E9E9] overflow-hidden flex-shrink-0 p-1">
+                          <img
+                            src={item.product.images?.[0]?.url || '/products/huawei/mate-70-rs/front.webp'}
+                            alt={item.product.name}
+                            className="absolute inset-0 w-full h-full object-contain"
+                          />
+                        </div>
+                        <div>
+                          <p className="font-bold text-[#252525] line-clamp-1">{item.product.name}</p>
+                          <p className="text-[11px] text-[#666666]">
+                            Qty: {item.quantity}{' '}
+                            {item.selectedStorage ? `• ${item.selectedStorage}` : ''}{' '}
+                            {item.selectedColor ? `• ${item.selectedColor}` : ''}
+                          </p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="font-bold text-[#252525] line-clamp-1">{item.product.name}</p>
-                        <p className="text-[11px] text-[#666666]">
-                          Qty: {item.quantity} {item.selectedStorage ? `• ${item.selectedStorage}` : ''} {item.selectedColor ? `• ${item.selectedColor}` : ''}
-                        </p>
-                      </div>
+                      <span className="font-bold text-[#252525] tabular-nums">
+                        ₹{(unitPrice * item.quantity).toLocaleString('en-IN')}
+                      </span>
                     </div>
-                    <span className="font-bold text-[#252525] tabular-nums">
-                      ₹{(item.product.price * item.quantity).toLocaleString('en-IN')}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
-              {/* Coupon Redemption Section */}
               <div className="pt-4 border-t border-[#E9E9E9]">
                 <label className="text-[11px] font-bold uppercase tracking-wider text-[#666666] mb-2 flex items-center gap-1.5">
                   <Tag className="w-3.5 h-3.5 text-[#B5122A]" /> Have a Promotional Code?
@@ -344,13 +600,13 @@ export default function CheckoutPage() {
                     <input
                       type="text"
                       value={couponInput}
-                      onChange={e => setCouponInput(e.target.value.toUpperCase())}
+                      onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
                       placeholder="e.g. WELCOME10, FLAGSHIP5000"
                       className="flex-1 px-3 py-2 bg-white border border-[#E9E9E9] rounded-[6px] text-xs font-mono uppercase text-[#252525] focus:border-[#B5122A] outline-none"
                     />
                     <button
                       type="button"
-                      onClick={handleApplyCoupon}
+                      onClick={(e) => void handleApplyCoupon(e)}
                       className="px-4 py-2 bg-[#252525] hover:bg-[#B5122A] text-xs font-semibold text-white rounded-[6px] transition-colors cursor-pointer"
                     >
                       Apply
@@ -360,13 +616,18 @@ export default function CheckoutPage() {
                   <div className="p-3 rounded-[6px] bg-[#E8F5EC] border border-[#198754]/25 flex items-center justify-between text-xs">
                     <div>
                       <p className="font-mono font-bold text-[#198754] flex items-center gap-1.5">
-                        <CheckCircle2 className="w-4 h-4" /> {appliedCoupon.code}
+                        <CheckCircle2 className="w-4 h-4" /> {appliedCoupon}
                       </p>
-                      <p className="text-[11px] text-[#198754] mt-0.5">Discount: ₹{appliedCoupon.discount.toLocaleString('en-IN')}</p>
+                      <p className="text-[11px] text-[#198754] mt-0.5">
+                        Discount: ₹{discount.toLocaleString('en-IN')}
+                      </p>
                     </div>
                     <button
                       type="button"
-                      onClick={handleRemoveCoupon}
+                      onClick={() => {
+                        setAppliedCoupon(undefined);
+                        setCouponInput('');
+                      }}
                       className="text-[11px] text-[#C62828] hover:underline font-bold cursor-pointer"
                     >
                       Remove
@@ -375,20 +636,29 @@ export default function CheckoutPage() {
                 )}
               </div>
 
-              {/* Cost Summary */}
               <div className="pt-4 border-t border-[#E9E9E9] space-y-2 text-xs">
                 <div className="flex justify-between text-[#666666]">
                   <span>Subtotal</span>
                   <span className="font-bold text-[#252525] tabular-nums">₹{subtotal.toLocaleString('en-IN')}</span>
                 </div>
-                {appliedCoupon && (
+                {discount > 0 && (
                   <div className="flex justify-between text-[#198754]">
-                    <span>Coupon Savings ({appliedCoupon.code})</span>
-                    <span className="font-bold tabular-nums">-₹{appliedCoupon.discount.toLocaleString('en-IN')}</span>
+                    <span>Coupon Savings ({appliedCoupon})</span>
+                    <span className="font-bold tabular-nums">-₹{discount.toLocaleString('en-IN')}</span>
+                  </div>
+                )}
+                {serverQuote && serverQuote.gstRatePercent > 0 && (
+                  <div className="flex justify-between text-[#666666]">
+                    <span>
+                      GST ({serverQuote.gstRatePercent}%{serverQuote.gstInclusive ? ' incl.' : ''})
+                    </span>
+                    <span className="font-medium text-[#252525] tabular-nums">
+                      ₹{serverQuote.gstAmount.toLocaleString('en-IN')}
+                    </span>
                   </div>
                 )}
                 <div className="flex justify-between text-[#666666]">
-                  <span>Insured Express Delivery</span>
+                  <span>{formData.fulfillmentType === 'pickup' ? 'Showroom Pickup' : 'Insured Express Delivery'}</span>
                   <span className="text-[#198754] font-bold tabular-nums">{shipping === 0 ? 'FREE' : `₹${shipping}`}</span>
                 </div>
                 <div className="pt-3 border-t border-[#E9E9E9] flex justify-between items-baseline">
@@ -409,13 +679,12 @@ export default function CheckoutPage() {
 
               <div className="text-[11px] text-[#666666] text-center space-y-1">
                 <p className="flex items-center justify-center gap-1.5 text-[#252525] font-medium">
-                  <Lock className="w-3.5 h-3.5 text-[#B5122A]" /> 256-Bit SSL Encrypted Transaction
+                  <Lock className="w-3.5 h-3.5 text-[#B5122A]" /> Authoritative Server Checkout
                 </p>
-                <p>Authentic factory-sealed shipment from Uttarpara showroom.</p>
+                <p>No account required — guests receive an encrypted tracking link.</p>
               </div>
             </div>
           </div>
-
         </form>
       </div>
     </div>
