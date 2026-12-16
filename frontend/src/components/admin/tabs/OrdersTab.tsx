@@ -302,9 +302,22 @@ export default function OrdersTab({ searchTerm: globalSearch }: OrdersTabProps) 
                       </td>
 
                       <td className="py-3 px-4">
-                        <span className="text-[10px] font-bold uppercase text-[#666666]">
+                        <span className="text-[10px] font-bold uppercase text-[#666666] block">
                           {o.paymentMethod}
                         </span>
+                        {o.paymentStatus && (
+                          <span
+                            className={`text-[9px] font-extrabold uppercase ${
+                              o.paymentStatus === 'paid'
+                                ? 'text-[#198754]'
+                                : o.paymentStatus === 'failed' || o.paymentStatus === 'refunded'
+                                ? 'text-[#C62828]'
+                                : 'text-[#B7791F]'
+                            }`}
+                          >
+                            {o.paymentStatus}
+                          </span>
+                        )}
                       </td>
 
                       <td className="py-3 px-4">

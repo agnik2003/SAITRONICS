@@ -80,8 +80,10 @@ function OrderSuccessContent() {
         {order && (
           <>
             <div className="flex justify-between text-[#666666]">
-              <span className="uppercase tracking-wider text-[10px] font-semibold">Status</span>
-              <span className="font-bold uppercase text-[#B5122A]">{order.status.replace(/_/g, ' ')}</span>
+              <span className="uppercase tracking-wider text-[10px] font-semibold">Status &amp; Payment</span>
+              <span className="font-bold uppercase text-[#B5122A]">
+                {order.status.replace(/_/g, ' ')} {order.paymentStatus ? `(${order.paymentStatus})` : ''}
+              </span>
             </div>
             <div className="flex justify-between text-[#666666]">
               <span className="uppercase tracking-wider text-[10px] font-semibold">Customer Name</span>

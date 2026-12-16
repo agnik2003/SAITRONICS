@@ -5,6 +5,9 @@ import { apiRequest } from '@/lib/api';
 export interface CheckoutConfig {
   enableCod: boolean;
   enablePayAtStore: boolean;
+  razorpayConfigured: boolean;
+  razorpayMode: 'razorpay' | 'mock';
+  razorpayKeyId: string;
   reservationTtlMinutes: number;
   deliveryRadiusKm: number;
   gst: {
@@ -105,6 +108,35 @@ interface OrderStore {
     }>;
   }) => Promise<{ order: Order; guestAccessToken: string }>;
 
+  createRazorpayOrder: (
+    orderId: string,
+    guestToken?: string
+  ) => Promise<{
+    orderId: string;
+    orderNumber: string;
+    razorpayOrderId: string;
+    amountPaise: number;
+    currency: string;
+    keyId: string;
+    mode: 'razorpay' | 'mock';
+    reservationExpiresAt?: string;
+    supportedMethods: Array<'upi' | 'card' | 'netbanking' | 'wallet'>;
+  }>;
+  verifyRazorpayPayment: (payload: {
+    orderId: string;
+    razorpayOrderId: string;
+    razorpayPaymentId: string;
+    razorpaySignature: string;
+    method?: 'upi' | 'card' | 'netbanking' | 'wallet';
+    guestToken?: string;
+  }) => Promise<{ order: Order; alreadyProcessed: boolean }>;
+  completeMockPayment: (
+    orderId: string,
+    method: 'upi' | 'card' | 'netbanking' | 'wallet',
+    guestToken?: string
+  ) => Promise<{ order: Order; alreadyProcessed: boolean }>;
+  failPayment: (orderId: string, reason?: string, guestToken?: string) => Promise<Order>;
+
   fetchMyOrders: () => Promise<Order[]>;
   trackGuestOrder: (orderNumber: string, token: string) => Promise<Order>;
   cancelOrder: (orderId: string, reason?: string, guestToken?: string) => Promise<Order>;
@@ -161,6 +193,63 @@ export const useOrderStore = create<OrderStore>((set) => ({
     });
     set((state) => ({ orders: [data.order, ...state.orders] }));
     return data;
+  },
+
+  createRazorpayOrder: async (orderId, guestToken) => {
+    const { data } = await apiRequest<{
+      orderId: string;
+      orderNumber: string;
+      razorpayOrderId: string;
+      amountPaise: number;
+      currency: string;
+      keyId: string;
+      mode: 'razorpay' | 'mock';
+      reservationExpiresAt?: string;
+      supportedMethods: Array<'upi' | 'card' | 'netbanking' | 'wallet'>;
+    }>('/payments/razorpay/create-order', {
+      method: 'POST',
+      body: JSON.stringify({ orderId, guestToken }),
+    });
+    return data;
+  },
+
+  verifyRazorpayPayment: async (payload) => {
+    const { data } = await apiRequest<{ order: Order; alreadyProcessed: boolean }>(
+      '/payments/razorpay/verify',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+    set((state) => ({
+      orders: state.orders.map((o) => (o.id === payload.orderId ? data.order : o)),
+    }));
+    return data;
+  },
+
+  completeMockPayment: async (orderId, method, guestToken) => {
+    const { data } = await apiRequest<{ order: Order; alreadyProcessed: boolean }>(
+      '/payments/razorpay/mock-complete',
+      {
+        method: 'POST',
+        body: JSON.stringify({ orderId, method, guestToken }),
+      }
+    );
+    set((state) => ({
+      orders: state.orders.map((o) => (o.id === orderId ? data.order : o)),
+    }));
+    return data;
+  },
+
+  failPayment: async (orderId, reason, guestToken) => {
+    const { data } = await apiRequest<{ order: Order }>('/payments/razorpay/fail', {
+      method: 'POST',
+      body: JSON.stringify({ orderId, reason, guestToken }),
+    });
+    set((state) => ({
+      orders: state.orders.map((o) => (o.id === orderId ? data.order : o)),
+    }));
+    return data.order;
   },
 
   fetchMyOrders: async () => {

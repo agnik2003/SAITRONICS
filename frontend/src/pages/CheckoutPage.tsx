@@ -7,6 +7,8 @@ import {
   CreditCard,
   Smartphone,
   Building,
+  Building2,
+  Wallet,
   Tag,
   CheckCircle2,
   MapPin,
@@ -22,6 +24,8 @@ import {
   useOrderStore,
 } from '@/store/orderStore';
 import { useAuthStore } from '@/store/authStore';
+import { getRazorpayConstructor, loadRazorpayCheckoutScript } from '@/lib/razorpay';
+import RazorpayPaymentModal from '@/components/checkout/RazorpayPaymentModal';
 import { Order } from '@/types';
 
 export default function CheckoutPage() {
@@ -36,6 +40,9 @@ export default function CheckoutPage() {
     quoteCart,
     checkDelivery,
     placeOrder,
+    createRazorpayOrder,
+    verifyRazorpayPayment,
+    failPayment,
   } = useOrderStore();
 
   const [formData, setFormData] = useState({
@@ -61,6 +68,13 @@ export default function CheckoutPage() {
   );
   const [serverQuote, setServerQuote] = useState<ServerCartQuote | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [mockGatewayState, setMockGatewayState] = useState<{
+    order: Order;
+    razorpayOrderId: string;
+    amountPaise: number;
+    guestAccessToken: string;
+    method: 'upi' | 'card' | 'netbanking' | 'wallet';
+  } | null>(null);
 
   useEffect(() => {
     void fetchCheckoutConfig().catch(() => {});
@@ -243,22 +257,105 @@ export default function CheckoutPage() {
         })),
       });
 
-      try {
-        sessionStorage.setItem(
-          'latest-order',
-          JSON.stringify({ order, guestAccessToken })
+      const goToSuccess = (finalOrder: Order, token: string) => {
+        try {
+          sessionStorage.setItem(
+            'latest-order',
+            JSON.stringify({ order: finalOrder, guestAccessToken: token })
+          );
+        } catch {
+          // storage unavailable
+        }
+        clearCart();
+        navigate(
+          `/order-success?id=${encodeURIComponent(finalOrder.id)}&orderNumber=${encodeURIComponent(
+            finalOrder.orderNumber || finalOrder.id
+          )}&token=${encodeURIComponent(token)}`
         );
-      } catch {
-        // storage unavailable
+      };
+
+      if (order.status === 'pending_payment') {
+        const paymentInit = await createRazorpayOrder(order.id, guestAccessToken);
+        const onlineMethod =
+          formData.paymentMethod === 'card' ||
+          formData.paymentMethod === 'netbanking' ||
+          formData.paymentMethod === 'wallet'
+            ? formData.paymentMethod
+            : 'upi';
+
+        if (paymentInit.mode === 'razorpay') {
+          const loaded = await loadRazorpayCheckoutScript();
+          const RazorpayCtor = getRazorpayConstructor();
+          if (!loaded || !RazorpayCtor) {
+            toast.error('Razorpay Checkout failed to load; complete payment from My Orders.');
+            goToSuccess(order, guestAccessToken);
+            return;
+          }
+
+          const rzp = new RazorpayCtor({
+            key: paymentInit.keyId,
+            amount: paymentInit.amountPaise,
+            currency: paymentInit.currency,
+            name: 'Saitronics Electronics',
+            description: `Order ${order.orderNumber || order.id}`,
+            order_id: paymentInit.razorpayOrderId,
+            prefill: {
+              name: order.customerName,
+              email: order.customerEmail,
+              contact: order.customerPhone,
+            },
+            theme: { color: '#B5122A' },
+            handler: async (rsp) => {
+              try {
+                const verified = await verifyRazorpayPayment({
+                  orderId: order.id,
+                  razorpayOrderId: rsp.razorpay_order_id,
+                  razorpayPaymentId: rsp.razorpay_payment_id,
+                  razorpaySignature: rsp.razorpay_signature,
+                  method: onlineMethod,
+                  guestToken: guestAccessToken,
+                });
+                toast.success('Payment verified and order confirmed!');
+                goToSuccess(verified.order, guestAccessToken);
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : 'Payment signature check failed');
+              }
+            },
+            modal: {
+              ondismiss: () => {
+                toast('Stock remains reserved for 15 minutes — you can complete payment under My Orders.');
+                goToSuccess(order, guestAccessToken);
+              },
+            },
+          });
+
+          rzp.on('payment.failed', (failureEvt) => {
+            void failPayment(
+              order.id,
+              failureEvt.error?.description || 'Razorpay payment failed',
+              guestAccessToken
+            )
+              .then(() => toast.error('Payment failed — reserved stock released'))
+              .catch(() => {});
+          });
+
+          rzp.open();
+          return;
+        }
+
+        // Mock Gateway Simulator when Razorpay keys are unconfigured in .env
+        setMockGatewayState({
+          order,
+          razorpayOrderId: paymentInit.razorpayOrderId,
+          amountPaise: paymentInit.amountPaise,
+          guestAccessToken,
+          method: onlineMethod,
+        });
+        return;
       }
 
-      clearCart();
       toast.success(`Order ${order.orderNumber || order.id} placed!`);
-      navigate(
-        `/order-success?id=${encodeURIComponent(order.id)}&orderNumber=${encodeURIComponent(
-          order.orderNumber || order.id
-        )}&token=${encodeURIComponent(guestAccessToken)}`
-      );
+      goToSuccess(order, guestAccessToken);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Checkout failed');
     } finally {
@@ -273,8 +370,10 @@ export default function CheckoutPage() {
     icon: typeof Smartphone;
     enabled: boolean;
   }> = [
-    { id: 'upi', name: 'Instant UPI / QR', desc: '15-min stock lock (Online)', icon: Smartphone, enabled: true },
+    { id: 'upi', name: 'Instant UPI / QR', desc: 'Google Pay, PhonePe, BHIM (15m hold)', icon: Smartphone, enabled: true },
     { id: 'card', name: 'Credit / Debit Card', desc: 'Visa, Mastercard, RuPay', icon: CreditCard, enabled: true },
+    { id: 'netbanking', name: 'Net Banking', desc: 'All major Indian banks', icon: Building2, enabled: true },
+    { id: 'wallet', name: 'Digital Wallets', desc: 'Paytm, Amazon Pay, Mobikwik', icon: Wallet, enabled: true },
     {
       id: 'cod',
       name: 'Cash On Delivery',
@@ -687,6 +786,57 @@ export default function CheckoutPage() {
           </div>
         </form>
       </div>
+
+      {mockGatewayState && (
+        <RazorpayPaymentModal
+          isOpen
+          order={mockGatewayState.order}
+          razorpayOrderId={mockGatewayState.razorpayOrderId}
+          amountPaise={mockGatewayState.amountPaise}
+          initialMethod={mockGatewayState.method}
+          guestToken={mockGatewayState.guestAccessToken}
+          onSuccess={(paidOrder) => {
+            const token = mockGatewayState.guestAccessToken;
+            setMockGatewayState(null);
+            try {
+              sessionStorage.setItem(
+                'latest-order',
+                JSON.stringify({ order: paidOrder, guestAccessToken: token })
+              );
+            } catch {
+              // ignore storage errors
+            }
+            clearCart();
+            navigate(
+              `/order-success?id=${encodeURIComponent(paidOrder.id)}&orderNumber=${encodeURIComponent(
+                paidOrder.orderNumber || paidOrder.id
+              )}&token=${encodeURIComponent(token)}`
+            );
+          }}
+          onFailed={() => {
+            setMockGatewayState(null);
+          }}
+          onDefer={() => {
+            const ord = mockGatewayState.order;
+            const token = mockGatewayState.guestAccessToken;
+            setMockGatewayState(null);
+            try {
+              sessionStorage.setItem(
+                'latest-order',
+                JSON.stringify({ order: ord, guestAccessToken: token })
+              );
+            } catch {
+              // ignore storage errors
+            }
+            clearCart();
+            navigate(
+              `/order-success?id=${encodeURIComponent(ord.id)}&orderNumber=${encodeURIComponent(
+                ord.orderNumber || ord.id
+              )}&token=${encodeURIComponent(token)}`
+            );
+          }}
+        />
+      )}
     </div>
   );
 }

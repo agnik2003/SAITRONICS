@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Package, ArrowLeft, Phone, Truck, AlertTriangle, RotateCcw, Search, XCircle } from 'lucide-react';
+import { Package, ArrowLeft, Phone, Truck, AlertTriangle, RotateCcw, Search, XCircle, CreditCard } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useOrderStore } from '@/store/orderStore';
 import { useAuthStore } from '@/store/authStore';
 import { useStoreSettingsStore } from '@/store/storeSettingsStore';
+import { getRazorpayConstructor, loadRazorpayCheckoutScript } from '@/lib/razorpay';
+import RazorpayPaymentModal from '@/components/checkout/RazorpayPaymentModal';
 import { CartItem, Order } from '@/types';
 
 const CANCELLABLE_STATUSES = new Set([
@@ -25,6 +27,9 @@ export default function MyOrdersPage() {
     trackGuestOrder,
     cancelOrder,
     requestReturn,
+    createRazorpayOrder,
+    verifyRazorpayPayment,
+    failPayment,
   } = useOrderStore();
   const settings = useStoreSettingsStore((state) => state.settings);
 
@@ -35,6 +40,12 @@ export default function MyOrdersPage() {
 
   const [returnTargetId, setReturnTargetId] = useState<string | null>(null);
   const [returnReason, setReturnReason] = useState('');
+  const [payModalState, setPayModalState] = useState<{
+    order: Order;
+    razorpayOrderId: string;
+    amountPaise: number;
+    guestToken?: string;
+  } | null>(null);
 
   useEffect(() => {
     if (authUser) {
@@ -82,6 +93,61 @@ export default function MyOrdersPage() {
       toast.success('Order cancelled');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not cancel order');
+    }
+  };
+
+  const handlePayNow = async (order: Order, guestToken?: string) => {
+    try {
+      const init = await createRazorpayOrder(order.id, guestToken);
+      if (init.mode === 'razorpay') {
+        const loaded = await loadRazorpayCheckoutScript();
+        const RazorpayCtor = getRazorpayConstructor();
+        if (!loaded || !RazorpayCtor) {
+          toast.error('Razorpay Checkout failed to load');
+          return;
+        }
+        const rzp = new RazorpayCtor({
+          key: init.keyId,
+          amount: init.amountPaise,
+          currency: init.currency,
+          name: 'Saitronics Electronics',
+          description: `Order ${order.orderNumber || order.id}`,
+          order_id: init.razorpayOrderId,
+          prefill: {
+            name: order.customerName,
+            email: order.customerEmail,
+            contact: order.customerPhone,
+          },
+          theme: { color: '#B5122A' },
+          handler: async (rsp) => {
+            const verified = await verifyRazorpayPayment({
+              orderId: order.id,
+              razorpayOrderId: rsp.razorpay_order_id,
+              razorpayPaymentId: rsp.razorpay_payment_id,
+              razorpaySignature: rsp.razorpay_signature,
+              guestToken,
+            });
+            if (trackedGuestOrder?.id === order.id) setTrackedGuestOrder(verified.order);
+            toast.success('Payment verified cleanly!');
+          },
+        });
+        rzp.on('payment.failed', (evt) => {
+          void failPayment(order.id, evt.error?.description, guestToken).then((updated) => {
+            if (trackedGuestOrder?.id === order.id) setTrackedGuestOrder(updated);
+          });
+        });
+        rzp.open();
+        return;
+      }
+
+      setPayModalState({
+        order,
+        razorpayOrderId: init.razorpayOrderId,
+        amountPaise: init.amountPaise,
+        guestToken,
+      });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Unable to start payment');
     }
   };
 
@@ -221,6 +287,11 @@ export default function MyOrdersPage() {
                       </div>
                       <p className="text-xs text-[#666666] mt-1.5 font-sans">
                         Placed on {order.date} • Payment: {order.paymentMethod?.replace(/_/g, ' ').toUpperCase()}
+                        {order.paymentStatus && (
+                          <span className="ml-2 font-bold uppercase text-[#252525]">
+                            ({order.paymentStatus})
+                          </span>
+                        )}
                         {order.couponCode && (
                           <span className="text-[#198754] ml-2 font-mono font-semibold">
                             ({order.couponCode} applied)
@@ -329,6 +400,15 @@ export default function MyOrdersPage() {
                     </span>
 
                     <div className="flex flex-wrap items-center gap-3">
+                      {order.status === 'pending_payment' && order.paymentStatus !== 'paid' && (
+                        <button
+                          type="button"
+                          onClick={() => void handlePayNow(order, guestTk)}
+                          className="px-3 py-1.5 rounded-[6px] bg-[#B5122A] hover:bg-[#8F1024] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <CreditCard className="w-3.5 h-3.5" /> Complete Payment
+                        </button>
+                      )}
                       {CANCELLABLE_STATUSES.has(order.status) && (
                         <button
                           type="button"
@@ -393,6 +473,25 @@ export default function MyOrdersPage() {
           </div>
         )}
       </div>
+
+      {payModalState && (
+        <RazorpayPaymentModal
+          isOpen
+          order={payModalState.order}
+          razorpayOrderId={payModalState.razorpayOrderId}
+          amountPaise={payModalState.amountPaise}
+          guestToken={payModalState.guestToken}
+          onSuccess={(paidOrder) => {
+            if (trackedGuestOrder?.id === paidOrder.id) setTrackedGuestOrder(paidOrder);
+            setPayModalState(null);
+          }}
+          onFailed={(failedOrder) => {
+            if (trackedGuestOrder?.id === failedOrder.id) setTrackedGuestOrder(failedOrder);
+            setPayModalState(null);
+          }}
+          onDefer={() => setPayModalState(null)}
+        />
+      )}
     </div>
   );
 }
