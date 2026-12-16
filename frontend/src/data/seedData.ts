@@ -4,12 +4,6 @@ import {
 } from '@/types';
 import { products as baseProducts } from './products';
 
-// Default Demo Credentials
-export const DEFAULT_ADMIN_ID =
-  import.meta.env.VITE_ADMIN_ID || import.meta.env.NEXT_PUBLIC_ADMIN_ID || 'saitronics';
-export const DEFAULT_ADMIN_PASSWORD =
-  import.meta.env.VITE_ADMIN_PASSWORD || import.meta.env.NEXT_PUBLIC_ADMIN_PASSWORD || 'saitronics';
-
 // Expand base products to 25 verified flagship devices
 export const seedProducts: Product[] = [
   ...baseProducts.map(p => ({
@@ -1011,8 +1005,6 @@ export const seedStoreSettings: StoreSettings = {
   currencyCode: 'INR',
   defaultLowStockThreshold: 5,
   orderIdPrefix: 'ST-',
-  adminId: DEFAULT_ADMIN_ID,
-  adminPassword: DEFAULT_ADMIN_PASSWORD,
   socialLinks: {
     facebook: 'https://facebook.com/saitronics',
     instagram: 'https://instagram.com/saitronics',

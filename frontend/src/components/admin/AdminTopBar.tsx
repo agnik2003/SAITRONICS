@@ -28,7 +28,7 @@ export default function AdminTopBar({
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  const { username, logout } = useAdminSessionStore();
+  const { user, logout } = useAdminSessionStore();
   const orders = useOrderStore((state) => state.orders);
   const markAsRead = useOrderStore((state) => state.markAsRead);
   const products = useProductStore((state) => state.products);
@@ -61,11 +61,12 @@ export default function AdminTopBar({
     reviews: { title: 'Customer Experience & Reviews', subtitle: 'Moderate user reviews and rating distributions' },
     content: { title: 'Storefront Homepage Curator', subtitle: 'Hero banners, announcement bar, and featured collections' },
     reports: { title: 'Analytics & Financial Reports', subtitle: 'Category yields, brand performance, and inventory valuation' },
+    staff: { title: 'Staff & Role Management', subtitle: 'Create and manage Manager and Order Staff accounts' },
     settings: { title: 'System & Storefront Settings', subtitle: 'Showroom coordinates, hours, policies, and data backup tools' },
   };
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     toast.success('Logged out of Saitronics admin portal.');
   };
 
@@ -228,10 +229,10 @@ export default function AdminTopBar({
         <div className="flex items-center gap-2 pl-2 border-l border-[#E9E9E9]">
           <div className="hidden sm:block text-right">
             <span className="text-xs font-bold text-[#252525] block">
-              {username || 'saitronics'}
+              {user?.name || 'Staff Member'}
             </span>
             <span className="text-[10px] text-[#198754] font-semibold block uppercase">
-              Showroom Admin
+              {user?.role ? user.role.replace('_', ' ') : 'Staff'}
             </span>
           </div>
 

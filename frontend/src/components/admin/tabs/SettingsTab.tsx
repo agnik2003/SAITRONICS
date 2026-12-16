@@ -2,14 +2,12 @@ import React, { useState } from 'react';
 import {
   Settings,
   Store,
-  Key,
   RotateCcw,
   Download,
   Upload,
   Trash2,
   Save,
-  AlertTriangle,
-  ShieldCheck
+  AlertTriangle
 } from 'lucide-react';
 import { useStoreSettingsStore } from '@/store/storeSettingsStore';
 import { useOrderStore } from '@/store/orderStore';
@@ -39,8 +37,6 @@ export default function SettingsTab() {
   const [hours, setHours] = useState(settings.hours);
   const [orderIdPrefix, setOrderIdPrefix] = useState(settings.orderIdPrefix);
   const [lowStockThreshold, setLowStockThreshold] = useState(settings.defaultLowStockThreshold);
-  const [adminId, setAdminId] = useState(settings.adminId);
-  const [adminPassword, setAdminPassword] = useState(settings.adminPassword);
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,9 +49,7 @@ export default function SettingsTab() {
       city: city.trim(),
       hours: hours.trim(),
       orderIdPrefix: orderIdPrefix.trim() || 'SAIT',
-      defaultLowStockThreshold: Number(lowStockThreshold) || 5,
-      adminId: adminId.trim() || 'saitronics',
-      adminPassword: adminPassword.trim() || 'saitronics'
+      defaultLowStockThreshold: Number(lowStockThreshold) || 5
     });
     toast.success('Showroom & portal settings saved');
   };
@@ -194,33 +188,18 @@ export default function SettingsTab() {
           </div>
         </div>
 
-        {/* Credentials Column */}
+        {/* Save Settings Card */}
         <div className="space-y-4">
           <div className="p-5 rounded-[10px] bg-white border border-[#E9E9E9] space-y-4">
-            <div className="flex items-center gap-2 pb-3 border-b border-[#EEEEEE]">
-              <Key className="w-4 h-4 text-[#B5122A]" />
-              <h2 className="text-sm font-bold text-[#252525]">Admin Access Credentials</h2>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Admin ID</label>
-              <input type="text" value={adminId} onChange={(e) => setAdminId(e.target.value)} className="w-full px-3.5 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white" />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666666] mb-1">Passcode</label>
-              <input type="text" value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} className="w-full px-3.5 py-2.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] text-sm text-[#252525] focus:outline-none focus:border-[#B5122A] focus:bg-white" />
-            </div>
-
-            <div className="p-3 rounded-[8px] bg-[#E8F5EC] border border-[#198754]/20 flex items-start gap-2.5">
-              <ShieldCheck className="w-4 h-4 text-[#198754] shrink-0 mt-0.5" />
-              <p className="text-[11px] text-[#198754] leading-relaxed">
-                Changes sync immediately with the portal sign-in screen in local browser storage.
-              </p>
-            </div>
-
+            <h2 className="text-sm font-bold text-[#252525] pb-3 border-b border-[#EEEEEE]">
+              Publish Configuration
+            </h2>
+            <p className="text-xs text-[#666666] leading-relaxed">
+              Staff accounts and roles are managed by the Owner under the <strong>Staff &amp; Roles</strong> tab.
+            </p>
             <button
               type="submit"
-              className="w-full py-2.5 rounded-[8px] bg-[#B5122A] hover:bg-[#8F1024] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+              className="w-full py-2.5 rounded-[8px] bg-[#B5122A] hover:bg-[#8F1024] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <Save className="w-4 h-4" />
               Save All Settings

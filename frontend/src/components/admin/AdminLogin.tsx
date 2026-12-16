@@ -1,38 +1,28 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Lock, User, ArrowRight, AlertCircle, CheckCircle2, ArrowLeft } from 'lucide-react';
+import { Lock, Mail, ArrowRight, AlertCircle, ArrowLeft } from 'lucide-react';
 import { useAdminSessionStore } from '@/store/adminSessionStore';
 import SaitronicsLogo from '@/components/ui/SaitronicsLogo';
 import toast from 'react-hot-toast';
 
 export default function AdminLogin() {
-  const [adminId, setAdminId] = useState('');
+  const { login, isLoading } = useAdminSessionStore();
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const login = useAdminSessionStore((state) => state.login);
-
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
     setError(null);
 
-    setTimeout(() => {
-      const success = login(adminId.trim(), password.trim());
-      if (success) {
-        toast.success('Admin authentication verified. Access granted.');
-      } else {
-        setError('Invalid administrative credentials. Use demo credentials.');
-        toast.error('Authentication failed');
-      }
-      setIsLoading(false);
-    }, 400);
-  };
-
-  const handleUseDemo = () => {
-    setAdminId('saitronics');
-    setPassword('saitronics');
+    try {
+      await login(email.trim(), password);
+      toast.success('Staff authentication verified. Access granted.');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Authentication failed';
+      setError(message);
+      toast.error(message);
+    }
   };
 
   return (
@@ -51,7 +41,7 @@ export default function AdminLogin() {
         </div>
 
         {/* Login Panel */}
-        <div className="bg-white border border-[#E9E9E9] rounded-[10px] p-7 sm:p-8 shadow-[0_8px_24px_rgba(0,0,0,0.05)]">
+        <div className="bg-white border border-[#E9E9E9] rounded-[10px] p-6 sm:p-8 shadow-[0_8px_24px_rgba(0,0,0,0.05)]">
           <form onSubmit={handleLogin} className="space-y-5">
             {error && (
               <div className="flex items-center gap-2.5 p-3.5 rounded-[8px] bg-[#FDECEC] border border-[#C62828]/25 text-[#C62828] text-xs font-medium">
@@ -62,18 +52,19 @@ export default function AdminLogin() {
 
             <div>
               <label className="block text-[11px] font-bold tracking-wider text-[#666666] uppercase mb-2">
-                Administrator Identifier
+                Staff Email Address
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#858585]">
-                  <User className="w-4 h-4" />
+                  <Mail className="w-4 h-4" />
                 </div>
                 <input
-                  type="text"
-                  value={adminId}
-                  onChange={(e) => setAdminId(e.target.value)}
-                  placeholder="Enter admin ID"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="staff@saitronics.com"
                   required
+                  autoComplete="email"
                   autoFocus
                   className="w-full bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] pl-10 pr-4 py-3 text-sm text-[#252525] placeholder-[#858585] focus:bg-white focus:outline-none focus:border-[#B5122A] focus:ring-2 focus:ring-[#B5122A]/15 transition-all"
                 />
@@ -82,7 +73,7 @@ export default function AdminLogin() {
 
             <div>
               <label className="block text-[11px] font-bold tracking-wider text-[#666666] uppercase mb-2">
-                Secure Passcode
+                Password
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#858585]">
@@ -92,8 +83,9 @@ export default function AdminLogin() {
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter passcode"
+                  placeholder="Enter password"
                   required
+                  autoComplete="current-password"
                   className="w-full bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] pl-10 pr-4 py-3 text-sm text-[#252525] placeholder-[#858585] focus:bg-white focus:outline-none focus:border-[#B5122A] focus:ring-2 focus:ring-[#B5122A]/15 transition-all"
                 />
               </div>
@@ -108,36 +100,12 @@ export default function AdminLogin() {
                 <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
               ) : (
                 <>
-                  <span>Authenticate Session</span>
+                  <span>Sign In to Portal</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
             </button>
           </form>
-
-          {/* Discreet Demo Credential Hint */}
-          <div className="mt-6 pt-5 border-t border-[#EEEEEE] text-center">
-            <div className="flex items-center justify-center gap-1.5 text-xs text-[#666666] mb-2.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#198754]" />
-              <span>Demo access: admin / credentials pre-configured</span>
-            </div>
-            <button
-              type="button"
-              onClick={handleUseDemo}
-              className="group inline-flex items-center gap-2 px-3.5 py-1.5 rounded-[6px] bg-[#F7F7F7] hover:bg-[#FFF1F2] border border-[#E9E9E9] hover:border-[#B5122A]/30 text-xs text-[#252525] transition-all cursor-pointer"
-            >
-              <span className="font-mono font-semibold text-[#252525] group-hover:text-[#B5122A] transition-colors">
-                saitronics
-              </span>
-              <span className="text-[#858585]">/</span>
-              <span className="font-mono font-semibold text-[#252525] group-hover:text-[#B5122A] transition-colors">
-                saitronics
-              </span>
-              <span className="text-[10px] text-[#666666] ml-1 uppercase tracking-wider font-semibold">
-                (Click to autofill)
-              </span>
-            </button>
-          </div>
         </div>
 
         <div className="mt-5 text-center">

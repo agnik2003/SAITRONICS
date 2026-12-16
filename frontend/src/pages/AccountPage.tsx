@@ -1,26 +1,38 @@
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Package, Heart, MapPin, Phone, LogOut, Store } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useAuthStore } from '@/store/authStore';
 
 export default function AccountPage() {
   const navigate = useNavigate();
-  const [user, setUser] = useState({ name: 'Darina V.', email: 'darina@saitronics.com', role: 'customer' });
+  const { user, isInitialized, isLoading, fetchMe, logout } = useAuthStore();
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem('saitronics-user');
-      if (stored) setUser(JSON.parse(stored));
-    } catch {
-      // ignore
+    if (!isInitialized) {
+      void fetchMe();
     }
-  }, []);
+  }, [isInitialized, fetchMe]);
 
-  const handleLogout = () => {
-    localStorage.removeItem('saitronics-user');
+  useEffect(() => {
+    if (isInitialized && !isLoading && !user) {
+      navigate('/login', { replace: true });
+    }
+  }, [isInitialized, isLoading, user, navigate]);
+
+  const handleLogout = async () => {
+    await logout();
     toast.success('Logged out successfully');
     navigate('/');
   };
+
+  if (!isInitialized || !user) {
+    return (
+      <div className="bg-[#FFFFFF] text-[#666666] min-h-[60vh] flex items-center justify-center text-xs">
+        Verifying your account session...
+      </div>
+    );
+  }
 
   return (
     <div className="bg-[#FFFFFF] text-[#252525] min-h-screen py-8 sm:py-10 px-4">
@@ -30,15 +42,15 @@ export default function AccountPage() {
         <div className="bg-[#F7F7F7] border border-[#E9E9E9] border-l-4 border-l-[#B5122A] rounded-[10px] py-5 px-6 sm:px-7 mb-6 sm:mb-8 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-4 text-center sm:text-left">
             <div className="w-12 h-12 rounded-[8px] bg-[#B5122A] flex items-center justify-center text-lg font-heading font-black text-white shadow-sm shrink-0">
-              {user.name.charAt(0)}
+              {user.name.charAt(0).toUpperCase()}
             </div>
             <div>
-              <div className="flex items-center gap-2 justify-center sm:justify-start">
+              <div className="flex items-center gap-2 justify-center sm:justify-start flex-wrap">
                 <h1 className="font-heading text-lg sm:text-xl font-bold text-[#252525]">
                   {user.name}
                 </h1>
                 <span className="px-2 py-0.5 rounded-[5px] text-[10px] font-bold uppercase tracking-wider bg-[#FFF1F2] text-[#B5122A] border border-[#B5122A]/20">
-                  Member
+                  {user.role.replace('_', ' ')}
                 </span>
               </div>
               <p className="text-xs text-[#666666] mt-0.5 font-sans">{user.email}</p>

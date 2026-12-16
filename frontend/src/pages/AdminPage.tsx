@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAdminSessionStore } from '@/store/adminSessionStore';
 import { useProductStore } from '@/store/productStore';
 import { Product } from '@/types';
@@ -19,10 +19,11 @@ import CouponsTab from '@/components/admin/tabs/CouponsTab';
 import ReviewsTab from '@/components/admin/tabs/ReviewsTab';
 import WebContentTab from '@/components/admin/tabs/WebContentTab';
 import ReportsTab from '@/components/admin/tabs/ReportsTab';
+import StaffTab from '@/components/admin/tabs/StaffTab';
 import SettingsTab from '@/components/admin/tabs/SettingsTab';
 
 export default function AdminPage() {
-  const isAuthenticated = useAdminSessionStore((state) => state.isAuthenticated);
+  const { isAuthenticated, isInitialized, user, fetchSession } = useAdminSessionStore();
   const addProduct = useProductStore((state) => state.addProduct);
   const updateProduct = useProductStore((state) => state.updateProduct);
 
@@ -32,6 +33,18 @@ export default function AdminPage() {
 
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+
+  useEffect(() => {
+    void fetchSession();
+  }, [fetchSession]);
+
+  if (!isInitialized) {
+    return (
+      <div className="min-h-screen bg-[#F7F7F7] flex items-center justify-center text-xs text-[#666666]">
+        Verifying staff session...
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     return <AdminLogin />;
@@ -109,6 +122,8 @@ export default function AdminPage() {
           {activeTab === 'content' && <WebContentTab />}
 
           {activeTab === 'reports' && <ReportsTab />}
+
+          {activeTab === 'staff' && user?.role === 'owner' && <StaffTab />}
 
           {activeTab === 'settings' && <SettingsTab />}
         </main>

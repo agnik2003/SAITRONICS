@@ -3,11 +3,12 @@ import { Link } from 'react-router-dom';
 import {
   LayoutDashboard, Package, Layers, Bookmark, Warehouse,
   ShoppingBag, Users, Ticket, MessageSquare, Globe,
-  BarChart3, Settings, X, ExternalLink
+  BarChart3, Settings, ShieldCheck, X, ExternalLink
 } from 'lucide-react';
 import { useProductStore } from '@/store/productStore';
 import { useOrderStore } from '@/store/orderStore';
 import { useReviewStore } from '@/store/reviewStore';
+import { useAdminSessionStore } from '@/store/adminSessionStore';
 import SaitronicsLogo from '@/components/ui/SaitronicsLogo';
 
 export type AdminTab =
@@ -22,6 +23,7 @@ export type AdminTab =
   | 'reviews'
   | 'content'
   | 'reports'
+  | 'staff'
   | 'settings';
 
 interface AdminSidebarProps {
@@ -40,6 +42,7 @@ export default function AdminSidebar({
   const products = useProductStore((state) => state.products);
   const orders = useOrderStore((state) => state.orders);
   const reviews = useReviewStore((state) => state.reviews);
+  const currentUser = useAdminSessionStore((state) => state.user);
 
   const lowStockCount = products.filter(
     (p) => p.status === 'published' && p.stockCount <= (p.lowStockThreshold || 5)
@@ -60,6 +63,9 @@ export default function AdminSidebar({
     { id: 'reviews', label: 'Reviews', icon: MessageSquare, badge: pendingReviewsCount > 0 ? pendingReviewsCount : undefined, badgeColor: 'bg-[#EAF3FA] text-[#2874A6] border border-[#2874A6]/25' },
     { id: 'content', label: 'Website Content', icon: Globe },
     { id: 'reports', label: 'Reports', icon: BarChart3 },
+    ...(currentUser?.role === 'owner'
+      ? [{ id: 'staff' as AdminTab, label: 'Staff & Roles', icon: ShieldCheck }]
+      : []),
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 

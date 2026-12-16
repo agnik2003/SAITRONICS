@@ -1,59 +1,83 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
-import { AdminSession } from '@/types';
-import { registerStoreForSync } from './syncEngine';
-import { DEFAULT_ADMIN_ID, DEFAULT_ADMIN_PASSWORD } from '@/data/seedData';
+import { AdminSession, AuthUser, UserRole } from '@/types';
+import { apiRequest } from '@/lib/api';
+
+const STAFF_ROLES: UserRole[] = ['owner', 'manager', 'order_staff'];
 
 interface AdminSessionStore extends AdminSession {
-  login: (idInput: string, passwordInput: string, currentExpectedId?: string, currentExpectedPassword?: string) => boolean;
-  logout: () => void;
+  isLoading: boolean;
+  isInitialized: boolean;
+  fetchSession: () => Promise<AuthUser | null>;
+  login: (email: string, password: string) => Promise<AuthUser>;
+  logout: () => Promise<void>;
 }
 
-const STORAGE_KEY = 'saitronics-admin-session';
+export const useAdminSessionStore = create<AdminSessionStore>((set) => ({
+  isAuthenticated: false,
+  user: null,
+  isLoading: false,
+  isInitialized: false,
 
-export const useAdminSessionStore = create<AdminSessionStore>()(
-  persist(
-    (set) => ({
-      isAuthenticated: false,
-      username: null,
-      loginTimestamp: null,
-
-      login: (idInput, passwordInput, expectedId, expectedPassword) => {
-        const targetId = (expectedId || DEFAULT_ADMIN_ID).trim().toLowerCase();
-        const targetPassword = (expectedPassword || DEFAULT_ADMIN_PASSWORD).trim();
-
-        if (idInput.trim().toLowerCase() === targetId && passwordInput.trim() === targetPassword) {
-          set({
-            isAuthenticated: true,
-            username: idInput.trim(),
-            loginTimestamp: new Date().toISOString()
-          });
-          return true;
-        }
-        return false;
-      },
-
-      logout: () => {
+  fetchSession: async () => {
+    set({ isLoading: true });
+    try {
+      const { data } = await apiRequest<{ user: AuthUser }>('/auth/me');
+      if (data.user && STAFF_ROLES.includes(data.user.role)) {
         set({
-          isAuthenticated: false,
-          username: null,
-          loginTimestamp: null
+          isAuthenticated: true,
+          user: data.user,
+          isLoading: false,
+          isInitialized: true,
         });
+        return data.user;
       }
-    }),
-    {
-      name: STORAGE_KEY,
-      version: 1,
-      migrate: (persistedState: any) => {
-        if (!persistedState || typeof persistedState !== 'object') {
-          return { isAuthenticated: false, username: null, loginTimestamp: null };
-        }
-        return persistedState;
-      }
+      set({
+        isAuthenticated: false,
+        user: null,
+        isLoading: false,
+        isInitialized: true,
+      });
+      return null;
+    } catch {
+      set({
+        isAuthenticated: false,
+        user: null,
+        isLoading: false,
+        isInitialized: true,
+      });
+      return null;
     }
-  )
-);
+  },
 
-if (typeof window !== 'undefined') {
-  registerStoreForSync(STORAGE_KEY, () => useAdminSessionStore.persist.rehydrate());
-}
+  login: async (email, password) => {
+    set({ isLoading: true });
+    try {
+      const { data } = await apiRequest<{ user: AuthUser }>('/admin/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+      });
+      set({
+        isAuthenticated: true,
+        user: data.user,
+        isLoading: false,
+        isInitialized: true,
+      });
+      return data.user;
+    } catch (err) {
+      set({ isLoading: false });
+      throw err;
+    }
+  },
+
+  logout: async () => {
+    try {
+      await apiRequest('/admin/auth/logout', { method: 'POST' });
+    } finally {
+      set({
+        isAuthenticated: false,
+        user: null,
+        isInitialized: true,
+      });
+    }
+  },
+}));

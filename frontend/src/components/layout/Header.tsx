@@ -7,6 +7,7 @@ import {
 import { useCartStore } from '@/store/cartStore';
 import { useWishlistStore } from '@/store/wishlistStore';
 import { useSiteContentStore } from '@/store/siteContentStore';
+import { useAuthStore } from '@/store/authStore';
 import SaitronicsLogo from '@/components/ui/SaitronicsLogo';
 import MobileMenu from './MobileMenu';
 
@@ -60,6 +61,7 @@ export default function Header() {
 
   const cartCount = useCartStore(state => state.items.reduce((acc, i) => acc + i.quantity, 0));
   const wishlistCount = useWishlistStore(state => state.items.length);
+  const authUser = useAuthStore((state) => state.user);
 
   // Smart Headroom Navbar: Hides smoothly on scroll down, reveals on scroll up
   useEffect(() => {
@@ -285,8 +287,19 @@ export default function Header() {
                   <div className="bg-white border border-[#E9E9E9] rounded-[10px] shadow-[0_16px_40px_rgba(0,0,0,0.08)] p-2">
                     <div className="px-3 py-2 border-b border-[#EEEEEE] mb-1">
                       <span className="text-[10px] text-[#858585] uppercase tracking-wider block font-bold">Account</span>
-                      <span className="text-xs font-bold text-[#252525]">Saitronics Member</span>
+                      <span className="text-xs font-bold text-[#252525] truncate block">
+                        {authUser ? authUser.name : 'Guest Visitor'}
+                      </span>
                     </div>
+                    {!authUser && (
+                      <Link
+                        to="/login"
+                        onClick={() => setIsAccountOpen(false)}
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-[8px] text-xs font-bold text-[#B5122A] hover:bg-[#FFF1F2] transition-colors"
+                      >
+                        <User className="w-4 h-4 text-[#B5122A]" /> Sign In / Register
+                      </Link>
+                    )}
                     <Link
                       to="/my-orders"
                       onClick={() => setIsAccountOpen(false)}

@@ -281,8 +281,6 @@ export interface StoreSettings {
   currencyCode: string;
   defaultLowStockThreshold: number;
   orderIdPrefix: string;
-  adminId: string;
-  adminPassword: string;
   socialLinks: {
     facebook?: string;
     instagram?: string;
@@ -291,8 +289,20 @@ export interface StoreSettings {
   };
 }
 
+export type UserRole = 'customer' | 'owner' | 'manager' | 'order_staff';
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  role: UserRole;
+  isActive: boolean;
+  createdAt?: string;
+  lastLoginAt?: string;
+}
+
 export interface AdminSession {
   isAuthenticated: boolean;
-  username: string | null;
-  loginTimestamp: string | null;
+  user: AuthUser | null;
 }

@@ -14,6 +14,8 @@ import CheckoutPage from '@/pages/CheckoutPage';
 import AccountPage from '@/pages/AccountPage';
 import LoginPage from '@/pages/LoginPage';
 import RegisterPage from '@/pages/RegisterPage';
+import ForgotPasswordPage from '@/pages/ForgotPasswordPage';
+import ResetPasswordPage from '@/pages/ResetPasswordPage';
 import MyOrdersPage from '@/pages/MyOrdersPage';
 import OrderSuccessPage from '@/pages/OrderSuccessPage';
 import WishlistPage from '@/pages/WishlistPage';
@@ -54,6 +56,8 @@ export default function App() {
             <Route path="/account" element={<AccountPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/my-orders" element={<MyOrdersPage />} />
             <Route path="/order-success" element={<OrderSuccessPage />} />
             <Route path="/wishlist" element={<WishlistPage />} />

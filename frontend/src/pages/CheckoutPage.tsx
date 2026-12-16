@@ -136,7 +136,9 @@ export default function CheckoutPage() {
 
     try {
       sessionStorage.setItem('latest-order', JSON.stringify(newOrder));
-    } catch {}
+    } catch {
+      // storage unavailable
+    }
 
     setTimeout(() => {
       clearCart();
