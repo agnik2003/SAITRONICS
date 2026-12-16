@@ -3,19 +3,24 @@ import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { env } from './config/env';
-import { apiRateLimiter } from './middleware/rateLimiter';
+import { csrfProtection } from './middleware/csrf';
+import { createApiRateLimiter } from './middleware/rateLimiter';
 import { sanitizeRequest } from './middleware/sanitize';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
-import apiRoutes from './routes';
+import { ApiRouterOptions, createApiRouter } from './routes';
 
 export interface RequestWithRawBody extends Request {
   rawBody?: Buffer;
 }
 
+export interface CreateAppOptions extends ApiRouterOptions {
+  apiMax?: number;
+}
+
 /**
  * Builds and configures the Express application instance.
  */
-export function createApp(): Express {
+export function createApp(options: CreateAppOptions = {}): Express {
   const app = express();
 
   app.set('trust proxy', 1);
@@ -51,8 +56,13 @@ export function createApp(): Express {
   app.use(cookieParser());
 
   app.use(sanitizeRequest);
-  app.use('/api', apiRateLimiter);
+  app.use('/api', createApiRateLimiter(options.apiMax));
+  app.use('/api', csrfProtection);
 
+  const apiRoutes = createApiRouter({
+    loginMax: options.loginMax,
+    resetMax: options.resetMax,
+  });
   app.use('/api/v1', apiRoutes);
   app.use('/api', apiRoutes);
 

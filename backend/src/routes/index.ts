@@ -1,8 +1,25 @@
 import { Router } from 'express';
+import { getCsrfToken } from '../controllers/auth.controller';
+import { asyncHandler } from '../utils/asyncHandler';
+import { createAdminRouter } from './admin.routes';
+import { createAuthRouter } from './auth.routes';
 import healthRoutes from './health.routes';
 
-const router = Router();
+export interface ApiRouterOptions {
+  loginMax?: number;
+  resetMax?: number;
+}
 
-router.use('/health', healthRoutes);
+export function createApiRouter(options: ApiRouterOptions = {}): Router {
+  const router = Router();
 
-export default router;
+  router.get('/csrf-token', asyncHandler(getCsrfToken));
+  router.use('/health', healthRoutes);
+  router.use(
+    '/auth',
+    createAuthRouter({ loginMax: options.loginMax, resetMax: options.resetMax })
+  );
+  router.use('/admin', createAdminRouter({ loginMax: options.loginMax }));
+
+  return router;
+}

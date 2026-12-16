@@ -1,12 +1,18 @@
 import { createApp } from './app';
 import { connectDB, disconnectDB } from './config/db';
 import { env } from './config/env';
+import { seedOwnerFromEnv } from './seed/seedOwner';
 
 async function bootstrap(): Promise<void> {
   process.env.TZ = env.TZ;
 
   await connectDB(env.MONGODB_URI);
   console.log(`[Saitronics API] Connected to MongoDB`);
+
+  const seeded = await seedOwnerFromEnv();
+  if (seeded) {
+    console.log(`[Saitronics API] Super Admin (Owner) seeded from .env`);
+  }
 
   const app = createApp();
   const server = app.listen(env.PORT, () => {
