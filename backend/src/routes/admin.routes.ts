@@ -55,6 +55,11 @@ import {
   removeReview,
 } from '../controllers/review.controller';
 import {
+  getAdminRecommendationConfig,
+  resetAdminRecommendationConfig,
+  updateAdminRecommendationConfig,
+} from '../controllers/recommendation.controller';
+import {
   createAdminCoupon,
   deleteAdminCoupon,
   getAdminCoupons,
@@ -111,6 +116,7 @@ import {
   moderateReviewSchema,
   reviewIdParamsSchema,
 } from '../validators/review.validator';
+import { updateRecommendationConfigSchema } from '../validators/recommendation.validator';
 import {
   adminUpdateOrderMetaSchema,
   adminUpdateOrderStatusSchema,
@@ -510,6 +516,27 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     requireAuth,
     requireRoles('owner', 'manager'),
     asyncHandler(exportStockReportCsv)
+  );
+
+  // Help Me Choose Recommendations Config (Owner & Manager mutate; all staff read)
+  router.get(
+    '/recommendations/config',
+    requireAuth,
+    requireRoles('owner', 'manager', 'order_staff'),
+    asyncHandler(getAdminRecommendationConfig)
+  );
+  router.patch(
+    '/recommendations/config',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    validate({ body: updateRecommendationConfigSchema }),
+    asyncHandler(updateAdminRecommendationConfig)
+  );
+  router.post(
+    '/recommendations/reset',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    asyncHandler(resetAdminRecommendationConfig)
   );
 
   return router;

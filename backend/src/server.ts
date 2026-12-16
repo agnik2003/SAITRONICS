@@ -5,6 +5,7 @@ import { seedCatalogIfEmpty } from './seed/seedCatalog';
 import { seedCmsIfEmpty } from './seed/seedCms';
 import { seedCouponsIfEmpty } from './seed/seedCoupons';
 import { seedOwnerFromEnv } from './seed/seedOwner';
+import { seedRecommendationsIfEmpty } from './seed/seedRecommendations';
 import { seedReviewsIfEmpty } from './seed/seedReviews';
 
 async function bootstrap(): Promise<void> {
@@ -36,6 +37,11 @@ async function bootstrap(): Promise<void> {
   const reviewSeed = await seedReviewsIfEmpty();
   if (reviewSeed.seeded) {
     console.log(`[Saitronics API] Seeded ${reviewSeed.count} initial product reviews`);
+  }
+
+  const recommendationSeed = await seedRecommendationsIfEmpty();
+  if (recommendationSeed.seeded) {
+    console.log(`[Saitronics API] Initialized Help Me Choose recommendation rules & questions`);
   }
 
   const app = createApp();
