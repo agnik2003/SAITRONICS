@@ -7,7 +7,8 @@ import {
   Phone,
   MapPin,
   Award,
-  ArrowRight
+  ArrowRight,
+  Sparkles,
 } from 'lucide-react';
 import ProductCard from '@/components/ui/ProductCard';
 import HeroCinematic from '@/components/home/HeroCinematic';
@@ -424,6 +425,31 @@ export default function HomePage() {
           </div>
         </section>
       )}
+
+      {/* 8B. HELP ME CHOOSE WIZARD BANNER */}
+      <section className="py-12 px-4 bg-[#FAFAFA] border-t border-[#E9E9E9]">
+        <div className="container-custom">
+          <div className="rounded-[16px] bg-white border border-[#E9E9E9] p-6 sm:p-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6 shadow-[0_2px_10px_rgba(0,0,0,0.03)]">
+            <div className="space-y-2 max-w-2xl">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-[#B5122A]">
+                <Sparkles className="w-3.5 h-3.5" /> Personalized Hardware Advisor
+              </span>
+              <h2 className="font-heading text-2xl sm:text-3xl font-black text-[#252525] tracking-tight">
+                Not sure which flagship fits you best?
+              </h2>
+              <p className="text-xs sm:text-sm text-[#666666] leading-relaxed">
+                Answer 5 quick questions on budget, camera optics, gaming power, and battery endurance. We score only verified in-stock hardware with transparent reasons.
+              </p>
+            </div>
+            <Link
+              to="/help-me-choose"
+              className="btn-primary px-6 py-3.5 text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 shrink-0"
+            >
+              Launch Help Me Choose <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+        </div>
+      </section>
 
       {/* 9. UTTARPARA SHOWROOM EXPERIENCE */}
       {sec.showroom && (

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   LayoutDashboard, Package, Layers, Bookmark, Warehouse,
   ShoppingBag, Users, Ticket, MessageSquare, Globe,
-  BarChart3, Settings, ShieldCheck, X, ExternalLink
+  BarChart3, Settings, ShieldCheck, Sparkles, X, ExternalLink
 } from 'lucide-react';
 import { useProductStore } from '@/store/productStore';
 import { useOrderStore } from '@/store/orderStore';
@@ -22,6 +22,7 @@ export type AdminTab =
   | 'coupons'
   | 'reviews'
   | 'content'
+  | 'recommendations'
   | 'reports'
   | 'staff'
   | 'settings';
@@ -62,6 +63,7 @@ export default function AdminSidebar({
     { id: 'coupons', label: 'Coupons', icon: Ticket },
     { id: 'reviews', label: 'Reviews', icon: MessageSquare, badge: pendingReviewsCount > 0 ? pendingReviewsCount : undefined, badgeColor: 'bg-[#EAF3FA] text-[#2874A6] border border-[#2874A6]/25' },
     { id: 'content', label: 'Website Content', icon: Globe },
+    { id: 'recommendations', label: 'Help Me Choose', icon: Sparkles },
     { id: 'reports', label: 'Reports', icon: BarChart3 },
     ...(currentUser?.role === 'owner'
       ? [{ id: 'staff' as AdminTab, label: 'Staff & Roles', icon: ShieldCheck }]

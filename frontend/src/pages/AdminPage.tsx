@@ -25,6 +25,7 @@ import CustomersTab from '@/components/admin/tabs/CustomersTab';
 import CouponsTab from '@/components/admin/tabs/CouponsTab';
 import ReviewsTab from '@/components/admin/tabs/ReviewsTab';
 import WebContentTab from '@/components/admin/tabs/WebContentTab';
+import RecommendationsTab from '@/components/admin/tabs/RecommendationsTab';
 import ReportsTab from '@/components/admin/tabs/ReportsTab';
 import StaffTab from '@/components/admin/tabs/StaffTab';
 import SettingsTab from '@/components/admin/tabs/SettingsTab';
@@ -161,6 +162,8 @@ export default function AdminPage() {
           {activeTab === 'reviews' && <ReviewsTab />}
 
           {activeTab === 'content' && <WebContentTab />}
+
+          {activeTab === 'recommendations' && <RecommendationsTab />}
 
           {activeTab === 'reports' && <ReportsTab />}
 

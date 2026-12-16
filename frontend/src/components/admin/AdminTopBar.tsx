@@ -60,6 +60,7 @@ export default function AdminTopBar({
     coupons: { title: 'Promotional Engine & Coupons', subtitle: 'Create discount codes, limits, and checkout incentives' },
     reviews: { title: 'Customer Experience & Reviews', subtitle: 'Moderate user reviews and rating distributions' },
     content: { title: 'Storefront Homepage Curator', subtitle: 'Hero banners, announcement bar, and featured collections' },
+    recommendations: { title: 'Help Me Choose Advisor', subtitle: 'Tune recommendation weights, questions, and ML fallback timeout' },
     reports: { title: 'Analytics & Financial Reports', subtitle: 'Category yields, brand performance, and inventory valuation' },
     staff: { title: 'Staff & Role Management', subtitle: 'Create and manage Manager and Order Staff accounts' },
     settings: { title: 'System & Storefront Settings', subtitle: 'Showroom coordinates, hours, policies, and data backup tools' },

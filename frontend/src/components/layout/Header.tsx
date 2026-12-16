@@ -29,6 +29,7 @@ const navigationLinks = [
   { name: 'Audio', href: '/category/audio' },
   { name: 'Accessories', href: '/category/accessories' },
   { name: 'All Products', href: '/products' },
+  { name: 'Help Me Choose', href: '/help-me-choose' },
   { name: 'Compare', href: '/compare' },
   { name: 'Contact', href: '/contact' },
 ];
