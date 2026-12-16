@@ -34,7 +34,15 @@ export interface DeliveryCheckResponse {
   lat: number;
   lng: number;
   resolvedAddress: string;
+  addressComponents?: {
+    streetAddress?: string;
+    city?: string;
+    state?: string;
+    pincode?: string;
+  };
   geocodeSource: string;
+  googleMapsConfigured?: boolean;
+  googleMapsUrl?: string;
   canRequestDelivery: boolean;
 }
 

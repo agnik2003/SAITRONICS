@@ -12,6 +12,8 @@ import {
   Tag,
   CheckCircle2,
   MapPin,
+  LocateFixed,
+  ExternalLink,
   Store,
   AlertTriangle,
 } from 'lucide-react';
@@ -59,7 +61,9 @@ export default function CheckoutPage() {
   });
 
   const [deliveryResult, setDeliveryResult] = useState<DeliveryCheckResponse | null>(null);
+  const [liveCoords, setLiveCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [checkingRadius, setCheckingRadius] = useState(false);
+  const [locatingGps, setLocatingGps] = useState(false);
   const [requestOutOfRadius, setRequestOutOfRadius] = useState(false);
 
   const [couponInput, setCouponInput] = useState(searchParams.get('coupon') || '');
@@ -146,8 +150,8 @@ export default function CheckoutPage() {
   }
 
   const handleCheckRadius = async () => {
-    if (!formData.pincode && !formData.address) {
-      toast.error('Enter your street address and pincode first');
+    if (!formData.pincode && !formData.address && !liveCoords) {
+      toast.error('Enter your street address and pincode or use Live GPS first');
       return;
     }
     setCheckingRadius(true);
@@ -157,6 +161,8 @@ export default function CheckoutPage() {
         city: formData.city,
         state: formData.state,
         pincode: formData.pincode,
+        lat: liveCoords?.lat,
+        lng: liveCoords?.lng,
       });
       setDeliveryResult(res);
       if (res.withinRadius) {
@@ -170,6 +176,68 @@ export default function CheckoutPage() {
     } finally {
       setCheckingRadius(false);
     }
+  };
+
+  const handleUseLiveLocation = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      toast.error('Live GPS geolocation is not supported in this browser');
+      return;
+    }
+
+    setLocatingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const lat = Number(position.coords.latitude.toFixed(6));
+        const lng = Number(position.coords.longitude.toFixed(6));
+        setLiveCoords({ lat, lng });
+
+        void checkDelivery({ lat, lng })
+          .then((res) => {
+            setDeliveryResult(res);
+            setFormData((prev) => ({
+              ...prev,
+              address:
+                res.addressComponents?.streetAddress ||
+                (res.resolvedAddress && !res.resolvedAddress.startsWith('Live GPS')
+                  ? res.resolvedAddress
+                  : prev.address || `GPS Pin (${lat}, ${lng})`),
+              city: res.addressComponents?.city || prev.city,
+              state: res.addressComponents?.state || prev.state,
+              pincode: res.addressComponents?.pincode || prev.pincode,
+            }));
+
+            if (res.withinRadius) {
+              setRequestOutOfRadius(false);
+              toast.success(
+                `Live location verified! ${res.distanceKm} km from showroom (within ${res.radiusKm} km)`
+              );
+            } else {
+              toast(
+                `Live location is ${res.distanceKm} km away (outside ${res.radiusKm} km radius)`
+              );
+            }
+          })
+          .catch((err) => {
+            toast.error(
+              err instanceof Error ? err.message : 'Unable to check live GPS delivery distance'
+            );
+          })
+          .finally(() => {
+            setLocatingGps(false);
+          });
+      },
+      (geoErr) => {
+        setLocatingGps(false);
+        if (geoErr.code === geoErr.PERMISSION_DENIED) {
+          toast.error('Location permission denied. Enable browser location access or enter address manually.');
+        } else if (geoErr.code === geoErr.TIMEOUT) {
+          toast.error('GPS location request timed out. Please try again or enter your pincode.');
+        } else {
+          toast.error('Unable to detect live GPS location.');
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
   };
 
   const handleApplyCoupon = async (e: React.FormEvent) => {
@@ -206,14 +274,18 @@ export default function CheckoutPage() {
     setIsSubmitting(true);
     try {
       let approvalFlag = requestOutOfRadius;
-      if (formData.fulfillmentType === 'delivery' && !deliveryResult) {
+      let activeCheck = deliveryResult;
+      if (formData.fulfillmentType === 'delivery' && !activeCheck) {
         const check = await checkDelivery({
           address: formData.address,
           city: formData.city,
           state: formData.state,
           pincode: formData.pincode,
+          lat: liveCoords?.lat,
+          lng: liveCoords?.lng,
         });
         setDeliveryResult(check);
+        activeCheck = check;
         if (!check.withinRadius && !requestOutOfRadius) {
           toast.error(
             `Address is ${check.distanceKm} km away (outside ${check.radiusKm} km radius). Tick "Request Delivery Approval" or switch to Showroom Pickup.`
@@ -223,13 +295,13 @@ export default function CheckoutPage() {
         }
       }
 
-      if (deliveryResult && !deliveryResult.withinRadius && !requestOutOfRadius && formData.fulfillmentType === 'delivery') {
+      if (activeCheck && !activeCheck.withinRadius && !requestOutOfRadius && formData.fulfillmentType === 'delivery') {
         toast.error('Please tick "Request Out-of-Radius Delivery Approval" or choose Showroom Pickup.');
         setIsSubmitting(false);
         return;
       }
 
-      if (deliveryResult && !deliveryResult.withinRadius) {
+      if (activeCheck && !activeCheck.withinRadius) {
         approvalFlag = requestOutOfRadius;
       }
 
@@ -245,6 +317,8 @@ export default function CheckoutPage() {
         city: formData.city,
         state: formData.state,
         pincode: formData.pincode,
+        lat: liveCoords?.lat ?? activeCheck?.lat,
+        lng: liveCoords?.lng ?? activeCheck?.lng,
         requestDeliveryApproval: approvalFlag,
         paymentMethod: formData.paymentMethod,
         couponCode: appliedCoupon,
@@ -502,6 +576,7 @@ export default function CheckoutPage() {
                       value={formData.address}
                       onChange={(e) => {
                         setFormData({ ...formData, address: e.target.value });
+                        setLiveCoords(null);
                         setDeliveryResult(null);
                       }}
                       className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:bg-white focus:border-[#B5122A] outline-none"
@@ -517,6 +592,7 @@ export default function CheckoutPage() {
                         value={formData.city}
                         onChange={(e) => {
                           setFormData({ ...formData, city: e.target.value });
+                          setLiveCoords(null);
                           setDeliveryResult(null);
                         }}
                         className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:bg-white focus:border-[#B5122A] outline-none"
@@ -539,6 +615,7 @@ export default function CheckoutPage() {
                         value={formData.pincode}
                         onChange={(e) => {
                           setFormData({ ...formData, pincode: e.target.value });
+                          setLiveCoords(null);
                           setDeliveryResult(null);
                         }}
                         className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:bg-white focus:border-[#B5122A] outline-none font-mono"
@@ -546,27 +623,39 @@ export default function CheckoutPage() {
                     </div>
                   </div>
 
-                  {/* Delivery Radius Check Banner */}
+                  {/* Delivery Radius Check & Live Google Maps Location */}
                   <div className="pt-2 flex flex-col gap-3">
-                    <button
-                      type="button"
-                      onClick={() => void handleCheckRadius()}
-                      disabled={checkingRadius}
-                      className="w-fit px-4 py-2 rounded-[6px] bg-[#252525] hover:bg-[#B5122A] text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      <MapPin className="w-3.5 h-3.5" />
-                      {checkingRadius ? 'Checking Distance...' : 'Verify Delivery Eligibility (10 km Check)'}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={handleUseLiveLocation}
+                        disabled={locatingGps || checkingRadius}
+                        className="px-4 py-2 rounded-[6px] bg-[#B5122A] hover:bg-[#8F1024] disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <LocateFixed className="w-3.5 h-3.5" />
+                        {locatingGps ? 'Detecting Live GPS...' : 'Use Live GPS Location'}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void handleCheckRadius()}
+                        disabled={checkingRadius || locatingGps}
+                        className="px-4 py-2 rounded-[6px] bg-[#252525] hover:bg-[#444444] disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <MapPin className="w-3.5 h-3.5" />
+                        {checkingRadius ? 'Checking Distance...' : 'Verify Delivery Eligibility (10 km Check)'}
+                      </button>
+                    </div>
 
                     {deliveryResult && (
                       <div
-                        className={`p-3.5 rounded-[8px] border text-xs space-y-2 ${
+                        className={`p-3.5 rounded-[8px] border text-xs space-y-2.5 ${
                           deliveryResult.withinRadius
                             ? 'bg-[#E8F5EC] border-[#198754]/25 text-[#198754]'
                             : 'bg-[#FFF6E5] border-[#B7791F]/30 text-[#8A5A12]'
                         }`}
                       >
-                        <div className="flex items-center justify-between font-bold">
+                        <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
                           <span className="flex items-center gap-1.5">
                             {deliveryResult.withinRadius ? (
                               <CheckCircle2 className="w-4 h-4" />
@@ -577,8 +666,37 @@ export default function CheckoutPage() {
                               ? `Within ${deliveryResult.radiusKm} km delivery zone (${deliveryResult.distanceKm} km away)`
                               : `Outside ${deliveryResult.radiusKm} km standard delivery zone (${deliveryResult.distanceKm} km away)`}
                           </span>
+                          <span className="text-[10px] font-mono uppercase opacity-75">
+                            via {deliveryResult.geocodeSource}
+                          </span>
                         </div>
                         <p className="text-[11px] opacity-90">{deliveryResult.resolvedAddress}</p>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <span className="font-mono opacity-80">
+                            Coordinates: {deliveryResult.lat.toFixed(5)}, {deliveryResult.lng.toFixed(5)}
+                          </span>
+                          {deliveryResult.googleMapsUrl && (
+                            <a
+                              href={deliveryResult.googleMapsUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-bold underline hover:opacity-80"
+                            >
+                              View Route on Google Maps <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </div>
+
+                        <div className="rounded-[6px] overflow-hidden border border-black/10 bg-white h-40">
+                          <iframe
+                            title="Delivery Location Pin on Google Maps"
+                            src={`https://maps.google.com/maps?q=${deliveryResult.lat},${deliveryResult.lng}&z=15&output=embed`}
+                            className="w-full h-full border-0"
+                            loading="lazy"
+                            referrerPolicy="no-referrer-when-downgrade"
+                          />
+                        </div>
 
                         {!deliveryResult.withinRadius && (
                           <div className="pt-2 border-t border-[#B7791F]/20 flex flex-col gap-2">
