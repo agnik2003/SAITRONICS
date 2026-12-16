@@ -44,7 +44,7 @@ The admin portal is pre-configured with demo credentials for seamless client rev
 
 ## Tech Stack
 
-* **Framework**: Next.js 14 (App Router)
+* **Framework**: Vite + React Router
 * **Library**: React 18
 * **Language**: TypeScript
 * **Styling**: Tailwind CSS

@@ -1,7 +1,4 @@
-'use client';
-
 import React, { useState } from 'react';
-import Image from 'next/image';
 import {
   Search, Download, Printer, ChevronRight, X
 } from 'lucide-react';
@@ -396,12 +393,10 @@ export default function OrdersTab({ searchTerm: globalSearch }: OrdersTabProps) 
                     >
                       <div className="flex items-center gap-3">
                         <div className="relative w-10 h-10 rounded-[6px] bg-white border border-[#E9E9E9] overflow-hidden shrink-0 flex items-center justify-center">
-                          <Image
+                          <img
                             src={it.product.images[0]?.url || '/products/apple/iphone-15-pro-max/front.webp'}
                             alt={it.product.name}
-                            fill
-                            className="object-contain p-1"
-                            unoptimized
+                            className="absolute inset-0 w-full h-full object-contain p-1"
                           />
                         </div>
                         <div>

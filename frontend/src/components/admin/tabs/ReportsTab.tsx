@@ -1,5 +1,3 @@
-'use client';
-
 import React, { useMemo } from 'react';
 import {
   BarChart3,
@@ -184,7 +182,7 @@ export default function ReportsTab() {
             <IndianRupee className="w-4 h-4 text-[#B5122A]" />
           </div>
           <p className="text-2xl font-display font-bold text-[#252525] mt-2">
-            ₹{metrics.totalRevenue.toLocaleString('en-IN')}
+            â‚¹{metrics.totalRevenue.toLocaleString('en-IN')}
           </p>
           <p className="text-[11px] text-[#198754] mt-1 font-medium">
             Across {metrics.validOrdersCount} active orders
@@ -197,7 +195,7 @@ export default function ReportsTab() {
             <TrendingUp className="w-4 h-4 text-[#2874A6]" />
           </div>
           <p className="text-2xl font-display font-bold text-[#252525] mt-2">
-            ₹{metrics.avgOrderValue.toLocaleString('en-IN')}
+            â‚¹{metrics.avgOrderValue.toLocaleString('en-IN')}
           </p>
           <p className="text-[11px] text-[#666666] mt-1">Excludes cancelled orders</p>
         </div>
@@ -219,7 +217,7 @@ export default function ReportsTab() {
             <Package className="w-4 h-4 text-[#B7791F]" />
           </div>
           <p className="text-2xl font-display font-bold text-[#252525] mt-2">
-            ₹{metrics.inventoryValuation.toLocaleString('en-IN')}
+            â‚¹{metrics.inventoryValuation.toLocaleString('en-IN')}
           </p>
           <p className="text-[11px] text-[#666666] mt-1">Current warehouse retail value</p>
         </div>
@@ -235,7 +233,7 @@ export default function ReportsTab() {
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-[#252525] capitalize">{row.name}</span>
                   <span className="text-[#666666]">
-                    ₹{row.revenue.toLocaleString('en-IN')} ({row.percent}%)
+                    â‚¹{row.revenue.toLocaleString('en-IN')} ({row.percent}%)
                   </span>
                 </div>
                 <div className="w-full h-2 rounded-full bg-[#F1F1F1] overflow-hidden">
@@ -260,7 +258,7 @@ export default function ReportsTab() {
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-[#252525]">{row.name}</span>
                     <span className="text-[#666666]">
-                      ₹{row.revenue.toLocaleString('en-IN')} ({row.percent}%)
+                      â‚¹{row.revenue.toLocaleString('en-IN')} ({row.percent}%)
                     </span>
                   </div>
                   <div className="w-full h-2 rounded-full bg-[#F1F1F1] overflow-hidden">
@@ -303,7 +301,7 @@ export default function ReportsTab() {
                   <td className="py-3 px-4 capitalize text-[#666666]">{item.category}</td>
                   <td className="py-3 px-4 text-right font-semibold text-[#252525]">{item.units}</td>
                   <td className="py-3 px-4 text-right font-bold text-[#B5122A]">
-                    ₹{item.revenue.toLocaleString('en-IN')}
+                    â‚¹{item.revenue.toLocaleString('en-IN')}
                   </td>
                   <td className="py-3 px-4 text-right">
                     <span

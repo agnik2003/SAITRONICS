@@ -1,14 +1,11 @@
-'use client';
-
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { Link, useLocation } from 'react-router-dom';
 import { ArrowUpRight } from 'lucide-react';
 import { useStoreSettingsStore } from '@/store/storeSettingsStore';
 import { useTaxonomyStore } from '@/store/taxonomyStore';
 import SaitronicsLogo from '@/components/ui/SaitronicsLogo';
 
 export default function Footer() {
-  const pathname = usePathname();
+  const { pathname } = useLocation();
   const settings = useStoreSettingsStore((state) => state.settings);
   const categories = useTaxonomyStore((state) => state.categories);
 
@@ -50,13 +47,13 @@ export default function Footer() {
             <ul className="space-y-3 text-sm font-medium">
               {visibleCategories.map((cat) => (
                 <li key={cat.id}>
-                  <Link href={`/category/${cat.slug}`} className="hover:text-[#B5122A] transition-colors">
+                  <Link to={`/category/${cat.slug}`} className="hover:text-[#B5122A] transition-colors">
                     {cat.name}
                   </Link>
                 </li>
               ))}
               <li>
-                <Link href="/products" className="text-[#B5122A] font-bold inline-flex items-center gap-1 hover:underline">
+                <Link to="/products" className="text-[#B5122A] font-bold inline-flex items-center gap-1 hover:underline">
                   All Products <ArrowUpRight className="w-3.5 h-3.5" />
                 </Link>
               </li>
@@ -69,10 +66,10 @@ export default function Footer() {
               Showroom &amp; Care
             </h4>
             <ul className="space-y-3 text-sm font-medium">
-              <li><Link href="/contact" className="hover:text-[#B5122A] transition-colors">Visit Uttarpara Showroom</Link></li>
-              <li><Link href="/my-orders" className="hover:text-[#B5122A] transition-colors">Track Active Order</Link></li>
-              <li><Link href="/wishlist" className="hover:text-[#B5122A] transition-colors">Saved Wishlist</Link></li>
-              <li><Link href="/account" className="hover:text-[#B5122A] transition-colors">Member Account</Link></li>
+              <li><Link to="/contact" className="hover:text-[#B5122A] transition-colors">Visit Uttarpara Showroom</Link></li>
+              <li><Link to="/my-orders" className="hover:text-[#B5122A] transition-colors">Track Active Order</Link></li>
+              <li><Link to="/wishlist" className="hover:text-[#B5122A] transition-colors">Saved Wishlist</Link></li>
+              <li><Link to="/account" className="hover:text-[#B5122A] transition-colors">Member Account</Link></li>
             </ul>
           </div>
 
@@ -106,7 +103,7 @@ export default function Footer() {
           <p>© {new Date().getFullYear()} Saitronics Retail Pvt Ltd. All rights reserved.</p>
 
           <div className="flex items-center gap-4">
-            <Link href="/admin" className="text-[#666666] hover:text-[#B5122A] font-semibold transition-colors">
+            <Link to="/admin" className="text-[#666666] hover:text-[#B5122A] font-semibold transition-colors">
               Staff Portal
             </Link>
             <span className="text-[#E0E0E0]">•</span>

@@ -1,7 +1,5 @@
-'use client';
-
 import React from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import {
   LayoutDashboard, Package, Layers, Bookmark, Warehouse,
   ShoppingBag, Users, Ticket, MessageSquare, Globe,
@@ -146,7 +144,7 @@ export default function AdminSidebar({
         {/* Footer Quick Links */}
         <div className="p-3 border-t border-[#E9E9E9] shrink-0 bg-[#F7F7F7]">
           <Link
-            href="/"
+            to="/"
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center justify-between px-3 py-2 rounded-[6px] text-xs font-semibold text-[#252525] bg-white hover:border-[#B5122A]/40 hover:text-[#B5122A] border border-[#E9E9E9] transition-colors"

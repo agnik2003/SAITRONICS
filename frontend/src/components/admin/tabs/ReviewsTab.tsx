@@ -1,5 +1,3 @@
-'use client';
-
 import React, { useState, useMemo } from 'react';
 import {
   Star,
@@ -257,7 +255,7 @@ export default function ReviewsTab() {
 
                   <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-[#666666]">
                     <span className="font-semibold text-[#252525]">{review.customerName}</span>
-                    <span>•</span>
+                    <span>â€¢</span>
                     <span className="text-[#B5122A] font-medium">{review.productName}</span>
                   </div>
                 </div>

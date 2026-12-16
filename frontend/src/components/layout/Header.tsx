@@ -1,8 +1,5 @@
-'use client';
-
-import Link from 'next/link';
 import { useState, useEffect, useRef } from 'react';
-import { useRouter, usePathname } from 'next/navigation';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   ShoppingCart, Heart, Search, Menu, User,
   ChevronDown, Package, X
@@ -43,8 +40,8 @@ const popularSearches = [
 ];
 
 export default function Header() {
-  const router = useRouter();
-  const pathname = usePathname();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
   const siteContent = useSiteContentStore((state) => state.content);
 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -139,13 +136,13 @@ export default function Header() {
     e.preventDefault();
     if (!searchQuery.trim()) return;
     setIsSearchOpen(false);
-    router.push(`/products?search=${encodeURIComponent(searchQuery.trim())}`);
+    navigate(`/products?search=${encodeURIComponent(searchQuery.trim())}`);
   };
 
   const handleQuickSearch = (term: string) => {
     setSearchQuery(term);
     setIsSearchOpen(false);
-    router.push(`/products?search=${encodeURIComponent(term)}`);
+    navigate(`/products?search=${encodeURIComponent(term)}`);
   };
 
   return (
@@ -157,7 +154,7 @@ export default function Header() {
             <span className="truncate">{siteContent.announcementBar.text}</span>
             {siteContent.announcementBar.link && (
               <Link
-                href={siteContent.announcementBar.link}
+                to={siteContent.announcementBar.link}
                 className="underline hover:text-[#FFE4E8] transition-colors font-bold whitespace-nowrap shrink-0"
               >
                 Explore →
@@ -205,7 +202,7 @@ export default function Header() {
                   onMouseLeave={handleMouseLeave}
                 >
                   <Link
-                    href={item.href}
+                    to={item.href}
                     className={`inline-flex items-center gap-1 text-[13px] font-bold tracking-tight transition-colors ${
                       isActive
                         ? 'text-[#B5122A]'
@@ -232,7 +229,7 @@ export default function Header() {
                         {item.children.map((sub) => (
                           <Link
                             key={sub.name}
-                            href={sub.href}
+                            to={sub.href}
                             onClick={() => setActiveDropdown(null)}
                             className="flex flex-col px-3.5 py-2.5 rounded-[8px] text-xs font-medium text-[#666666] hover:text-[#B5122A] hover:bg-[#FFF1F2]/60 transition-all group/sub"
                           >
@@ -276,7 +273,7 @@ export default function Header() {
               onMouseLeave={() => setIsAccountOpen(false)}
             >
               <Link
-                href="/account"
+                to="/account"
                 className="flex items-center p-1.5 sm:p-2.5 rounded-[8px] text-[#252525] hover:bg-[#F7F7F7] hover:text-[#B5122A] transition-colors"
                 aria-label="User Account"
               >
@@ -291,21 +288,21 @@ export default function Header() {
                       <span className="text-xs font-bold text-[#252525]">Saitronics Member</span>
                     </div>
                     <Link
-                      href="/my-orders"
+                      to="/my-orders"
                       onClick={() => setIsAccountOpen(false)}
                       className="flex items-center gap-2.5 px-3 py-2 rounded-[8px] text-xs font-semibold text-[#666666] hover:text-[#252525] hover:bg-[#F7F7F7] transition-colors"
                     >
                       <Package className="w-4 h-4 text-[#B5122A]" /> Track Orders
                     </Link>
                     <Link
-                      href="/wishlist"
+                      to="/wishlist"
                       onClick={() => setIsAccountOpen(false)}
                       className="flex items-center gap-2.5 px-3 py-2 rounded-[8px] text-xs font-semibold text-[#666666] hover:text-[#252525] hover:bg-[#F7F7F7] transition-colors"
                     >
                       <Heart className="w-4 h-4 text-[#B5122A]" /> Wishlist ({wishlistCount})
                     </Link>
                     <Link
-                      href="/account"
+                      to="/account"
                       onClick={() => setIsAccountOpen(false)}
                       className="flex items-center gap-2.5 px-3 py-2 rounded-[8px] text-xs font-semibold text-[#666666] hover:text-[#252525] hover:bg-[#F7F7F7] transition-colors"
                     >
@@ -318,7 +315,7 @@ export default function Header() {
 
             {/* Wishlist Icon */}
             <Link
-              href="/wishlist"
+              to="/wishlist"
               className="relative p-1.5 sm:p-2.5 rounded-[8px] text-[#252525] hover:bg-[#F7F7F7] hover:text-[#B5122A] transition-colors"
               aria-label={`Wishlist (${wishlistCount})`}
             >
@@ -332,7 +329,7 @@ export default function Header() {
 
             {/* Cart Icon */}
             <Link
-              href="/cart"
+              to="/cart"
               className="relative p-1.5 sm:p-2.5 rounded-[8px] text-[#252525] hover:bg-[#FFF1F2] hover:text-[#B5122A] transition-colors"
               aria-label={`Cart (${cartCount})`}
             >

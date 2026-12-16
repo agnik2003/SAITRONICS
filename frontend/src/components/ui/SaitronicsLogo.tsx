@@ -1,7 +1,5 @@
-'use client';
-
 import React from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 
 interface SaitronicsLogoProps {
   href?: string;
@@ -71,7 +69,7 @@ export default function SaitronicsLogo({
 
   if (href) {
     return (
-      <Link href={href} aria-label="Saitronics Home">
+      <Link to={href} aria-label="Saitronics Home">
         {inner}
       </Link>
     );

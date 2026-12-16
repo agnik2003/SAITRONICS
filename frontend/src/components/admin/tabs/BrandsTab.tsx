@@ -1,5 +1,3 @@
-'use client';
-
 import React, { useState } from 'react';
 import {
   Plus, Edit3, Trash2, Bookmark, X
@@ -145,7 +143,7 @@ export default function BrandsTab() {
                     <div>
                       <h3 className="text-sm font-bold text-[#252525] tracking-wide">{b.name}</h3>
                       <span className="text-[11px] text-[#666666] font-mono">
-                        {b.country} • Est. {b.founded}
+                        {b.country} â€¢ Est. {b.founded}
                       </span>
                     </div>
                   </div>

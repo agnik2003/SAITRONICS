@@ -1,5 +1,3 @@
-'use client';
-
 import React, { useState } from 'react';
 import {
   Ticket, Plus, Edit3, Trash2, Copy, X
@@ -154,7 +152,7 @@ export default function CouponsTab() {
                     <span className="text-[11px] text-[#198754] font-bold block">
                       {c.type === 'percentage'
                         ? `${c.value}% OFF`
-                        : `₹${c.value.toLocaleString('en-IN')} FLAT OFF`}
+                        : `â‚¹${c.value.toLocaleString('en-IN')} FLAT OFF`}
                     </span>
                   </div>
                 </div>
@@ -180,14 +178,14 @@ export default function CouponsTab() {
                 <div className="flex justify-between">
                   <span>Minimum Spend:</span>
                   <span className="font-mono text-[#252525] font-semibold">
-                    ₹{c.minOrder.toLocaleString('en-IN')}
+                    â‚¹{c.minOrder.toLocaleString('en-IN')}
                   </span>
                 </div>
                 {c.maxDiscount && (
                   <div className="flex justify-between">
                     <span>Max Cap:</span>
                     <span className="font-mono text-[#252525] font-semibold">
-                      ₹{c.maxDiscount.toLocaleString('en-IN')}
+                      â‚¹{c.maxDiscount.toLocaleString('en-IN')}
                     </span>
                   </div>
                 )}
@@ -273,7 +271,7 @@ export default function CouponsTab() {
                     className="w-full bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] px-3 py-2 text-xs text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
                   >
                     <option value="percentage">Percentage (%)</option>
-                    <option value="flat">Flat Amount (₹)</option>
+                    <option value="flat">Flat Amount (â‚¹)</option>
                   </select>
                 </div>
 
@@ -294,7 +292,7 @@ export default function CouponsTab() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#666666] uppercase mb-1.5">
-                    Min Order Spend (₹)
+                    Min Order Spend (â‚¹)
                   </label>
                   <input
                     type="number"
@@ -306,7 +304,7 @@ export default function CouponsTab() {
 
                 <div>
                   <label className="block text-xs font-semibold text-[#666666] uppercase mb-1.5">
-                    Max Discount Cap (₹)
+                    Max Discount Cap (â‚¹)
                   </label>
                   <input
                     type="number"

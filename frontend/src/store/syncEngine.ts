@@ -1,5 +1,3 @@
-'use client';
-
 import toast from 'react-hot-toast';
 
 // Registry of rehydrate functions for cross-tab live synchronization

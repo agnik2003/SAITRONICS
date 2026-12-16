@@ -1,6 +1,4 @@
-'use client';
-
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import { X, ShoppingCart, Heart, User, Phone, MapPin, ChevronRight, Package, Store } from 'lucide-react';
 import { useEffect } from 'react';
 import SaitronicsLogo from '@/components/ui/SaitronicsLogo';
@@ -61,7 +59,7 @@ export default function MobileMenu({ isOpen, onClose, navigation }: MobileMenuPr
           {navigation.map(item => (
             <div key={item.name}>
               <Link
-                href={item.href}
+                to={item.href}
                 onClick={onClose}
                 className="flex items-center justify-between px-3.5 py-2.5 rounded-[6px] text-xs font-semibold text-[#252525] hover:text-[#B5122A] hover:bg-[#FFF1F2]/60 transition-all"
               >
@@ -77,35 +75,35 @@ export default function MobileMenu({ isOpen, onClose, navigation }: MobileMenuPr
               Customer Service
             </p>
             <Link
-              href="/cart"
+              to="/cart"
               onClick={onClose}
               className="flex items-center gap-3 px-3.5 py-2 rounded-[6px] text-xs font-medium text-[#252525] hover:text-[#B5122A] hover:bg-[#F7F7F7]"
             >
               <ShoppingCart className="w-4 h-4 text-[#B5122A]" /> Shopping Bag
             </Link>
             <Link
-              href="/wishlist"
+              to="/wishlist"
               onClick={onClose}
               className="flex items-center gap-3 px-3.5 py-2 rounded-[6px] text-xs font-medium text-[#252525] hover:text-[#B5122A] hover:bg-[#F7F7F7]"
             >
               <Heart className="w-4 h-4 text-[#B5122A]" /> Saved Wishlist
             </Link>
             <Link
-              href="/my-orders"
+              to="/my-orders"
               onClick={onClose}
               className="flex items-center gap-3 px-3.5 py-2 rounded-[6px] text-xs font-medium text-[#252525] hover:text-[#B5122A] hover:bg-[#F7F7F7]"
             >
               <Package className="w-4 h-4 text-[#B5122A]" /> Track My Orders
             </Link>
             <Link
-              href="/contact"
+              to="/contact"
               onClick={onClose}
               className="flex items-center gap-3 px-3.5 py-2 rounded-[6px] text-xs font-medium text-[#252525] hover:text-[#B5122A] hover:bg-[#F7F7F7]"
             >
               <Store className="w-4 h-4 text-[#B5122A]" /> Showroom & Google Map
             </Link>
             <Link
-              href="/account"
+              to="/account"
               onClick={onClose}
               className="flex items-center gap-3 px-3.5 py-2 rounded-[6px] text-xs font-medium text-[#252525] hover:text-[#B5122A] hover:bg-[#F7F7F7]"
             >

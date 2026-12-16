@@ -1,7 +1,4 @@
-'use client';
-
 import React, { useState, useEffect, useRef } from 'react';
-import Image from 'next/image';
 import { 
   X, Save, AlertCircle, Plus, Trash2, Check, ArrowUp, ArrowDown, 
   Upload, Link as LinkIcon, Image as ImageIcon, Eye, Star, 
@@ -1085,15 +1082,13 @@ export default function ProductEditorDrawer({
                   >
                     {/* Fixed aspect ratio box with object-fit: contain */}
                     <div className="relative w-full aspect-square rounded-lg bg-[#F7F7F7] overflow-hidden flex items-center justify-center mb-2">
-                      <Image
+                      <img
                         src={img.url}
                         alt={img.alt || 'Product Image'}
-                        fill
-                        className="object-contain p-2"
-                        unoptimized
+                        className="absolute inset-0 w-full h-full object-contain p-2"
                         onError={(e) => {
                           // Branded fallback
-                          (e.target as any).src = '/products/apple/iphone-15-pro-max/front.webp';
+                          (e.target as HTMLImageElement).src = '/products/apple/iphone-15-pro-max/front.webp';
                         }}
                       />
                       {img.isPrimary && (
@@ -1411,12 +1406,10 @@ export default function ProductEditorDrawer({
                 </h4>
                 <div className="max-w-xs mx-auto p-4 rounded-2xl bg-white border border-[#E9E9E9] shadow-sm">
                   <div className="relative aspect-square w-full rounded-xl bg-[#F7F7F7] overflow-hidden mb-3 flex items-center justify-center">
-                    <Image
+                    <img
                       src={images[0]?.url || '/products/apple/iphone-15-pro-max/front.webp'}
                       alt={name || 'Preview'}
-                      fill
-                      className="object-contain p-4"
-                      unoptimized
+                      className="absolute inset-0 w-full h-full object-contain p-4"
                     />
                     {isNewLaunch && (
                       <span className="absolute top-2 left-2 px-2 py-0.5 rounded text-[10px] font-bold bg-[#B5122A] text-white uppercase">

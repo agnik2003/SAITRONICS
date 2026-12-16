@@ -1,7 +1,5 @@
-'use client';
-
 import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowRight } from 'lucide-react';
 import { HeroSlide } from '@/types';
@@ -155,14 +153,14 @@ export default function HeroTextEditorial({
 
             <div className="flex flex-wrap items-center gap-3">
               <Link
-                href={slide.buttonLink || `/products/${slide.slug}`}
+                to={slide.buttonLink || `/products/${slide.slug}`}
                 className="btn-primary text-xs font-semibold py-3.5 px-6 group"
               >
                 <span>{slide.buttonText || 'Discover Device'}</span>
                 <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
               </Link>
               <Link
-                href="/products"
+                to="/products"
                 className="btn-secondary hidden xs:inline-flex text-xs font-semibold py-3.5 px-5"
               >
                 All Models

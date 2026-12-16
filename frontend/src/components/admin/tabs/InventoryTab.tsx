@@ -1,7 +1,4 @@
-'use client';
-
 import React, { useState } from 'react';
-import Image from 'next/image';
 import {
   Plus, Minus, History, Download, X, Search
 } from 'lucide-react';
@@ -177,12 +174,10 @@ export default function InventoryTab() {
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-3">
                         <div className="relative w-10 h-10 rounded-[6px] bg-[#FAFAFA] border border-[#E9E9E9] overflow-hidden shrink-0 flex items-center justify-center">
-                          <Image
+                          <img
                             src={p.images[0]?.url || '/products/apple/iphone-15-pro-max/front.webp'}
                             alt={p.name}
-                            fill
-                            className="object-contain p-1"
-                            unoptimized
+                            className="absolute inset-0 w-full h-full object-contain p-1"
                           />
                         </div>
                         <div className="min-w-0">

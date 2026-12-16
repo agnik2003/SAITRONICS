@@ -1,5 +1,3 @@
-'use client';
-
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { Coupon } from '@/types';
@@ -99,7 +97,7 @@ export const useCouponStore = create<CouponStore>()(
           return {
             valid: false,
             discountAmount: 0,
-            message: `Minimum order amount for this coupon is ₹${coupon.minOrder.toLocaleString('en-IN')}`
+            message: `Minimum order amount for this coupon is â‚¹${coupon.minOrder.toLocaleString('en-IN')}`
           };
         }
 
@@ -117,7 +115,7 @@ export const useCouponStore = create<CouponStore>()(
           valid: true,
           discountAmount,
           coupon,
-          message: `Coupon "${normalized}" applied successfully! (Saved ₹${discountAmount.toLocaleString('en-IN')})`
+          message: `Coupon "${normalized}" applied successfully! (Saved â‚¹${discountAmount.toLocaleString('en-IN')})`
         };
       },
 

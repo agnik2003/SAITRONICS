@@ -1,7 +1,4 @@
-'use client';
-
 import React, { useState, useEffect } from 'react';
-import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
 import { HeroSlide } from '@/types';
 import { HeroTiltState } from '@/hooks/useHeroTilt';
@@ -169,14 +166,10 @@ export default function HeroStage3D({
                   style={{ transformStyle: 'preserve-3d' }}
                 >
                   <div className="relative w-full h-full drop-shadow-[0_20px_30px_rgba(110,10,25,0.20)]">
-                    <Image
+                    <img
                       src={currentImageUrl}
                       alt={slide.subtitle || slide.title}
-                      fill
-                      sizes="(max-width: 640px) 260px, (max-width: 1024px) 420px, 500px"
-                      className="object-contain p-2 sm:p-4 select-none pointer-events-none"
-                      priority
-                      unoptimized
+                      className="absolute inset-0 w-full h-full object-contain p-2 sm:p-4 select-none pointer-events-none"
                       onError={() => setImageError(true)}
                     />
                   </div>

@@ -1,8 +1,5 @@
-'use client';
-
 import React, { useState, useMemo } from 'react';
-import Image from 'next/image';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import {
   Plus, Search, Edit3, Copy, Trash2,
   ExternalLink, CheckSquare, Square,
@@ -329,12 +326,10 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
                           <div className="relative w-11 h-11 rounded-[6px] bg-[#FAFAFA] border border-[#E9E9E9] overflow-hidden shrink-0 flex items-center justify-center">
-                            <Image
+                            <img
                               src={p.images[0]?.url || '/products/apple/iphone-15-pro-max/front.webp'}
                               alt={p.name}
-                              fill
-                              className="object-contain p-1"
-                              unoptimized
+                              className="absolute inset-0 w-full h-full object-contain p-1"
                             />
                           </div>
                           <div className="min-w-0">
@@ -422,7 +417,7 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
                       <td className="py-3 px-4 text-right">
                         <div className="flex items-center justify-end gap-1">
                           <Link
-                            href={`/products/${p.slug}`}
+                            to={`/products/${p.slug}`}
                             target="_blank"
                             title="Preview on storefront"
                             className="p-1.5 rounded-[6px] text-[#666666] hover:text-[#B5122A] hover:bg-[#FFF1F2] transition-colors"

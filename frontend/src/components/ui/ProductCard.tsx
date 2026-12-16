@@ -1,8 +1,5 @@
-'use client';
-
 import { useState } from 'react';
-import Image from 'next/image';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import { ShoppingBag, Heart, Star } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Product } from '@/types';
@@ -53,7 +50,7 @@ export default function ProductCard({ product }: ProductCardProps) {
 
   return (
     <div className="group h-full flex flex-col">
-      <Link href={`/products/${product.slug}`} className="flex-1 flex flex-col">
+      <Link to={`/products/${product.slug}`} className="flex-1 flex flex-col">
         {/* Soft Studio Frame (No Heavy Borders) */}
         <div className="relative aspect-square w-full overflow-hidden rounded-[14px] bg-[#F7F7F7] group-hover:bg-[#F2F2F2] transition-colors flex items-center justify-center p-6">
           <div className="absolute top-3.5 left-3.5 right-3.5 z-10 flex items-center justify-between pointer-events-none">
@@ -81,14 +78,11 @@ export default function ProductCard({ product }: ProductCardProps) {
             </button>
           </div>
 
-          <Image
+          <img
             src={displayImg}
             alt={product.name}
-            fill
-            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-            className="object-contain p-6 transition-transform duration-300 group-hover:scale-105"
+            className="absolute inset-0 w-full h-full object-contain p-6 transition-transform duration-300 group-hover:scale-105"
             onError={() => setImgError(true)}
-            unoptimized
           />
 
           {!isAvailable && (

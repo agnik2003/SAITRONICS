@@ -1,5 +1,3 @@
-'use client';
-
 import React from 'react';
 import {
   TrendingUp, ShoppingBag, Package, AlertTriangle,
@@ -96,7 +94,7 @@ export default function DashboardTab({ onNavigateTab, onOpenProductEditor }: Das
             </div>
           </div>
           <div className="text-2xl font-extrabold text-[#B5122A] tracking-tight tabular-nums">
-            ₹{totalRevenue.toLocaleString('en-IN')}
+            â‚¹{totalRevenue.toLocaleString('en-IN')}
           </div>
           <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[#666666]">
             <span className="text-[#198754] font-semibold">{nonCancelledOrders.length} fulfilled orders</span>
@@ -116,7 +114,7 @@ export default function DashboardTab({ onNavigateTab, onOpenProductEditor }: Das
           </div>
           <div className="mt-2 flex items-center gap-2 text-[11px] text-[#666666]">
             <span className="text-[#B7791F] font-semibold">{ordersByStatus.placed + ordersByStatus.processing} in progress</span>
-            <span>•</span>
+            <span>â€¢</span>
             <span className="text-[#198754] font-semibold">{ordersByStatus.delivered} completed</span>
           </div>
         </div>
@@ -149,7 +147,7 @@ export default function DashboardTab({ onNavigateTab, onOpenProductEditor }: Das
           </div>
           <div className="mt-2 flex items-center gap-2 text-[11px] text-[#666666]">
             <span className="text-[#C62828] font-semibold">{outOfStockCount} out of stock</span>
-            <span>•</span>
+            <span>â€¢</span>
             <span className="text-[#B7791F] font-semibold">{lowStockCount} low</span>
           </div>
         </div>
@@ -264,7 +262,7 @@ export default function DashboardTab({ onNavigateTab, onOpenProductEditor }: Das
               <div className="flex items-center justify-between p-3 rounded-[8px] bg-[#F7F7F7] border border-[#EEEEEE]">
                 <span className="text-xs text-[#666666]">Average Lifetime Spend</span>
                 <span className="text-sm font-bold text-[#198754] tabular-nums">
-                  ₹
+                  â‚¹
                   {customers.length > 0
                     ? Math.round(totalRevenue / customers.length).toLocaleString('en-IN')
                     : 0}
@@ -346,7 +344,7 @@ export default function DashboardTab({ onNavigateTab, onOpenProductEditor }: Das
                         {order.items.map((i) => `${i.product.name} (x${i.quantity})`).join(', ')}
                       </td>
                       <td className="py-3 px-3 font-semibold text-[#252525] tabular-nums">
-                        ₹{order.grandTotal.toLocaleString('en-IN')}
+                        â‚¹{order.grandTotal.toLocaleString('en-IN')}
                       </td>
                       <td className="py-3 px-3">
                         <span
@@ -400,7 +398,7 @@ export default function DashboardTab({ onNavigateTab, onOpenProductEditor }: Das
                       {item.name}
                     </span>
                     <span className="text-[10px] text-[#666666] uppercase">
-                      {item.brand} • {item.category}
+                      {item.brand} â€¢ {item.category}
                     </span>
                   </div>
                   <div className="text-right shrink-0">

@@ -1,5 +1,3 @@
-'use client';
-
 import React, { useState } from 'react';
 import {
   Search, Download, ChevronRight, X
@@ -145,7 +143,7 @@ export default function CustomersTab() {
                     </td>
 
                     <td className="py-3 px-4 font-mono font-bold text-[#198754] tabular-nums">
-                      ₹{c.totalSpend.toLocaleString('en-IN')}
+                      â‚¹{c.totalSpend.toLocaleString('en-IN')}
                     </td>
 
                     <td className="py-3 px-4 text-[#666666]">
@@ -206,7 +204,7 @@ export default function CustomersTab() {
                 <div>
                   <span className="text-[10px] text-[#666666] font-semibold uppercase block">Lifetime Value</span>
                   <span className="text-[#198754] font-bold font-mono tabular-nums">
-                    ₹{selectedCustomer.totalSpend.toLocaleString('en-IN')}
+                    â‚¹{selectedCustomer.totalSpend.toLocaleString('en-IN')}
                   </span>
                 </div>
                 <div>
@@ -241,7 +239,7 @@ export default function CustomersTab() {
                         </div>
                         <div className="text-right">
                           <span className="font-mono font-bold text-[#252525] text-xs block tabular-nums">
-                            ₹{o.grandTotal.toLocaleString('en-IN')}
+                            â‚¹{o.grandTotal.toLocaleString('en-IN')}
                           </span>
                           <span className="text-[10px] font-bold text-[#198754] uppercase">
                             {o.status}

@@ -5,8 +5,10 @@ import {
 import { products as baseProducts } from './products';
 
 // Default Demo Credentials
-export const DEFAULT_ADMIN_ID = process.env.NEXT_PUBLIC_ADMIN_ID || 'saitronics';
-export const DEFAULT_ADMIN_PASSWORD = process.env.NEXT_PUBLIC_ADMIN_PASSWORD || 'saitronics';
+export const DEFAULT_ADMIN_ID =
+  import.meta.env.VITE_ADMIN_ID || import.meta.env.NEXT_PUBLIC_ADMIN_ID || 'saitronics';
+export const DEFAULT_ADMIN_PASSWORD =
+  import.meta.env.VITE_ADMIN_PASSWORD || import.meta.env.NEXT_PUBLIC_ADMIN_PASSWORD || 'saitronics';
 
 // Expand base products to 25 verified flagship devices
 export const seedProducts: Product[] = [

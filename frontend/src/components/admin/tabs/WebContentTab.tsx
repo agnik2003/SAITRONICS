@@ -1,5 +1,3 @@
-'use client';
-
 import React, { useState } from 'react';
 import {
   Globe,
@@ -86,7 +84,7 @@ export default function WebContentTab() {
     setDescription('Available with 0% EMI and assured trade-in bonus at Saitronics Kolkata.');
     setPrice('1,44,900');
     setOriginalPrice('1,54,900');
-    setDiscount('SAVE ₹10,000');
+    setDiscount('SAVE â‚¹10,000');
     setSlug('iphone-16-pro-max');
     setImage('/images/iphone-15-pro-max-front.png');
     setBadgeDisplay('6.9" Super Retina XDR');
@@ -332,7 +330,7 @@ export default function WebContentTab() {
                   </h3>
 
                   <p className="text-xs text-[#666666] truncate">
-                    {slide.price} {slide.originalPrice ? `• Was ${slide.originalPrice}` : ''} — {slide.subtitle}
+                    {slide.price} {slide.originalPrice ? `â€¢ Was ${slide.originalPrice}` : ''} â€” {slide.subtitle}
                   </p>
                 </div>
               </div>
@@ -442,7 +440,7 @@ export default function WebContentTab() {
           <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-[12px] bg-white border border-[#E9E9E9] shadow-xl">
             <div className="px-5 py-4 border-b border-[#E9E9E9] bg-[#F7F7F7] flex items-center justify-between sticky top-0 z-10">
               <h2 className="text-sm font-bold text-[#252525]">
-                {editingSlide ? `Edit Hero Slide — ${editingSlide.title}` : 'Create New Hero Slide'}
+                {editingSlide ? `Edit Hero Slide â€” ${editingSlide.title}` : 'Create New Hero Slide'}
               </h2>
               <button
                 onClick={() => setSlideModalOpen(false)}

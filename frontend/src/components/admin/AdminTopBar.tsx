@@ -1,7 +1,5 @@
-'use client';
-
 import React, { useState, useRef, useEffect } from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import {
   Menu, Search, ExternalLink, Bell, LogOut, CheckCircle2,
   AlertTriangle, ShoppingBag
@@ -117,7 +115,7 @@ export default function AdminTopBar({
 
         {/* View Storefront Link */}
         <Link
-          href="/"
+          to="/"
           target="_blank"
           rel="noopener noreferrer"
           className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-[#F7F7F7] hover:bg-[#FFF1F2] border border-[#E9E9E9] hover:border-[#B5122A]/30 text-xs font-semibold text-[#252525] hover:text-[#B5122A] transition-all"

@@ -1,7 +1,4 @@
-'use client';
-
 import { useState, useEffect, useCallback, useRef, TouchEvent } from 'react';
-import Image from 'next/image';
 import { ChevronLeft, ChevronRight, ZoomIn, X, Maximize2 } from 'lucide-react';
 import { ProductImage, ColorVariant } from '@/types';
 import { FALLBACK_PRODUCT_IMAGE } from '@/data/productImages';
@@ -112,14 +109,11 @@ export default function ProductGallery({
                 }`}
                 aria-label={`View ${img.angle} angle`}
               >
-                <Image
+                <img
                   src={thumbUrl}
                   alt={img.alt}
-                  fill
-                  className="object-contain p-1.5"
-                  sizes="80px"
+                  className="absolute inset-0 w-full h-full object-contain p-1.5"
                   onError={() => setImgErrorMap(prev => ({ ...prev, [img.id]: true }))}
-                  unoptimized
                 />
               </button>
             );
@@ -241,14 +235,10 @@ export default function ProductGallery({
               <ImageZoom src={currentUrl} alt={currentImage.alt} zoomScale={3.2} />
             ) : (
               <div className="relative w-full h-full max-h-[75vh]">
-                <Image
+                <img
                   src={currentUrl}
                   alt={currentImage.alt}
-                  fill
-                  className="object-contain"
-                  sizes="100vw"
-                  unoptimized
-                  priority
+                  className="absolute inset-0 w-full h-full object-contain"
                 />
               </div>
             )}
@@ -288,7 +278,7 @@ export default function ProductGallery({
                     : 'border-[#E9E9E9] opacity-60 hover:opacity-100'
                 }`}
               >
-                <Image src={img.url} alt={img.alt} fill className="object-contain p-1" sizes="48px" unoptimized />
+                <img src={img.url} alt={img.alt} className="absolute inset-0 w-full h-full object-contain p-1" />
               </button>
             ))}
           </div>

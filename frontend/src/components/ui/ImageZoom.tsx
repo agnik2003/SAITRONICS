@@ -1,7 +1,4 @@
-'use client';
-
 import { useRef, useState, MouseEvent } from 'react';
-import Image from 'next/image';
 
 interface ImageZoomProps {
   src: string;
@@ -30,17 +27,14 @@ export default function ImageZoom({ src, alt, zoomScale = 2.5 }: ImageZoomProps)
       onMouseLeave={() => setIsZoomed(false)}
       onMouseMove={handleMouseMove}
     >
-      <Image
+      <img
         src={src}
         alt={alt}
-        fill
-        className="object-contain transition-transform duration-100 ease-out"
+        className="absolute inset-0 w-full h-full object-contain transition-transform duration-100 ease-out"
         style={{
           transform: isZoomed ? `scale(${zoomScale})` : 'scale(1)',
           transformOrigin: `${origin.x}% ${origin.y}%`,
         }}
-        unoptimized
-        priority
       />
     </div>
   );

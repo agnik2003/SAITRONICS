@@ -1,7 +1,5 @@
-'use client';
-
 import React from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 
 interface MarqueeBrand {
   name: string;
@@ -65,7 +63,7 @@ export default function BrandMarquee() {
                 return (
                   <Link
                     key={`${trackIdx}-${brand.name}`}
-                    href={href}
+                    to={href}
                     title={`Shop ${brand.name}`}
                     aria-label={`Shop ${brand.name}`}
                     className="flex items-center justify-center opacity-90 hover:opacity-100 hover:scale-110 transition-all duration-200 shrink-0"

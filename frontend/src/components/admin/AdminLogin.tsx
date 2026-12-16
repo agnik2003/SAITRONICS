@@ -1,7 +1,5 @@
-'use client';
-
 import React, { useState } from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import { Lock, User, ArrowRight, AlertCircle, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { useAdminSessionStore } from '@/store/adminSessionStore';
 import SaitronicsLogo from '@/components/ui/SaitronicsLogo';
@@ -143,7 +141,7 @@ export default function AdminLogin() {
         </div>
 
         <div className="mt-5 text-center">
-          <Link href="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#666666] hover:text-[#B5122A] transition-colors">
+          <Link to="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#666666] hover:text-[#B5122A] transition-colors">
             <ArrowLeft className="w-3.5 h-3.5" /> Return to Storefront
           </Link>
         </div>
