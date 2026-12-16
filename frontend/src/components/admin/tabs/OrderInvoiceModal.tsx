@@ -1,7 +1,9 @@
 import React from 'react';
-import { X, Printer, ShieldCheck } from 'lucide-react';
+import { X, Printer, PackageCheck } from 'lucide-react';
 import { Order } from '@/types';
 import { useStoreSettingsStore } from '@/store/storeSettingsStore';
+import { openPrintableApiDocument } from '@/lib/api';
+import toast from 'react-hot-toast';
 
 interface OrderInvoiceModalProps {
   order: Order | null;
@@ -16,6 +18,12 @@ export default function OrderInvoiceModal({ order, isOpen, onClose }: OrderInvoi
 
   const handlePrint = () => {
     window.print();
+  };
+
+  const handleOpenPackingSlip = () => {
+    void openPrintableApiDocument(`/admin/orders/${order.id}/packing-slip`).catch((err) => {
+      toast.error(err instanceof Error ? err.message : 'Unable to open packing slip');
+    });
   };
 
   return (
@@ -37,6 +45,14 @@ export default function OrderInvoiceModal({ order, isOpen, onClose }: OrderInvoi
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleOpenPackingSlip}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[6px] bg-[#F7F7F7] hover:bg-[#FFF1F2] text-[#252525] hover:text-[#B5122A] border border-[#E9E9E9] text-xs font-semibold tracking-wide transition-all cursor-pointer"
+            >
+              <PackageCheck className="w-4 h-4 text-[#B5122A]" />
+              <span>Packing Slip</span>
+            </button>
             <button
               type="button"
               onClick={handlePrint}

@@ -6,6 +6,8 @@ import { useSiteContentStore } from '@/store/siteContentStore';
 import { useStoreSettingsStore } from '@/store/storeSettingsStore';
 import { useOrderStore } from '@/store/orderStore';
 import { useCouponStore } from '@/store/couponStore';
+import { useCustomerStore } from '@/store/customerStore';
+import { useReviewStore } from '@/store/reviewStore';
 import { Product } from '@/types';
 
 import AdminLogin from '@/components/admin/AdminLogin';
@@ -38,6 +40,8 @@ export default function AdminPage() {
   const fetchStoreSettings = useStoreSettingsStore((state) => state.fetchStoreSettings);
   const fetchAdminOrders = useOrderStore((state) => state.fetchAdminOrders);
   const fetchAdminCoupons = useCouponStore((state) => state.fetchAdminCoupons);
+  const fetchCustomers = useCustomerStore((state) => state.fetchCustomers);
+  const fetchAdminReviews = useReviewStore((state) => state.fetchAdminReviews);
 
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -59,6 +63,8 @@ export default function AdminPage() {
       void fetchStoreSettings(true).catch(() => {});
       void fetchAdminOrders().catch(() => {});
       void fetchAdminCoupons().catch(() => {});
+      void fetchCustomers().catch(() => {});
+      void fetchAdminReviews().catch(() => {});
     }
   }, [
     isAuthenticated,
@@ -69,6 +75,8 @@ export default function AdminPage() {
     fetchStoreSettings,
     fetchAdminOrders,
     fetchAdminCoupons,
+    fetchCustomers,
+    fetchAdminReviews,
   ]);
 
   if (!isInitialized) {

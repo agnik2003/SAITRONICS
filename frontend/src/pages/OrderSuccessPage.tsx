@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, Package, ArrowRight, Clock, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Package, ArrowRight, Clock, ShieldCheck, Printer } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { openPrintableApiDocument } from '@/lib/api';
 import { Order } from '@/types';
 import { useOrderStore } from '@/store/orderStore';
 import { useStoreSettingsStore } from '@/store/storeSettingsStore';
@@ -122,6 +124,22 @@ function OrderSuccessContent() {
         >
           <Package className="w-4 h-4" /> View &amp; Track Order
         </Link>
+        {order?.id && (
+          <button
+            type="button"
+            onClick={() => {
+              void openPrintableApiDocument(
+                `/orders/${order.id}/invoice`,
+                guestToken ? { 'X-Order-Token': guestToken } : undefined
+              ).catch((err) => {
+                toast.error(err instanceof Error ? err.message : 'Unable to load tax invoice');
+              });
+            }}
+            className="flex-1 btn-secondary py-3.5 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Printer className="w-4 h-4" /> Tax Invoice
+          </button>
+        )}
         <Link
           to="/products"
           className="flex-1 btn-secondary py-3.5 text-xs font-semibold flex items-center justify-center gap-2"

@@ -133,6 +133,7 @@ export interface Order {
   id: string;
   orderNumber?: string;
   date: string;
+  createdAt?: string;
   customerName: string;
   customerEmail: string;
   customerPhone: string;

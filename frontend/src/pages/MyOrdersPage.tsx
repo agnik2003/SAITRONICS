@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Package, ArrowLeft, Phone, Truck, AlertTriangle, RotateCcw, Search, XCircle, CreditCard } from 'lucide-react';
+import { Package, ArrowLeft, Phone, Truck, AlertTriangle, RotateCcw, Search, XCircle, CreditCard, Printer } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { openPrintableApiDocument } from '@/lib/api';
 import { useOrderStore } from '@/store/orderStore';
 import { useAuthStore } from '@/store/authStore';
 import { useStoreSettingsStore } from '@/store/storeSettingsStore';
@@ -409,6 +410,20 @@ export default function MyOrdersPage() {
                           <CreditCard className="w-3.5 h-3.5" /> Complete Payment
                         </button>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void openPrintableApiDocument(
+                            `/orders/${order.id}/invoice`,
+                            guestTk ? { 'X-Order-Token': guestTk } : undefined
+                          ).catch((err) => {
+                            toast.error(err instanceof Error ? err.message : 'Unable to load tax invoice');
+                          });
+                        }}
+                        className="px-3 py-1.5 rounded-[6px] bg-white hover:bg-[#FFF1F2] text-[#252525] hover:text-[#B5122A] border border-[#E9E9E9] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Printer className="w-3.5 h-3.5" /> Tax Invoice
+                      </button>
                       {CANCELLABLE_STATUSES.has(order.status) && (
                         <button
                           type="button"

@@ -12,12 +12,14 @@ import {
 } from 'lucide-react';
 import { useReviewStore } from '@/store/reviewStore';
 import { useProductStore } from '@/store/productStore';
-import { Review } from '@/types';
+import { useAdminSessionStore } from '@/store/adminSessionStore';
 import toast from 'react-hot-toast';
 
 export default function ReviewsTab() {
-  const { reviews, setReviewStatus, deleteReview, addReview } = useReviewStore();
+  const { reviews, setReviewStatus, deleteReview, createAdminReview } = useReviewStore();
   const { products } = useProductStore();
+  const staffUser = useAdminSessionStore((state) => state.user);
+  const canModerate = staffUser?.role === 'owner' || staffUser?.role === 'manager';
 
   const [statusFilter, setStatusFilter] = useState<'all' | 'approved' | 'pending' | 'hidden'>('all');
   const [ratingFilter, setRatingFilter] = useState<number | 'all'>('all');
@@ -68,7 +70,7 @@ export default function ReviewsTab() {
     setModalOpen(true);
   };
 
-  const handleCreateReview = (e: React.FormEvent) => {
+  const handleCreateReview = async (e: React.FormEvent) => {
     e.preventDefault();
     const targetProduct = products.find((p) => p.id === productId);
     if (!targetProduct) {
@@ -80,23 +82,20 @@ export default function ReviewsTab() {
       return;
     }
 
-    const newReview: Review = {
-      id: `rev-${Date.now()}`,
-      productId: targetProduct.id,
-      productName: targetProduct.name,
-      productSlug: targetProduct.slug,
-      customerName: customerName.trim(),
-      rating,
-      title: title.trim(),
-      comment: comment.trim(),
-      date: new Date().toISOString().split('T')[0],
-      status: 'approved',
-      verifiedPurchase
-    };
-
-    addReview(newReview);
-    toast.success('Showroom review published');
-    setModalOpen(false);
+    try {
+      await createAdminReview({
+        productId: targetProduct.id,
+        customerName: customerName.trim(),
+        rating,
+        title: title.trim(),
+        comment: comment.trim(),
+        verifiedPurchase,
+      });
+      toast.success('Showroom review published');
+      setModalOpen(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Unable to publish review');
+    }
   };
 
   return (
@@ -113,13 +112,15 @@ export default function ReviewsTab() {
           </p>
         </div>
 
-        <button
-          onClick={handleOpenAddModal}
-          className="px-4 py-2.5 bg-[#B5122A] hover:bg-[#8F1024] text-white font-semibold rounded-[8px] text-xs flex items-center gap-2 shadow-sm transition-colors self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          Add Showroom Review
-        </button>
+        {canModerate && (
+          <button
+            onClick={handleOpenAddModal}
+            className="px-4 py-2.5 bg-[#B5122A] hover:bg-[#8F1024] text-white font-semibold rounded-[8px] text-xs flex items-center gap-2 shadow-sm transition-colors self-start sm:self-auto"
+          >
+            <Plus className="w-4 h-4" />
+            Add Showroom Review
+          </button>
+        )}
       </div>
 
       {/* KPI Summary Strip */}
@@ -255,50 +256,55 @@ export default function ReviewsTab() {
 
                   <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-[#666666]">
                     <span className="font-semibold text-[#252525]">{review.customerName}</span>
-                    <span>â€¢</span>
+                    <span>•</span>
                     <span className="text-[#B5122A] font-medium">{review.productName}</span>
                   </div>
                 </div>
 
                 {/* Moderation Actions */}
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  {review.status !== 'approved' && (
+                {canModerate && (
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {review.status !== 'approved' && (
+                      <button
+                        onClick={() => {
+                          void setReviewStatus(review.id, 'approved')
+                            .then(() => toast.success('Review approved and published'))
+                            .catch((err) => toast.error(err instanceof Error ? err.message : 'Approval failed'));
+                        }}
+                        className="px-3 py-1.5 rounded-[6px] bg-[#E8F5EC] hover:bg-[#D5ECDC] text-[#198754] border border-[#198754]/20 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Approve
+                      </button>
+                    )}
+
+                    {review.status !== 'hidden' && (
+                      <button
+                        onClick={() => {
+                          void setReviewStatus(review.id, 'hidden')
+                            .then(() => toast.success('Review hidden from storefront'))
+                            .catch((err) => toast.error(err instanceof Error ? err.message : 'Hide failed'));
+                        }}
+                        className="px-3 py-1.5 rounded-[6px] bg-[#F7F7F7] hover:bg-[#EFEFEF] text-[#666666] border border-[#E9E9E9] text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                      >
+                        <EyeOff className="w-3.5 h-3.5" />
+                        Hide
+                      </button>
+                    )}
+
                     <button
                       onClick={() => {
-                        setReviewStatus(review.id, 'approved');
-                        toast.success('Review approved and published');
+                        void deleteReview(review.id)
+                          .then(() => toast.success('Review deleted'))
+                          .catch((err) => toast.error(err instanceof Error ? err.message : 'Delete failed'));
                       }}
-                      className="px-3 py-1.5 rounded-[6px] bg-[#E8F5EC] hover:bg-[#D5ECDC] text-[#198754] border border-[#198754]/20 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                      className="p-2 rounded-[6px] bg-[#FDECEC] hover:bg-[#FADADA] text-[#C62828] border border-[#C62828]/15 transition-colors"
+                      title="Delete review"
                     >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Approve
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
-                  )}
-
-                  {review.status !== 'hidden' && (
-                    <button
-                      onClick={() => {
-                        setReviewStatus(review.id, 'hidden');
-                        toast.success('Review hidden from storefront');
-                      }}
-                      className="px-3 py-1.5 rounded-[6px] bg-[#F7F7F7] hover:bg-[#EFEFEF] text-[#666666] border border-[#E9E9E9] text-xs font-semibold flex items-center gap-1.5 transition-colors"
-                    >
-                      <EyeOff className="w-3.5 h-3.5" />
-                      Hide
-                    </button>
-                  )}
-
-                  <button
-                    onClick={() => {
-                      deleteReview(review.id);
-                      toast.success('Review deleted');
-                    }}
-                    className="p-2 rounded-[6px] bg-[#FDECEC] hover:bg-[#FADADA] text-[#C62828] border border-[#C62828]/15 transition-colors"
-                    title="Delete review"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                  </div>
+                )}
               </div>
             );
           })

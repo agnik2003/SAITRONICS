@@ -5,12 +5,13 @@ import {
   ChevronDown, ChevronUp, Check, Star, Store, Award, GitCompare
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { Product, Review } from '@/types';
+import { Product } from '@/types';
 import { useCartStore } from '@/store/cartStore';
 import { useWishlistStore } from '@/store/wishlistStore';
 import { useProductStore } from '@/store/productStore';
 import { useCompareStore } from '@/store/compareStore';
 import { useReviewStore } from '@/store/reviewStore';
+import { useAuthStore } from '@/store/authStore';
 import ProductGallery from '@/components/ui/ProductGallery';
 import ColorSwatch from '@/components/ui/ColorSwatch';
 import Badge from '@/components/ui/Badge';
@@ -128,7 +129,8 @@ function ProductDetailView({ product, related }: Props) {
   const [activeTab, setActiveTab] = useState<'features' | 'specs' | 'warranty' | 'reviews'>('features');
   const [specsExpanded, setSpecsExpanded] = useState(false);
 
-  const [reviewName, setReviewName] = useState('');
+  const authUser = useAuthStore((state) => state.user);
+  const [reviewName, setReviewName] = useState(authUser?.name || '');
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewTitle, setReviewTitle] = useState('');
   const [reviewComment, setReviewComment] = useState('');
@@ -140,29 +142,25 @@ function ProductDetailView({ product, related }: Props) {
   const toggleCompare = useCompareStore((state) => state.toggleProduct);
   const compared = useCompareStore((state) => state.slugs.includes(product.slug.toLowerCase()));
 
-  const allReviews = useReviewStore((state) => state.reviews);
-  const addReview = useReviewStore((state) => state.addReview);
+  const fetchProductReviews = useReviewStore((state) => state.fetchProductReviews);
+  const submitProductReview = useReviewStore((state) => state.submitProductReview);
+  const productReviewsBySlug = useReviewStore((state) => state.productReviewsBySlug);
+  const ratingSummaryBySlug = useReviewStore((state) => state.ratingSummaryBySlug);
+
+  useEffect(() => {
+    void fetchProductReviews(product.slug).catch(() => {});
+  }, [product.slug, fetchProductReviews]);
 
   const reviews = useMemo(
-    () =>
-      allReviews.filter(
-        (r) =>
-          (r.productId === product.id || r.productSlug === product.id || r.productSlug === product.slug) &&
-          r.status === 'approved'
-      ),
-    [allReviews, product.id, product.slug]
+    () => productReviewsBySlug[product.slug] || [],
+    [productReviewsBySlug, product.slug]
   );
 
   const ratingSummary = useMemo(() => {
-    if (reviews.length === 0) {
-      return { average: product.rating || 4.8, count: product.reviewCount || 24 };
-    }
-    const total = reviews.reduce((sum, r) => sum + r.rating, 0);
-    return {
-      average: Number((total / reviews.length).toFixed(1)),
-      count: reviews.length
-    };
-  }, [reviews, product.rating, product.reviewCount]);
+    const summary = ratingSummaryBySlug[product.slug];
+    if (summary) return summary;
+    return { average: product.rating || 0, count: product.reviewCount || 0 };
+  }, [ratingSummaryBySlug, product.slug, product.rating, product.reviewCount]);
 
   const activeVariant = useMemo(() => {
     if (!product.variants || product.variants.length === 0) return undefined;
@@ -265,7 +263,7 @@ function ProductDetailView({ product, related }: Props) {
     }
   };
 
-  const handleSubmitReview = (e: React.FormEvent) => {
+  const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reviewName.trim() || !reviewComment.trim()) {
       toast.error('Please enter your name and comments');
@@ -273,26 +271,21 @@ function ProductDetailView({ product, related }: Props) {
     }
 
     setIsSubmittingReview(true);
-    const newRev: Review = {
-      id: `rev-${Date.now()}`,
-      productId: product.id,
-      productName: product.name,
-      productSlug: product.slug,
-      customerName: reviewName.trim(),
-      rating: reviewRating,
-      title: reviewTitle.trim() || 'Verified Customer Review',
-      comment: reviewComment.trim(),
-      date: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
-      status: 'pending',
-      verifiedPurchase: true
-    };
-
-    addReview(newRev);
-    setIsSubmittingReview(false);
-    setReviewName('');
-    setReviewTitle('');
-    setReviewComment('');
-    toast.success('Thank you! Your review has been submitted for showroom moderation.');
+    try {
+      await submitProductReview(product.slug, {
+        customerName: reviewName.trim(),
+        rating: reviewRating,
+        title: reviewTitle.trim() || 'Customer Review',
+        comment: reviewComment.trim(),
+      });
+      setReviewTitle('');
+      setReviewComment('');
+      toast.success('Thank you! Your review has been submitted for showroom moderation.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Unable to submit review');
+    } finally {
+      setIsSubmittingReview(false);
+    }
   };
 
   const specEntries = Object.entries(product.specifications || {});

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import {
-  Search, Download, Printer, ChevronRight, X
+  Search, Download, Printer, ChevronRight, X, PackageCheck
 } from 'lucide-react';
+import { openPrintableApiDocument } from '@/lib/api';
 import { Order, OrderStatus } from '@/types';
 import { useOrderStore } from '@/store/orderStore';
 import { useAdminSessionStore } from '@/store/adminSessionStore';
@@ -385,6 +386,18 @@ export default function OrdersTab({ searchTerm: globalSearch }: OrdersTabProps) 
               </div>
 
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void openPrintableApiDocument(`/admin/orders/${selectedOrder.id}/packing-slip`).catch((err) => {
+                      toast.error(err instanceof Error ? err.message : 'Unable to open packing slip');
+                    });
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-white hover:bg-[#FFF1F2] text-xs font-semibold text-[#252525] hover:text-[#B5122A] border border-[#E9E9E9] cursor-pointer"
+                >
+                  <PackageCheck className="w-3.5 h-3.5" />
+                  <span>Packing Slip</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setInvoiceOrder(selectedOrder)}

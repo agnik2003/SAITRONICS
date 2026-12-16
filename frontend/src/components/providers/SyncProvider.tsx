@@ -30,6 +30,8 @@ export default function SyncProvider({ children }: { children: React.ReactNode }
       localStorage.removeItem('saitronics-store-settings');
       localStorage.removeItem('saitronics-orders');
       localStorage.removeItem('saitronics-coupons');
+      localStorage.removeItem('saitronics-customers');
+      localStorage.removeItem('saitronics-reviews');
     } catch {
       // ignore storage cleanup errors
     }

@@ -105,3 +105,67 @@ export async function apiRequest<T>(
     message: payload.message,
   };
 }
+
+/**
+ * Downloads a binary/CSV response with credentials and throws ApiClientError on JSON error.
+ */
+export async function downloadApiFile(
+  path: string,
+  filename: string,
+  headers?: HeadersInit
+): Promise<void> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method: 'GET',
+    headers,
+    credentials: 'include',
+  });
+
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => null)) as ApiEnvelope<unknown> | null;
+    const msg = payload?.error?.message || `Download failed (${response.status})`;
+    throw new ApiClientError(msg, response.status, payload?.error?.code || 'API_ERROR');
+  }
+
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Fetches server-rendered HTML (e.g., Tax Invoice or Packing Slip) and opens it for printing.
+ */
+export async function openPrintableApiDocument(
+  path: string,
+  headers?: HeadersInit
+): Promise<void> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method: 'GET',
+    headers,
+    credentials: 'include',
+  });
+
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => null)) as ApiEnvelope<unknown> | null;
+    const msg = payload?.error?.message || `Unable to load printable document (${response.status})`;
+    throw new ApiClientError(msg, response.status, payload?.error?.code || 'API_ERROR');
+  }
+
+  const html = await response.text();
+  const printWindow = window.open('', '_blank');
+  if (printWindow) {
+    printWindow.document.open();
+    printWindow.document.write(html);
+    printWindow.document.close();
+  } else {
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank');
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+}

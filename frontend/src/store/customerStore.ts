@@ -1,102 +1,52 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { apiRequest, downloadApiFile } from '@/lib/api';
 import { Customer, Order } from '@/types';
-import { seedCustomers } from '@/data/seedData';
-import { registerStoreForSync } from './syncEngine';
 
 interface CustomerStore {
   customers: Customer[];
-  addCustomer: (customer: Customer) => void;
-  updateCustomer: (id: string, updates: Partial<Customer>) => void;
-  deleteCustomer: (id: string) => void;
-  recordOrderForCustomer: (order: Order) => void;
-  resetToSeed: () => void;
-  importCustomers: (imported: Customer[]) => void;
+  selectedCustomerOrders: Order[];
+  isLoading: boolean;
+  isDetailLoading: boolean;
+
+  fetchCustomers: (search?: string) => Promise<void>;
+  fetchCustomerDetail: (id: string) => Promise<{ customer: Customer; orders: Order[] }>;
+  exportCustomersCsv: () => Promise<void>;
 }
 
-const STORAGE_KEY = 'saitronics-customers';
+export const useCustomerStore = create<CustomerStore>()((set) => ({
+  customers: [],
+  selectedCustomerOrders: [],
+  isLoading: false,
+  isDetailLoading: false,
 
-export const useCustomerStore = create<CustomerStore>()(
-  persist(
-    (set, get) => ({
-      customers: seedCustomers,
-
-      addCustomer: (customer) => {
-        set((state) => ({ customers: [customer, ...state.customers] }));
-      },
-
-      updateCustomer: (id, updates) => {
-        set((state) => ({
-          customers: state.customers.map((c) => (c.id === id ? { ...c, ...updates } : c))
-        }));
-      },
-
-      deleteCustomer: (id) => {
-        set((state) => ({
-          customers: state.customers.filter((c) => c.id !== id)
-        }));
-      },
-
-      recordOrderForCustomer: (order) => {
-        const existing = get().customers.find(
-          (c) =>
-            c.email.toLowerCase() === order.customerEmail.toLowerCase() ||
-            c.phone.replace(/\D/g, '') === order.customerPhone.replace(/\D/g, '')
-        );
-
-        const now = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-
-        if (existing) {
-          set((state) => ({
-            customers: state.customers.map((c) =>
-              c.id === existing.id
-                ? {
-                    ...c,
-                    totalOrders: c.totalOrders + 1,
-                    totalSpend: c.totalSpend + order.grandTotal,
-                    lastOrderDate: now,
-                    address: order.shippingAddress || c.address
-                  }
-                : c
-            )
-          }));
-        } else {
-          const newCust: Customer = {
-            id: `cust-${Date.now()}`,
-            name: order.customerName,
-            email: order.customerEmail,
-            phone: order.customerPhone,
-            address: order.shippingAddress,
-            totalOrders: 1,
-            totalSpend: order.grandTotal,
-            lastOrderDate: now,
-            createdAt: now
-          };
-          set((state) => ({ customers: [newCust, ...state.customers] }));
-        }
-      },
-
-      resetToSeed: () => set({ customers: seedCustomers }),
-
-      importCustomers: (imported) => {
-        if (Array.isArray(imported)) {
-          set({ customers: imported });
-        }
-      }
-    }),
-    {
-      name: STORAGE_KEY,
-      version: 1,
-      migrate: (persistedState: any) => {
-        if (!persistedState || !Array.isArray(persistedState.customers)) {
-          return { customers: seedCustomers };
-        }
-        return persistedState;
-      }
+  fetchCustomers: async (search) => {
+    set({ isLoading: true });
+    try {
+      const qs = search?.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
+      const res = await apiRequest<{ customers: Customer[] }>(`/admin/customers${qs}`);
+      set({ customers: res.data.customers, isLoading: false });
+    } catch (error) {
+      set({ isLoading: false });
+      throw error;
     }
-  )
-);
+  },
 
-if (typeof window !== 'undefined') {
-  registerStoreForSync(STORAGE_KEY, () => useCustomerStore.persist.rehydrate());
-}
+  fetchCustomerDetail: async (id) => {
+    set({ isDetailLoading: true });
+    try {
+      const res = await apiRequest<{ customer: Customer; orders: Order[] }>(
+        `/admin/customers/${encodeURIComponent(id)}`
+      );
+      set({ selectedCustomerOrders: res.data.orders, isDetailLoading: false });
+      return res.data;
+    } catch (error) {
+      set({ isDetailLoading: false });
+      throw error;
+    }
+  },
+
+  exportCustomersCsv: async () => {
+    const filename = `Saitronics_Customers_${new Date().toISOString().slice(0, 10)}.csv`;
+    await downloadApiFile('/admin/customers/export', filename);
+  },
+}));

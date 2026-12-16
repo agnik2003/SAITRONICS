@@ -18,7 +18,9 @@ export default function DashboardTab({ onNavigateTab, onOpenProductEditor }: Das
   const orders = useOrderStore((state) => state.orders);
   const customers = useCustomerStore((state) => state.customers);
 
-  const nonCancelledOrders = orders.filter((o) => o.status !== 'cancelled');
+  const nonCancelledOrders = orders.filter(
+    (o) => o.status !== 'cancelled' && o.status !== 'delivery_rejected'
+  );
   const totalRevenue = nonCancelledOrders.reduce((acc, o) => acc + o.grandTotal, 0);
 
   const activeProducts = products.filter((p) => p.status === 'published');
@@ -28,15 +30,23 @@ export default function DashboardTab({ onNavigateTab, onOpenProductEditor }: Das
   ).length;
 
   const ordersByStatus = {
-    placed: orders.filter((o) => o.status === 'placed').length,
+    placed: orders.filter(
+      (o) =>
+        o.status === 'placed' ||
+        o.status === 'pending_payment' ||
+        o.status === 'pending_delivery_approval' ||
+        o.status === 'ready_for_pickup'
+    ).length,
     processing: orders.filter((o) => o.status === 'processing').length,
     shipped: orders.filter((o) => o.status === 'shipped').length,
     delivered: orders.filter((o) => o.status === 'delivered').length,
-    cancelled: orders.filter((o) => o.status === 'cancelled').length,
+    cancelled: orders.filter(
+      (o) => o.status === 'cancelled' || o.status === 'delivery_rejected'
+    ).length,
   };
 
   const recentOrders = [...orders]
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    .sort((a, b) => new Date(b.createdAt || b.date).getTime() - new Date(a.createdAt || a.date).getTime())
     .slice(0, 5);
 
   const lowStockItems = activeProducts
@@ -94,7 +104,7 @@ export default function DashboardTab({ onNavigateTab, onOpenProductEditor }: Das
             </div>
           </div>
           <div className="text-2xl font-extrabold text-[#B5122A] tracking-tight tabular-nums">
-            â‚¹{totalRevenue.toLocaleString('en-IN')}
+            ₹{totalRevenue.toLocaleString('en-IN')}
           </div>
           <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[#666666]">
             <span className="text-[#198754] font-semibold">{nonCancelledOrders.length} fulfilled orders</span>
@@ -114,7 +124,7 @@ export default function DashboardTab({ onNavigateTab, onOpenProductEditor }: Das
           </div>
           <div className="mt-2 flex items-center gap-2 text-[11px] text-[#666666]">
             <span className="text-[#B7791F] font-semibold">{ordersByStatus.placed + ordersByStatus.processing} in progress</span>
-            <span>â€¢</span>
+            <span>•</span>
             <span className="text-[#198754] font-semibold">{ordersByStatus.delivered} completed</span>
           </div>
         </div>
@@ -147,7 +157,7 @@ export default function DashboardTab({ onNavigateTab, onOpenProductEditor }: Das
           </div>
           <div className="mt-2 flex items-center gap-2 text-[11px] text-[#666666]">
             <span className="text-[#C62828] font-semibold">{outOfStockCount} out of stock</span>
-            <span>â€¢</span>
+            <span>•</span>
             <span className="text-[#B7791F] font-semibold">{lowStockCount} low</span>
           </div>
         </div>
@@ -262,7 +272,7 @@ export default function DashboardTab({ onNavigateTab, onOpenProductEditor }: Das
               <div className="flex items-center justify-between p-3 rounded-[8px] bg-[#F7F7F7] border border-[#EEEEEE]">
                 <span className="text-xs text-[#666666]">Average Lifetime Spend</span>
                 <span className="text-sm font-bold text-[#198754] tabular-nums">
-                  â‚¹
+                  ₹
                   {customers.length > 0
                     ? Math.round(totalRevenue / customers.length).toLocaleString('en-IN')
                     : 0}
@@ -334,7 +344,7 @@ export default function DashboardTab({ onNavigateTab, onOpenProductEditor }: Das
                       className="hover:bg-[#F7F7F7] cursor-pointer transition-colors"
                     >
                       <td className="py-3 px-3 font-mono font-semibold text-[#252525]">
-                        #{order.id}
+                        #{order.orderNumber || order.id}
                       </td>
                       <td className="py-3 px-3">
                         <span className="font-semibold text-[#252525] block">{order.customerName}</span>
@@ -344,7 +354,7 @@ export default function DashboardTab({ onNavigateTab, onOpenProductEditor }: Das
                         {order.items.map((i) => `${i.product.name} (x${i.quantity})`).join(', ')}
                       </td>
                       <td className="py-3 px-3 font-semibold text-[#252525] tabular-nums">
-                        â‚¹{order.grandTotal.toLocaleString('en-IN')}
+                        ₹{order.grandTotal.toLocaleString('en-IN')}
                       </td>
                       <td className="py-3 px-3">
                         <span
@@ -398,7 +408,7 @@ export default function DashboardTab({ onNavigateTab, onOpenProductEditor }: Das
                       {item.name}
                     </span>
                     <span className="text-[10px] text-[#666666] uppercase">
-                      {item.brand} â€¢ {item.category}
+                      {item.brand} • {item.category}
                     </span>
                   </div>
                   <div className="text-right shrink-0">

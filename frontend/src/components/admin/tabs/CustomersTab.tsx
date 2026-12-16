@@ -1,18 +1,28 @@
-import React, { useState } from 'react';
-import {
-  Search, Download, ChevronRight, X
-} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Search, Download, ChevronRight, X } from 'lucide-react';
 import { Customer } from '@/types';
 import { useCustomerStore } from '@/store/customerStore';
-import { useOrderStore } from '@/store/orderStore';
+import { useAdminSessionStore } from '@/store/adminSessionStore';
 import toast from 'react-hot-toast';
 
 export default function CustomersTab() {
   const customers = useCustomerStore((state) => state.customers);
-  const orders = useOrderStore((state) => state.orders);
+  const selectedCustomerOrders = useCustomerStore((state) => state.selectedCustomerOrders);
+  const isDetailLoading = useCustomerStore((state) => state.isDetailLoading);
+  const fetchCustomers = useCustomerStore((state) => state.fetchCustomers);
+  const fetchCustomerDetail = useCustomerStore((state) => state.fetchCustomerDetail);
+  const exportCustomersCsv = useCustomerStore((state) => state.exportCustomersCsv);
+  const staffUser = useAdminSessionStore((state) => state.user);
+
+  const canExportCustomers =
+    staffUser?.role === 'owner' || staffUser?.role === 'manager';
 
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+
+  useEffect(() => {
+    void fetchCustomers().catch(() => {});
+  }, [fetchCustomers]);
 
   const filteredCustomers = customers.filter((c) => {
     if (!searchTerm) return true;
@@ -20,39 +30,24 @@ export default function CustomersTab() {
     return (
       c.name.toLowerCase().includes(q) ||
       c.email.toLowerCase().includes(q) ||
-      c.phone.includes(q)
+      c.phone.toLowerCase().includes(q)
     );
   });
 
-  const customerOrders = selectedCustomer
-    ? orders.filter(
-        (o) =>
-          o.customerEmail.toLowerCase() === selectedCustomer.email.toLowerCase() ||
-          o.customerPhone === selectedCustomer.phone
-      )
-    : [];
+  const handleSelectCustomer = (c: Customer) => {
+    setSelectedCustomer(c);
+    void fetchCustomerDetail(c.id).catch((err) => {
+      toast.error(err instanceof Error ? err.message : 'Unable to load customer orders');
+    });
+  };
 
-  const handleExportCSV = () => {
-    const headers = ['Customer ID', 'Full Name', 'Email Address', 'Phone Number', 'Total Orders', 'Lifetime Spend (INR)', 'Last Purchase Date'];
-    const rows = customers.map((c) => [
-      `"${c.id}"`,
-      `"${c.name.replace(/"/g, '""')}"`,
-      `"${c.email}"`,
-      `"${c.phone}"`,
-      c.totalOrders,
-      c.totalSpend,
-      `"${c.lastOrderDate || 'N/A'}"`
-    ]);
-
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Saitronics_Customers_${new Date().toISOString().slice(0,10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success('Customer directory exported as CSV.');
+  const handleExportCSV = async () => {
+    try {
+      await exportCustomersCsv();
+      toast.success('Customer directory exported as CSV.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Unable to export customers');
+    }
   };
 
   return (
@@ -67,14 +62,16 @@ export default function CustomersTab() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleExportCSV}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[6px] bg-[#F7F7F7] hover:bg-[#FFF1F2] text-[#252525] hover:text-[#B5122A] text-xs font-semibold border border-[#E9E9E9] hover:border-[#B5122A]/30 transition-all self-start sm:self-auto cursor-pointer"
-        >
-          <Download className="w-4 h-4 text-[#B5122A]" />
-          <span>Export Customers CSV</span>
-        </button>
+        {canExportCustomers && (
+          <button
+            type="button"
+            onClick={() => void handleExportCSV()}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[6px] bg-[#F7F7F7] hover:bg-[#FFF1F2] text-[#252525] hover:text-[#B5122A] text-xs font-semibold border border-[#E9E9E9] hover:border-[#B5122A]/30 transition-all self-start sm:self-auto cursor-pointer"
+          >
+            <Download className="w-4 h-4 text-[#B5122A]" />
+            <span>Export Customers CSV</span>
+          </button>
+        )}
       </div>
 
       <div className="p-4 rounded-[10px] bg-white border border-[#E9E9E9] flex items-center justify-between gap-3 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
@@ -121,7 +118,7 @@ export default function CustomersTab() {
                 filteredCustomers.map((c) => (
                   <tr
                     key={c.id}
-                    onClick={() => setSelectedCustomer(c)}
+                    onClick={() => handleSelectCustomer(c)}
                     className="hover:bg-[#F7F7F7] cursor-pointer transition-colors"
                   >
                     <td className="py-3 px-4 font-bold text-[#252525]">
@@ -143,17 +140,20 @@ export default function CustomersTab() {
                     </td>
 
                     <td className="py-3 px-4 font-mono font-bold text-[#198754] tabular-nums">
-                      â‚¹{c.totalSpend.toLocaleString('en-IN')}
+                      ₹{c.totalSpend.toLocaleString('en-IN')}
                     </td>
 
                     <td className="py-3 px-4 text-[#666666]">
-                      {c.lastOrderDate || 'Recent'}
+                      {c.lastOrderDate || 'No orders yet'}
                     </td>
 
                     <td className="py-3 px-4 text-right">
                       <button
                         type="button"
-                        onClick={() => setSelectedCustomer(c)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleSelectCustomer(c);
+                        }}
                         className="p-1.5 rounded-[6px] text-[#666666] hover:text-[#B5122A] transition-colors cursor-pointer"
                       >
                         <ChevronRight className="w-4 h-4" />
@@ -204,7 +204,7 @@ export default function CustomersTab() {
                 <div>
                   <span className="text-[10px] text-[#666666] font-semibold uppercase block">Lifetime Value</span>
                   <span className="text-[#198754] font-bold font-mono tabular-nums">
-                    â‚¹{selectedCustomer.totalSpend.toLocaleString('en-IN')}
+                    ₹{selectedCustomer.totalSpend.toLocaleString('en-IN')}
                   </span>
                 </div>
                 <div>
@@ -215,22 +215,26 @@ export default function CustomersTab() {
 
               <div>
                 <h4 className="text-xs font-bold text-[#252525] uppercase tracking-wider mb-2">
-                  Order History ({customerOrders.length})
+                  Order History ({selectedCustomerOrders.length})
                 </h4>
                 <div className="max-h-60 overflow-y-auto space-y-2 custom-scrollbar">
-                  {customerOrders.length === 0 ? (
+                  {isDetailLoading ? (
+                    <p className="text-xs text-[#666666] py-4 text-center">
+                      Loading customer order history...
+                    </p>
+                  ) : selectedCustomerOrders.length === 0 ? (
                     <p className="text-xs text-[#666666] py-4 text-center">
                       No linked orders recorded for this profile.
                     </p>
                   ) : (
-                    customerOrders.map((o) => (
+                    selectedCustomerOrders.map((o) => (
                       <div
                         key={o.id}
                         className="p-3 rounded-[8px] bg-[#F7F7F7] border border-[#EEEEEE] flex items-center justify-between"
                       >
                         <div>
                           <div className="flex items-center gap-2">
-                            <span className="font-mono font-bold text-[#252525] text-xs">#{o.id}</span>
+                            <span className="font-mono font-bold text-[#252525] text-xs">#{o.orderNumber || o.id}</span>
                             <span className="text-[10px] text-[#666666]">{o.date}</span>
                           </div>
                           <span className="text-[11px] text-[#666666] line-clamp-1">
@@ -239,10 +243,10 @@ export default function CustomersTab() {
                         </div>
                         <div className="text-right">
                           <span className="font-mono font-bold text-[#252525] text-xs block tabular-nums">
-                            â‚¹{o.grandTotal.toLocaleString('en-IN')}
+                            ₹{o.grandTotal.toLocaleString('en-IN')}
                           </span>
                           <span className="text-[10px] font-bold text-[#198754] uppercase">
-                            {o.status}
+                            {o.status.replace(/_/g, ' ')}
                           </span>
                         </div>
                       </div>
