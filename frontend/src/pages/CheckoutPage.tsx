@@ -16,32 +16,36 @@ import {
   ExternalLink,
   Store,
   AlertTriangle,
+  BookmarkCheck,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useCartStore } from '@/store/cartStore';
 import { useCouponStore } from '@/store/couponStore';
 import {
   DeliveryCheckResponse,
+  OrderConfirmationChallenge,
   ServerCartQuote,
   useOrderStore,
 } from '@/store/orderStore';
 import { useAuthStore } from '@/store/authStore';
 import { getRazorpayConstructor, loadRazorpayCheckoutScript } from '@/lib/razorpay';
 import RazorpayPaymentModal from '@/components/checkout/RazorpayPaymentModal';
-import { Order } from '@/types';
+import OrderConfirmationOtpModal from '@/components/checkout/OrderConfirmationOtpModal';
+import { Order, UserAddress } from '@/types';
 
 export default function CheckoutPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { items, total, clearCart } = useCartStore();
   const authUser = useAuthStore((state) => state.user);
+  const addAddress = useAuthStore((state) => state.addAddress);
   const validateCoupon = useCouponStore((state) => state.validateCoupon);
   const {
     checkoutConfig,
     fetchCheckoutConfig,
     quoteCart,
     checkDelivery,
-    placeOrder,
+    requestOrderConfirmationOtp,
     createRazorpayOrder,
     verifyRazorpayPayment,
     failPayment,
@@ -65,6 +69,8 @@ export default function CheckoutPage() {
   const [checkingRadius, setCheckingRadius] = useState(false);
   const [locatingGps, setLocatingGps] = useState(false);
   const [requestOutOfRadius, setRequestOutOfRadius] = useState(false);
+  const [selectedAddressId, setSelectedAddressId] = useState<string>('');
+  const [saveAddressToAccount, setSaveAddressToAccount] = useState(false);
 
   const [couponInput, setCouponInput] = useState(searchParams.get('coupon') || '');
   const [appliedCoupon, setAppliedCoupon] = useState<string | undefined>(
@@ -72,11 +78,11 @@ export default function CheckoutPage() {
   );
   const [serverQuote, setServerQuote] = useState<ServerCartQuote | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [otpChallenge, setOtpChallenge] = useState<OrderConfirmationChallenge | null>(null);
   const [mockGatewayState, setMockGatewayState] = useState<{
     order: Order;
     razorpayOrderId: string;
     amountPaise: number;
-    guestAccessToken: string;
     method: 'upi' | 'card' | 'netbanking' | 'wallet';
   } | null>(null);
 
@@ -87,15 +93,46 @@ export default function CheckoutPage() {
   useEffect(() => {
     if (authUser) {
       const parts = authUser.name.trim().split(/\s+/);
+      const defaultAddr =
+        authUser.addresses?.find((a) => a.isDefault) || authUser.addresses?.[0];
       setFormData((prev) => ({
         ...prev,
         firstName: prev.firstName || parts[0] || '',
         lastName: prev.lastName || parts.slice(1).join(' ') || '',
         email: prev.email || authUser.email || '',
         phone: prev.phone || authUser.phone || '',
+        address: prev.address || defaultAddr?.streetAddress || '',
+        city: prev.address ? prev.city : defaultAddr?.city || prev.city,
+        state: prev.address ? prev.state : defaultAddr?.state || prev.state,
+        pincode: prev.address ? prev.pincode : defaultAddr?.pincode || prev.pincode,
       }));
+      if (defaultAddr && !selectedAddressId) {
+        setSelectedAddressId(defaultAddr.id);
+      }
     }
-  }, [authUser]);
+  }, [authUser, selectedAddressId]);
+
+  const handleSelectSavedAddress = (addr: UserAddress) => {
+    setSelectedAddressId(addr.id);
+    const parts = (addr.recipientName || '').trim().split(/\s+/);
+    setFormData((prev) => ({
+      ...prev,
+      firstName: parts[0] || prev.firstName,
+      lastName: parts.slice(1).join(' ') || prev.lastName,
+      phone: addr.phone || prev.phone,
+      address: addr.streetAddress,
+      city: addr.city,
+      state: addr.state,
+      pincode: addr.pincode,
+    }));
+    setLiveCoords(
+      typeof addr.lat === 'number' && typeof addr.lng === 'number'
+        ? { lat: addr.lat, lng: addr.lng }
+        : null
+    );
+    setDeliveryResult(null);
+    setSaveAddressToAccount(false);
+  };
 
   useEffect(() => {
     if (items.length === 0) return;
@@ -305,7 +342,7 @@ export default function CheckoutPage() {
         approvalFlag = requestOutOfRadius;
       }
 
-      const { order, guestAccessToken } = await placeOrder({
+      const challenge = await requestOrderConfirmationOtp({
         customerName: `${formData.firstName} ${formData.lastName}`.trim(),
         customerEmail: formData.email.trim(),
         customerPhone: formData.phone.trim(),
@@ -331,25 +368,49 @@ export default function CheckoutPage() {
         })),
       });
 
-      const goToSuccess = (finalOrder: Order, token: string) => {
-        try {
-          sessionStorage.setItem(
-            'latest-order',
-            JSON.stringify({ order: finalOrder, guestAccessToken: token })
-          );
-        } catch {
-          // storage unavailable
-        }
-        clearCart();
-        navigate(
-          `/order-success?id=${encodeURIComponent(finalOrder.id)}&orderNumber=${encodeURIComponent(
-            finalOrder.orderNumber || finalOrder.id
-          )}&token=${encodeURIComponent(token)}`
-        );
-      };
+      setOtpChallenge(challenge);
+      toast.success(`Confirmation OTP sent to ${challenge.maskedPhone}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Checkout failed');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
+  const handleOrderConfirmedViaOtp = async (order: Order) => {
+    setOtpChallenge(null);
+
+    if (saveAddressToAccount && formData.fulfillmentType === 'delivery') {
+      void addAddress({
+        label: 'Checkout Address',
+        recipientName: `${formData.firstName} ${formData.lastName}`.trim(),
+        phone: formData.phone.trim(),
+        streetAddress: formData.address.trim(),
+        city: formData.city.trim() || 'Uttarpara',
+        state: formData.state.trim() || 'West Bengal',
+        pincode: formData.pincode.trim(),
+        lat: liveCoords?.lat,
+        lng: liveCoords?.lng,
+      }).catch(() => {});
+    }
+
+    const goToSuccess = (finalOrder: Order) => {
+      try {
+        sessionStorage.setItem('latest-order', JSON.stringify({ order: finalOrder }));
+      } catch {
+        // storage unavailable
+      }
+      clearCart();
+      navigate(
+        `/order-success?id=${encodeURIComponent(finalOrder.id)}&orderNumber=${encodeURIComponent(
+          finalOrder.orderNumber || finalOrder.id
+        )}`
+      );
+    };
+
+    try {
       if (order.status === 'pending_payment') {
-        const paymentInit = await createRazorpayOrder(order.id, guestAccessToken);
+        const paymentInit = await createRazorpayOrder(order.id);
         const onlineMethod =
           formData.paymentMethod === 'card' ||
           formData.paymentMethod === 'netbanking' ||
@@ -362,7 +423,7 @@ export default function CheckoutPage() {
           const RazorpayCtor = getRazorpayConstructor();
           if (!loaded || !RazorpayCtor) {
             toast.error('Razorpay Checkout failed to load; complete payment from My Orders.');
-            goToSuccess(order, guestAccessToken);
+            goToSuccess(order);
             return;
           }
 
@@ -387,10 +448,9 @@ export default function CheckoutPage() {
                   razorpayPaymentId: rsp.razorpay_payment_id,
                   razorpaySignature: rsp.razorpay_signature,
                   method: onlineMethod,
-                  guestToken: guestAccessToken,
                 });
                 toast.success('Payment verified and order confirmed!');
-                goToSuccess(verified.order, guestAccessToken);
+                goToSuccess(verified.order);
               } catch (err) {
                 toast.error(err instanceof Error ? err.message : 'Payment signature check failed');
               }
@@ -398,7 +458,7 @@ export default function CheckoutPage() {
             modal: {
               ondismiss: () => {
                 toast('Stock remains reserved for 15 minutes — you can complete payment under My Orders.');
-                goToSuccess(order, guestAccessToken);
+                goToSuccess(order);
               },
             },
           });
@@ -406,8 +466,7 @@ export default function CheckoutPage() {
           rzp.on('payment.failed', (failureEvt) => {
             void failPayment(
               order.id,
-              failureEvt.error?.description || 'Razorpay payment failed',
-              guestAccessToken
+              failureEvt.error?.description || 'Razorpay payment failed'
             )
               .then(() => toast.error('Payment failed — reserved stock released'))
               .catch(() => {});
@@ -422,18 +481,16 @@ export default function CheckoutPage() {
           order,
           razorpayOrderId: paymentInit.razorpayOrderId,
           amountPaise: paymentInit.amountPaise,
-          guestAccessToken,
           method: onlineMethod,
         });
         return;
       }
 
       toast.success(`Order ${order.orderNumber || order.id} placed!`);
-      goToSuccess(order, guestAccessToken);
+      goToSuccess(order);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Checkout failed');
-    } finally {
-      setIsSubmitting(false);
+      toast.error(err instanceof Error ? err.message : 'Payment setup failed — view order under My Orders.');
+      goToSuccess(order);
     }
   };
 
@@ -568,6 +625,42 @@ export default function CheckoutPage() {
 
               {formData.fulfillmentType === 'delivery' && (
                 <>
+                  {authUser?.addresses && authUser.addresses.length > 0 && (
+                    <div className="space-y-2 pt-1">
+                      <label className="text-[11px] font-bold uppercase tracking-wider text-[#666666] flex items-center gap-1.5">
+                        <BookmarkCheck className="w-3.5 h-3.5 text-[#B5122A]" /> Saved Delivery Addresses
+                      </label>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {authUser.addresses.map((addr) => (
+                          <button
+                            key={addr.id}
+                            type="button"
+                            onClick={() => handleSelectSavedAddress(addr)}
+                            className={`p-3 rounded-[8px] border text-left transition-all cursor-pointer ${
+                              selectedAddressId === addr.id
+                                ? 'bg-[#FFF1F2] border-[#B5122A]'
+                                : 'bg-[#FAFAFA] border-[#E9E9E9] hover:border-[#CCCCCC]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-[#252525] truncate">
+                                {addr.label}
+                              </span>
+                              {addr.isDefault && (
+                                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#B5122A]/10 text-[#B5122A]">
+                                  Default
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-[#666666] truncate mt-0.5">
+                              {addr.streetAddress}, {addr.city} - {addr.pincode}
+                            </p>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="text-xs">
                     <label className="text-[#666666] font-semibold block mb-1">Delivery Street Address *</label>
                     <textarea
@@ -576,12 +669,22 @@ export default function CheckoutPage() {
                       value={formData.address}
                       onChange={(e) => {
                         setFormData({ ...formData, address: e.target.value });
+                        setSelectedAddressId('');
                         setLiveCoords(null);
                         setDeliveryResult(null);
                       }}
                       className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:bg-white focus:border-[#B5122A] outline-none"
                       placeholder="House/Flat No, Street, Landmark..."
                     />
+                    <label className="inline-flex items-center gap-2 mt-2 text-[11px] text-[#666666] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={saveAddressToAccount}
+                        onChange={(e) => setSaveAddressToAccount(e.target.checked)}
+                        className="accent-[#B5122A]"
+                      />
+                      Save this address to my account for faster checkout
+                    </label>
                   </div>
 
                   <div className="grid grid-cols-3 gap-3 text-xs">
@@ -891,19 +994,27 @@ export default function CheckoutPage() {
                 disabled={isSubmitting}
                 className="w-full btn-primary py-3.5 text-xs font-semibold uppercase tracking-wider disabled:opacity-50 cursor-pointer"
               >
-                {isSubmitting ? 'Securing Your Order...' : 'Place Order Now'}
+                {isSubmitting ? 'Sending Order OTP...' : 'Send Confirmation OTP & Place Order'}
               </button>
 
               <div className="text-[11px] text-[#666666] text-center space-y-1">
                 <p className="flex items-center justify-center gap-1.5 text-[#252525] font-medium">
                   <Lock className="w-3.5 h-3.5 text-[#B5122A]" /> Authoritative Server Checkout
                 </p>
-                <p>No account required — guests receive an encrypted tracking link.</p>
+                <p>Protected by mobile SMS OTP verification and server-verified pricing.</p>
               </div>
             </div>
           </div>
         </form>
       </div>
+
+      <OrderConfirmationOtpModal
+        isOpen={Boolean(otpChallenge)}
+        challenge={otpChallenge}
+        onChallengeRefreshed={(updated) => setOtpChallenge(updated)}
+        onVerified={handleOrderConfirmedViaOtp}
+        onClose={() => setOtpChallenge(null)}
+      />
 
       {mockGatewayState && (
         <RazorpayPaymentModal
@@ -912,15 +1023,10 @@ export default function CheckoutPage() {
           razorpayOrderId={mockGatewayState.razorpayOrderId}
           amountPaise={mockGatewayState.amountPaise}
           initialMethod={mockGatewayState.method}
-          guestToken={mockGatewayState.guestAccessToken}
           onSuccess={(paidOrder) => {
-            const token = mockGatewayState.guestAccessToken;
             setMockGatewayState(null);
             try {
-              sessionStorage.setItem(
-                'latest-order',
-                JSON.stringify({ order: paidOrder, guestAccessToken: token })
-              );
+              sessionStorage.setItem('latest-order', JSON.stringify({ order: paidOrder }));
             } catch {
               // ignore storage errors
             }
@@ -928,7 +1034,7 @@ export default function CheckoutPage() {
             navigate(
               `/order-success?id=${encodeURIComponent(paidOrder.id)}&orderNumber=${encodeURIComponent(
                 paidOrder.orderNumber || paidOrder.id
-              )}&token=${encodeURIComponent(token)}`
+              )}`
             );
           }}
           onFailed={() => {
@@ -936,13 +1042,9 @@ export default function CheckoutPage() {
           }}
           onDefer={() => {
             const ord = mockGatewayState.order;
-            const token = mockGatewayState.guestAccessToken;
             setMockGatewayState(null);
             try {
-              sessionStorage.setItem(
-                'latest-order',
-                JSON.stringify({ order: ord, guestAccessToken: token })
-              );
+              sessionStorage.setItem('latest-order', JSON.stringify({ order: ord }));
             } catch {
               // ignore storage errors
             }
@@ -950,7 +1052,7 @@ export default function CheckoutPage() {
             navigate(
               `/order-success?id=${encodeURIComponent(ord.id)}&orderNumber=${encodeURIComponent(
                 ord.orderNumber || ord.id
-              )}&token=${encodeURIComponent(token)}`
+              )}`
             );
           }}
         />

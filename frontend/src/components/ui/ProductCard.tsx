@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ShoppingBag, Heart, Star, GitCompare } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Product } from '@/types';
+import { useAuthStore } from '@/store/authStore';
 import { useCartStore } from '@/store/cartStore';
 import { useWishlistStore } from '@/store/wishlistStore';
 import { useCompareStore } from '@/store/compareStore';
@@ -15,7 +16,11 @@ interface ProductCardProps {
 }
 
 export default function ProductCard({ product }: ProductCardProps) {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [imgError, setImgError] = useState(false);
+  const authUser = useAuthStore((state) => state.user);
+  const setPendingAction = useAuthStore((state) => state.setPendingAction);
   const addItem = useCartStore((state) => state.addItem);
   const toggleWishlist = useWishlistStore((state) => state.toggle);
   const wishlisted = useWishlistStore((state) => state.items.some((i) => i.id === product.id));
@@ -31,11 +36,23 @@ export default function ProductCard({ product }: ProductCardProps) {
     ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
     : null;
 
+  const returnPath = `${location.pathname}${location.search}`;
+
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     if (!isAvailable) {
       toast.error('Item is currently out of stock');
+      return;
+    }
+    if (!authUser) {
+      setPendingAction({
+        type: 'add_to_cart',
+        product,
+        returnTo: returnPath,
+      });
+      toast('Please sign in with your mobile OTP to add items to your bag');
+      navigate(`/login?redirect=${encodeURIComponent(returnPath)}`);
       return;
     }
     const success = addItem(product);
@@ -47,8 +64,23 @@ export default function ProductCard({ product }: ProductCardProps) {
   const handleWishlist = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    toggleWishlist(product);
-    toast(wishlisted ? 'Removed from Wishlist' : 'Saved to Wishlist');
+    if (!authUser) {
+      setPendingAction({
+        type: 'toggle_wishlist',
+        product,
+        returnTo: returnPath,
+      });
+      toast('Please sign in with your mobile OTP to save items to your wishlist');
+      navigate(`/login?redirect=${encodeURIComponent(returnPath)}`);
+      return;
+    }
+    void toggleWishlist(product)
+      .then(() => {
+        toast(wishlisted ? 'Removed from Wishlist' : 'Saved to Wishlist');
+      })
+      .catch(() => {
+        toast.error('Unable to update wishlist');
+      });
   };
 
   const handleCompare = (e: React.MouseEvent) => {

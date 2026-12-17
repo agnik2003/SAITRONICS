@@ -156,6 +156,11 @@ export interface Order {
   status: OrderStatus;
   paymentMethod: 'cod' | 'pay_at_store' | 'upi' | 'card' | 'netbanking' | 'wallet';
   paymentStatus?: 'pending' | 'paid' | 'failed' | 'refunded';
+  paymentMethodDetail?: string;
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
+  paidAt?: string;
+  otpVerifiedAt?: string;
   reservationExpiresAt?: string;
   isNew?: boolean;
   couponCode?: string;
@@ -357,13 +362,29 @@ export interface StoreSettings {
 
 export type UserRole = 'customer' | 'owner' | 'manager' | 'order_staff';
 
+export interface UserAddress {
+  id: string;
+  label: string;
+  recipientName: string;
+  phone: string;
+  streetAddress: string;
+  city: string;
+  state: string;
+  pincode: string;
+  lat?: number;
+  lng?: number;
+  isDefault: boolean;
+}
+
 export interface AuthUser {
   id: string;
   name: string;
   email: string;
   phone?: string;
+  phoneVerified?: boolean;
   role: UserRole;
   isActive: boolean;
+  addresses?: UserAddress[];
   createdAt?: string;
   lastLoginAt?: string;
 }

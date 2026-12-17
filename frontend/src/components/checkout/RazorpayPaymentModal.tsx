@@ -20,7 +20,6 @@ interface RazorpayPaymentModalProps {
   razorpayOrderId: string;
   amountPaise: number;
   initialMethod?: 'upi' | 'card' | 'netbanking' | 'wallet';
-  guestToken?: string;
   onSuccess: (updatedOrder: Order) => void;
   onFailed: (updatedOrder: Order) => void;
   onDefer: () => void;
@@ -32,7 +31,6 @@ export default function RazorpayPaymentModal({
   razorpayOrderId,
   amountPaise,
   initialMethod = 'upi',
-  guestToken,
   onSuccess,
   onFailed,
   onDefer,
@@ -48,7 +46,7 @@ export default function RazorpayPaymentModal({
   const handleSimulateSuccess = async () => {
     setProcessing(true);
     try {
-      const res = await completeMockPayment(order.id, selectedMethod, guestToken);
+      const res = await completeMockPayment(order.id, selectedMethod);
       toast.success('Test payment verified cleanly!');
       onSuccess(res.order);
     } catch (err) {
@@ -63,8 +61,7 @@ export default function RazorpayPaymentModal({
     try {
       const updated = await failPayment(
         order.id,
-        `Simulated ${selectedMethod.toUpperCase()} failure in test gateway`,
-        guestToken
+        `Simulated ${selectedMethod.toUpperCase()} failure in test gateway`
       );
       toast.error('Payment failed — reserved stock released back to showroom');
       onFailed(updated);

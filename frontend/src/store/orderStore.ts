@@ -68,6 +68,43 @@ export interface ServerCartQuote {
   grandTotal: number;
 }
 
+export interface OrderConfirmationChallenge {
+  confirmationId: string;
+  verificationId: string;
+  maskedPhone: string;
+  expiresInSeconds: number;
+  resendCooldownSeconds: number;
+  quote: {
+    subtotal: number;
+    discount: number;
+    shipping: number;
+    grandTotal: number;
+  };
+}
+
+export interface CreateOrderPayload {
+  customerName?: string;
+  customerEmail?: string;
+  customerPhone?: string;
+  fulfillmentType: 'delivery' | 'pickup';
+  shippingAddress: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  lat?: number;
+  lng?: number;
+  requestDeliveryApproval?: boolean;
+  paymentMethod: Order['paymentMethod'];
+  couponCode?: string;
+  items: Array<{
+    productId: string;
+    variantId?: string;
+    selectedColor?: string;
+    selectedStorage?: string;
+    quantity: number;
+  }>;
+}
+
 interface OrderStore {
   orders: Order[];
   isLoading: boolean;
@@ -93,33 +130,18 @@ interface OrderStore {
     lat?: number;
     lng?: number;
   }) => Promise<DeliveryCheckResponse>;
-  placeOrder: (payload: {
-    customerName: string;
-    customerEmail: string;
-    customerPhone: string;
-    fulfillmentType: 'delivery' | 'pickup';
-    shippingAddress: string;
-    city?: string;
-    state?: string;
-    pincode?: string;
-    lat?: number;
-    lng?: number;
-    requestDeliveryApproval?: boolean;
-    paymentMethod: Order['paymentMethod'];
-    couponCode?: string;
-    items: Array<{
-      productId: string;
-      variantId?: string;
-      selectedColor?: string;
-      selectedStorage?: string;
-      quantity: number;
-    }>;
-  }) => Promise<{ order: Order; guestAccessToken: string }>;
+  requestOrderConfirmationOtp: (
+    payload: CreateOrderPayload
+  ) => Promise<OrderConfirmationChallenge>;
+  resendOrderConfirmationOtp: (
+    confirmationId: string
+  ) => Promise<Omit<OrderConfirmationChallenge, 'quote'>>;
+  confirmOrderWithOtp: (payload: {
+    confirmationId: string;
+    otp: string;
+  }) => Promise<{ order: Order }>;
 
-  createRazorpayOrder: (
-    orderId: string,
-    guestToken?: string
-  ) => Promise<{
+  createRazorpayOrder: (orderId: string) => Promise<{
     orderId: string;
     orderNumber: string;
     razorpayOrderId: string;
@@ -136,19 +158,16 @@ interface OrderStore {
     razorpayPaymentId: string;
     razorpaySignature: string;
     method?: 'upi' | 'card' | 'netbanking' | 'wallet';
-    guestToken?: string;
   }) => Promise<{ order: Order; alreadyProcessed: boolean }>;
   completeMockPayment: (
     orderId: string,
-    method: 'upi' | 'card' | 'netbanking' | 'wallet',
-    guestToken?: string
+    method: 'upi' | 'card' | 'netbanking' | 'wallet'
   ) => Promise<{ order: Order; alreadyProcessed: boolean }>;
-  failPayment: (orderId: string, reason?: string, guestToken?: string) => Promise<Order>;
+  failPayment: (orderId: string, reason?: string) => Promise<Order>;
 
   fetchMyOrders: () => Promise<Order[]>;
-  trackGuestOrder: (orderNumber: string, token: string) => Promise<Order>;
-  cancelOrder: (orderId: string, reason?: string, guestToken?: string) => Promise<Order>;
-  requestReturn: (orderId: string, reason: string, guestToken?: string) => Promise<Order>;
+  cancelOrder: (orderId: string, reason?: string) => Promise<Order>;
+  requestReturn: (orderId: string, reason: string) => Promise<Order>;
 
   fetchAdminOrders: (params?: { status?: string; search?: string }) => Promise<Order[]>;
   updateOrderStatus: (orderId: string, newStatus: OrderStatus, note?: string) => Promise<Order>;
@@ -194,8 +213,30 @@ export const useOrderStore = create<OrderStore>((set) => ({
     return data;
   },
 
-  placeOrder: async (payload) => {
-    const { data } = await apiRequest<{ order: Order; guestAccessToken: string }>('/orders', {
+  requestOrderConfirmationOtp: async (payload) => {
+    const { data } = await apiRequest<OrderConfirmationChallenge>(
+      '/orders/request-confirmation-otp',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+    return data;
+  },
+
+  resendOrderConfirmationOtp: async (confirmationId) => {
+    const { data } = await apiRequest<Omit<OrderConfirmationChallenge, 'quote'>>(
+      '/orders/resend-confirmation-otp',
+      {
+        method: 'POST',
+        body: JSON.stringify({ confirmationId }),
+      }
+    );
+    return data;
+  },
+
+  confirmOrderWithOtp: async (payload) => {
+    const { data } = await apiRequest<{ order: Order }>('/orders/confirm', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
@@ -203,7 +244,7 @@ export const useOrderStore = create<OrderStore>((set) => ({
     return data;
   },
 
-  createRazorpayOrder: async (orderId, guestToken) => {
+  createRazorpayOrder: async (orderId) => {
     const { data } = await apiRequest<{
       orderId: string;
       orderNumber: string;
@@ -216,7 +257,7 @@ export const useOrderStore = create<OrderStore>((set) => ({
       supportedMethods: Array<'upi' | 'card' | 'netbanking' | 'wallet'>;
     }>('/payments/razorpay/create-order', {
       method: 'POST',
-      body: JSON.stringify({ orderId, guestToken }),
+      body: JSON.stringify({ orderId }),
     });
     return data;
   },
@@ -235,12 +276,12 @@ export const useOrderStore = create<OrderStore>((set) => ({
     return data;
   },
 
-  completeMockPayment: async (orderId, method, guestToken) => {
+  completeMockPayment: async (orderId, method) => {
     const { data } = await apiRequest<{ order: Order; alreadyProcessed: boolean }>(
       '/payments/razorpay/mock-complete',
       {
         method: 'POST',
-        body: JSON.stringify({ orderId, method, guestToken }),
+        body: JSON.stringify({ orderId, method }),
       }
     );
     set((state) => ({
@@ -249,10 +290,10 @@ export const useOrderStore = create<OrderStore>((set) => ({
     return data;
   },
 
-  failPayment: async (orderId, reason, guestToken) => {
+  failPayment: async (orderId, reason) => {
     const { data } = await apiRequest<{ order: Order }>('/payments/razorpay/fail', {
       method: 'POST',
-      body: JSON.stringify({ orderId, reason, guestToken }),
+      body: JSON.stringify({ orderId, reason }),
     });
     set((state) => ({
       orders: state.orders.map((o) => (o.id === orderId ? data.order : o)),
@@ -272,16 +313,10 @@ export const useOrderStore = create<OrderStore>((set) => ({
     }
   },
 
-  trackGuestOrder: async (orderNumber, token) => {
-    const qs = new URLSearchParams({ orderNumber: orderNumber.trim(), token: token.trim() });
-    const { data } = await apiRequest<{ order: Order }>(`/orders/track?${qs.toString()}`);
-    return data.order;
-  },
-
-  cancelOrder: async (orderId, reason, guestToken) => {
+  cancelOrder: async (orderId, reason) => {
     const { data } = await apiRequest<{ order: Order }>(`/orders/${orderId}/cancel`, {
       method: 'POST',
-      body: JSON.stringify({ reason, guestToken }),
+      body: JSON.stringify({ reason }),
     });
     set((state) => ({
       orders: state.orders.map((o) => (o.id === orderId ? data.order : o)),
@@ -289,10 +324,10 @@ export const useOrderStore = create<OrderStore>((set) => ({
     return data.order;
   },
 
-  requestReturn: async (orderId, reason, guestToken) => {
+  requestReturn: async (orderId, reason) => {
     const { data } = await apiRequest<{ order: Order }>(`/orders/${orderId}/return`, {
       method: 'POST',
-      body: JSON.stringify({ reason, guestToken }),
+      body: JSON.stringify({ reason }),
     });
     set((state) => ({
       orders: state.orders.map((o) => (o.id === orderId ? data.order : o)),

@@ -1,28 +1,94 @@
 import { create } from 'zustand';
-import { AuthUser } from '@/types';
+import { AuthUser, Product, UserAddress } from '@/types';
 import { apiRequest } from '@/lib/api';
+
+export interface OtpChallengeResponse {
+  otpRequired: true;
+  verificationId: string;
+  purpose: 'registration' | 'login' | 'order_confirmation';
+  maskedPhone: string;
+  expiresInSeconds: number;
+  resendCooldownSeconds: number;
+}
+
+export type PendingAuthAction =
+  | {
+      type: 'add_to_cart';
+      product: Product;
+      selectedColor?: string;
+      selectedStorage?: string;
+      maxStock?: number;
+      quantity?: number;
+      variantId?: string;
+      returnTo: string;
+    }
+  | {
+      type: 'toggle_wishlist';
+      product: Product;
+      returnTo: string;
+    };
 
 interface AuthStore {
   user: AuthUser | null;
   isLoading: boolean;
   isInitialized: boolean;
+  pendingAction: PendingAuthAction | null;
+
+  setPendingAction: (action: PendingAuthAction | null) => void;
+  consumePendingAction: () => PendingAuthAction | null;
+
   fetchMe: () => Promise<AuthUser | null>;
-  login: (email: string, password: string) => Promise<AuthUser>;
-  register: (input: {
+  requestRegistrationOtp: (input: {
     name: string;
     email: string;
-    phone?: string;
+    phone: string;
     password: string;
+  }) => Promise<OtpChallengeResponse>;
+  verifyRegistrationOtp: (input: {
+    verificationId: string;
+    phone?: string;
+    otp: string;
   }) => Promise<AuthUser>;
+
+  requestLoginOtp: (phone: string) => Promise<OtpChallengeResponse>;
+  loginWithPassword: (email: string, password: string) => Promise<OtpChallengeResponse>;
+  verifyLoginOtp: (input: {
+    verificationId: string;
+    phone?: string;
+    otp: string;
+  }) => Promise<AuthUser>;
+  resendOtp: (input: {
+    verificationId?: string;
+    phone?: string;
+    purpose: 'registration' | 'login';
+  }) => Promise<OtpChallengeResponse>;
+
   logout: () => Promise<void>;
   forgotPassword: (email: string) => Promise<string>;
   resetPassword: (token: string, password: string) => Promise<string>;
+
+  fetchAddresses: () => Promise<UserAddress[]>;
+  addAddress: (input: Omit<UserAddress, 'id' | 'isDefault'> & { isDefault?: boolean }) => Promise<UserAddress[]>;
+  updateAddress: (
+    addressId: string,
+    updates: Partial<Omit<UserAddress, 'id'>>
+  ) => Promise<UserAddress[]>;
+  deleteAddress: (addressId: string) => Promise<UserAddress[]>;
 }
 
-export const useAuthStore = create<AuthStore>((set) => ({
+export const useAuthStore = create<AuthStore>((set, get) => ({
   user: null,
   isLoading: false,
   isInitialized: false,
+  pendingAction: null,
+
+  setPendingAction: (action) => set({ pendingAction: action }),
+
+  consumePendingAction: () => {
+    const action = get().pendingAction;
+    if (action) set({ pendingAction: null });
+    return action;
+  },
 
   fetchMe: async () => {
     set({ isLoading: true });
@@ -36,25 +102,25 @@ export const useAuthStore = create<AuthStore>((set) => ({
     }
   },
 
-  login: async (email, password) => {
+  requestRegistrationOtp: async (input) => {
     set({ isLoading: true });
     try {
-      const { data } = await apiRequest<{ user: AuthUser }>('/auth/login', {
+      const { data } = await apiRequest<OtpChallengeResponse>('/auth/register', {
         method: 'POST',
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify(input),
       });
-      set({ user: data.user, isLoading: false, isInitialized: true });
-      return data.user;
+      set({ isLoading: false });
+      return data;
     } catch (err) {
       set({ isLoading: false });
       throw err;
     }
   },
 
-  register: async (input) => {
+  verifyRegistrationOtp: async (input) => {
     set({ isLoading: true });
     try {
-      const { data } = await apiRequest<{ user: AuthUser }>('/auth/register', {
+      const { data } = await apiRequest<{ user: AuthUser }>('/auth/register/verify-otp', {
         method: 'POST',
         body: JSON.stringify(input),
       });
@@ -66,11 +132,64 @@ export const useAuthStore = create<AuthStore>((set) => ({
     }
   },
 
+  requestLoginOtp: async (phone) => {
+    set({ isLoading: true });
+    try {
+      const { data } = await apiRequest<OtpChallengeResponse>('/auth/login/request-otp', {
+        method: 'POST',
+        body: JSON.stringify({ phone }),
+      });
+      set({ isLoading: false });
+      return data;
+    } catch (err) {
+      set({ isLoading: false });
+      throw err;
+    }
+  },
+
+  loginWithPassword: async (email, password) => {
+    set({ isLoading: true });
+    try {
+      const { data } = await apiRequest<OtpChallengeResponse>('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+      });
+      set({ isLoading: false });
+      return data;
+    } catch (err) {
+      set({ isLoading: false });
+      throw err;
+    }
+  },
+
+  verifyLoginOtp: async (input) => {
+    set({ isLoading: true });
+    try {
+      const { data } = await apiRequest<{ user: AuthUser }>('/auth/login/verify-otp', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+      set({ user: data.user, isLoading: false, isInitialized: true });
+      return data.user;
+    } catch (err) {
+      set({ isLoading: false });
+      throw err;
+    }
+  },
+
+  resendOtp: async (input) => {
+    const { data } = await apiRequest<OtpChallengeResponse>('/auth/otp/resend', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return data;
+  },
+
   logout: async () => {
     try {
       await apiRequest('/auth/logout', { method: 'POST' });
     } finally {
-      set({ user: null, isInitialized: true });
+      set({ user: null, isInitialized: true, pendingAction: null });
     }
   },
 
@@ -88,5 +207,51 @@ export const useAuthStore = create<AuthStore>((set) => ({
       body: JSON.stringify({ token, password }),
     });
     return message || 'Password reset successful.';
+  },
+
+  fetchAddresses: async () => {
+    const { data } = await apiRequest<{ addresses: UserAddress[] }>('/auth/addresses');
+    set((state) => ({
+      user: state.user ? { ...state.user, addresses: data.addresses } : state.user,
+    }));
+    return data.addresses;
+  },
+
+  addAddress: async (input) => {
+    const { data } = await apiRequest<{ addresses: UserAddress[] }>('/auth/addresses', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    set((state) => ({
+      user: state.user ? { ...state.user, addresses: data.addresses } : state.user,
+    }));
+    return data.addresses;
+  },
+
+  updateAddress: async (addressId, updates) => {
+    const { data } = await apiRequest<{ addresses: UserAddress[] }>(
+      `/auth/addresses/${encodeURIComponent(addressId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(updates),
+      }
+    );
+    set((state) => ({
+      user: state.user ? { ...state.user, addresses: data.addresses } : state.user,
+    }));
+    return data.addresses;
+  },
+
+  deleteAddress: async (addressId) => {
+    const { data } = await apiRequest<{ addresses: UserAddress[] }>(
+      `/auth/addresses/${encodeURIComponent(addressId)}`,
+      {
+        method: 'DELETE',
+      }
+    );
+    set((state) => ({
+      user: state.user ? { ...state.user, addresses: data.addresses } : state.user,
+    }));
+    return data.addresses;
   },
 }));

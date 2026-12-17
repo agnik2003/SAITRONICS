@@ -16,7 +16,9 @@ export default function SyncProvider({ children }: { children: React.ReactNode }
   const fetchStoreSettings = useStoreSettingsStore((state) => state.fetchStoreSettings);
   const syncCartWithStock = useCartStore((state) => state.syncCartWithStock);
   const fetchCartFromServer = useCartStore((state) => state.fetchCartFromServer);
+  const resetLocalCart = useCartStore((state) => state.resetLocalCart);
   const fetchWishlistFromServer = useWishlistStore((state) => state.fetchWishlistFromServer);
+  const resetLocalWishlist = useWishlistStore((state) => state.resetLocalWishlist);
   const authUser = useAuthStore((state) => state.user);
   const fetchMe = useAuthStore((state) => state.fetchMe);
 
@@ -32,6 +34,8 @@ export default function SyncProvider({ children }: { children: React.ReactNode }
       localStorage.removeItem('saitronics-coupons');
       localStorage.removeItem('saitronics-customers');
       localStorage.removeItem('saitronics-reviews');
+      localStorage.removeItem('saitronics-cart');
+      localStorage.removeItem('saitronics-wishlist');
     } catch {
       // ignore storage cleanup errors
     }
@@ -47,8 +51,17 @@ export default function SyncProvider({ children }: { children: React.ReactNode }
     if (authUser && authUser.role === 'customer') {
       void fetchCartFromServer();
       void fetchWishlistFromServer();
+    } else if (!authUser) {
+      resetLocalCart();
+      resetLocalWishlist();
     }
-  }, [authUser, fetchCartFromServer, fetchWishlistFromServer]);
+  }, [
+    authUser,
+    fetchCartFromServer,
+    fetchWishlistFromServer,
+    resetLocalCart,
+    resetLocalWishlist,
+  ]);
 
   // Whenever product stock updates (locally or cross-tab), verify cart quantities
   useEffect(() => {

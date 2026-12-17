@@ -130,6 +130,7 @@ function ProductDetailView({ product, related }: Props) {
   const [specsExpanded, setSpecsExpanded] = useState(false);
 
   const authUser = useAuthStore((state) => state.user);
+  const setPendingAction = useAuthStore((state) => state.setPendingAction);
   const [reviewName, setReviewName] = useState(authUser?.name || '');
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewTitle, setReviewTitle] = useState('');
@@ -208,8 +209,25 @@ function ProductDetailView({ product, related }: Props) {
       return;
     }
 
+    const pricedProduct = { ...product, price: activePrice, originalPrice: activeOriginalPrice };
+    if (!authUser) {
+      setPendingAction({
+        type: 'add_to_cart',
+        product: pricedProduct,
+        selectedColor: selectedColor || undefined,
+        selectedStorage: selectedStorage || undefined,
+        maxStock: currentTotalStock,
+        quantity,
+        variantId: activeVariant?.id,
+        returnTo: `/products/${product.slug}`,
+      });
+      toast('Please sign in with your mobile OTP to add items to your bag');
+      navigate(`/login?redirect=${encodeURIComponent(`/products/${product.slug}`)}`);
+      return;
+    }
+
     const success = addItem(
-      { ...product, price: activePrice, originalPrice: activeOriginalPrice },
+      pricedProduct,
       selectedColor || undefined,
       selectedStorage || undefined,
       currentTotalStock,
@@ -228,8 +246,25 @@ function ProductDetailView({ product, related }: Props) {
       return;
     }
 
+    const pricedProduct = { ...product, price: activePrice, originalPrice: activeOriginalPrice };
+    if (!authUser) {
+      setPendingAction({
+        type: 'add_to_cart',
+        product: pricedProduct,
+        selectedColor: selectedColor || undefined,
+        selectedStorage: selectedStorage || undefined,
+        maxStock: currentTotalStock,
+        quantity,
+        variantId: activeVariant?.id,
+        returnTo: '/checkout',
+      });
+      toast('Please sign in with your mobile OTP to continue to checkout');
+      navigate(`/login?redirect=${encodeURIComponent('/checkout')}`);
+      return;
+    }
+
     const success = addItem(
-      { ...product, price: activePrice, originalPrice: activeOriginalPrice },
+      pricedProduct,
       selectedColor || undefined,
       selectedStorage || undefined,
       currentTotalStock,
@@ -242,8 +277,23 @@ function ProductDetailView({ product, related }: Props) {
   };
 
   const handleWishlist = () => {
-    toggle(product);
-    toast(wishlisted ? 'Removed from Wishlist' : 'Saved to Wishlist');
+    if (!authUser) {
+      setPendingAction({
+        type: 'toggle_wishlist',
+        product,
+        returnTo: `/products/${product.slug}`,
+      });
+      toast('Please sign in with your mobile OTP to save items to your wishlist');
+      navigate(`/login?redirect=${encodeURIComponent(`/products/${product.slug}`)}`);
+      return;
+    }
+    void toggle(product)
+      .then(() => {
+        toast(wishlisted ? 'Removed from Wishlist' : 'Saved to Wishlist');
+      })
+      .catch(() => {
+        toast.error('Unable to update wishlist');
+      });
   };
 
   const handleShare = async () => {
@@ -681,66 +731,80 @@ function ProductDetailView({ product, related }: Props) {
                   <h3 className="font-heading text-sm font-bold uppercase tracking-wider text-[#252525]">
                     Submit Customer Review
                   </h3>
-                  <form onSubmit={handleSubmitReview} className="space-y-4 text-xs">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {!authUser ? (
+                    <div className="space-y-3 text-xs">
+                      <p className="text-[#666666]">
+                        Please sign in with your verified mobile OTP to submit a product review.
+                      </p>
+                      <Link
+                        to={`/login?redirect=${encodeURIComponent(`/products/${product.slug}`)}`}
+                        className="btn-primary inline-flex py-2.5 px-5 text-xs font-semibold uppercase tracking-wider"
+                      >
+                        Sign In to Write Review
+                      </Link>
+                    </div>
+                  ) : (
+                    <form onSubmit={handleSubmitReview} className="space-y-4 text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="text-[#666666] font-semibold block mb-1">Your Name *</label>
+                          <input
+                            type="text"
+                            required
+                            value={reviewName}
+                            onChange={e => setReviewName(e.target.value)}
+                            placeholder="e.g. Marcus Arilius"
+                            className="w-full px-3 py-2.5 bg-white border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:outline-none focus:border-[#B5122A]"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[#666666] font-semibold block mb-1">Star Rating</label>
+                          <select
+                            value={reviewRating}
+                            onChange={e => setReviewRating(Number(e.target.value))}
+                            className="w-full px-3 py-2.5 bg-white border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:outline-none focus:border-[#B5122A]"
+                          >
+                            <option value={5}>5 Stars - Outstanding</option>
+                            <option value={4}>4 Stars - Great Quality</option>
+                            <option value={3}>3 Stars - Average</option>
+                            <option value={2}>2 Stars - Needs Improvement</option>
+                            <option value={1}>1 Star - Unsatisfied</option>
+                          </select>
+                        </div>
+                      </div>
+
                       <div>
-                        <label className="text-[#666666] font-semibold block mb-1">Your Name *</label>
+                        <label className="text-[#666666] font-semibold block mb-1">Review Headline</label>
                         <input
                           type="text"
-                          required
-                          value={reviewName}
-                          onChange={e => setReviewName(e.target.value)}
-                          placeholder="e.g. Marcus Arilius"
+                          value={reviewTitle}
+                          onChange={e => setReviewTitle(e.target.value)}
+                          placeholder="Summary of your experience..."
                           className="w-full px-3 py-2.5 bg-white border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:outline-none focus:border-[#B5122A]"
                         />
                       </div>
+
                       <div>
-                        <label className="text-[#666666] font-semibold block mb-1">Star Rating</label>
-                        <select
-                          value={reviewRating}
-                          onChange={e => setReviewRating(Number(e.target.value))}
+                        <label className="text-[#666666] font-semibold block mb-1">Detailed Review *</label>
+                        <textarea
+                          required
+                          rows={3}
+                          value={reviewComment}
+                          onChange={e => setReviewComment(e.target.value)}
+                          placeholder="Detail the device build quality, display clarity, camera performance, etc..."
                           className="w-full px-3 py-2.5 bg-white border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:outline-none focus:border-[#B5122A]"
-                        >
-                          <option value={5}>5 Stars - Outstanding</option>
-                          <option value={4}>4 Stars - Great Quality</option>
-                          <option value={3}>3 Stars - Average</option>
-                          <option value={2}>2 Stars - Needs Improvement</option>
-                          <option value={1}>1 Star - Unsatisfied</option>
-                        </select>
+                        />
                       </div>
-                    </div>
 
-                    <div>
-                      <label className="text-[#666666] font-semibold block mb-1">Review Headline</label>
-                      <input
-                        type="text"
-                        value={reviewTitle}
-                        onChange={e => setReviewTitle(e.target.value)}
-                        placeholder="Summary of your experience..."
-                        className="w-full px-3 py-2.5 bg-white border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:outline-none focus:border-[#B5122A]"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-[#666666] font-semibold block mb-1">Detailed Review *</label>
-                      <textarea
-                        required
-                        rows={3}
-                        value={reviewComment}
-                        onChange={e => setReviewComment(e.target.value)}
-                        placeholder="Detail the device build quality, display clarity, camera performance, etc..."
-                        className="w-full px-3 py-2.5 bg-white border border-[#E9E9E9] rounded-[6px] text-[#252525] focus:outline-none focus:border-[#B5122A]"
-                      />
-                    </div>
-
-                    <button
-                      type="submit"
-                      disabled={isSubmittingReview}
-                      className="btn-primary py-2.5 px-6 text-xs font-semibold uppercase tracking-wider"
-                    >
-                      {isSubmittingReview ? 'Submitting...' : 'Post Review'}
-                    </button>
-                  </form>
+                      <button
+                        type="submit"
+                        disabled={isSubmittingReview}
+                        className="btn-primary py-2.5 px-6 text-xs font-semibold uppercase tracking-wider"
+                      >
+                        {isSubmittingReview ? 'Submitting...' : 'Post Review'}
+                      </button>
+                    </form>
+                  )}
                 </div>
               </div>
             )}

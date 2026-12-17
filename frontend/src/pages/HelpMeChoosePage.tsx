@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Sparkles,
   ArrowRight,
@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { apiRequest } from '@/lib/api';
+import { useAuthStore } from '@/store/authStore';
 import { useCartStore } from '@/store/cartStore';
 import { useCompareStore } from '@/store/compareStore';
 import { Product } from '@/types';
@@ -105,6 +106,9 @@ export default function HelpMeChoosePage() {
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<RecommendationResponse | null>(null);
 
+  const navigate = useNavigate();
+  const authUser = useAuthStore((state) => state.user);
+  const setPendingAction = useAuthStore((state) => state.setPendingAction);
   const addItem = useCartStore((state) => state.addItem);
   const toggleCompare = useCompareStore((state) => state.toggleProduct);
   const compareSlugs = useCompareStore((state) => state.slugs);
@@ -190,10 +194,30 @@ export default function HelpMeChoosePage() {
   const handleAddToBag = (rec: RecommendedDevice) => {
     const prod = rec.product;
     const defaultVariant = prod.variants?.find((v) => v.stockCount > 0) || prod.variants?.[0];
+    const configuredProduct = { ...prod, price: defaultVariant?.price ?? prod.price };
+    const selectedColor = prod.colorVariants?.[0]?.name;
+    const selectedStorage = defaultVariant?.name || prod.storageVariants?.[0];
+
+    if (!authUser) {
+      setPendingAction({
+        type: 'add_to_cart',
+        product: configuredProduct,
+        selectedColor,
+        selectedStorage,
+        maxStock: rec.availableStock,
+        quantity: 1,
+        variantId: defaultVariant?.id,
+        returnTo: '/help-me-choose',
+      });
+      toast('Please sign in with your mobile number to add items to your bag');
+      navigate('/login?redirect=%2Fhelp-me-choose');
+      return;
+    }
+
     const ok = addItem(
-      { ...prod, price: defaultVariant?.price ?? prod.price },
-      prod.colorVariants?.[0]?.name,
-      defaultVariant?.name || prod.storageVariants?.[0],
+      configuredProduct,
+      selectedColor,
+      selectedStorage,
       rec.availableStock,
       1,
       defaultVariant?.id

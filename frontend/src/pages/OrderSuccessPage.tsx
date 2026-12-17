@@ -1,47 +1,41 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, Package, ArrowRight, Clock, ShieldCheck, Printer } from 'lucide-react';
+import { CheckCircle2, Package, ArrowRight, Clock, Printer } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { openPrintableApiDocument } from '@/lib/api';
+import { apiRequest, openPrintableApiDocument } from '@/lib/api';
 import { Order } from '@/types';
-import { useOrderStore } from '@/store/orderStore';
 import { useStoreSettingsStore } from '@/store/storeSettingsStore';
 
 function OrderSuccessContent() {
   const [searchParams] = useSearchParams();
+  const orderIdParam = searchParams.get('id') || '';
   const orderNumberParam = searchParams.get('orderNumber') || '';
-  const tokenParam = searchParams.get('token') || '';
-  const trackGuestOrder = useOrderStore((state) => state.trackGuestOrder);
   const settings = useStoreSettingsStore((state) => state.settings);
 
   const [order, setOrder] = useState<Order | null>(null);
-  const [guestToken, setGuestToken] = useState(tokenParam);
 
   useEffect(() => {
     try {
       const stored = sessionStorage.getItem('latest-order');
       if (stored) {
-        const parsed = JSON.parse(stored) as { order?: Order; guestAccessToken?: string };
+        const parsed = JSON.parse(stored) as { order?: Order };
         if (parsed.order) setOrder(parsed.order);
-        if (!tokenParam && parsed.guestAccessToken) setGuestToken(parsed.guestAccessToken);
       }
     } catch {
       // storage unavailable
     }
-  }, [tokenParam]);
+  }, []);
 
   useEffect(() => {
-    if (orderNumberParam && guestToken && !order) {
-      void trackGuestOrder(orderNumberParam, guestToken)
-        .then(setOrder)
+    if (orderIdParam && (!order || order.id !== orderIdParam)) {
+      void apiRequest<{ order: Order }>(`/orders/${encodeURIComponent(orderIdParam)}`)
+        .then((res) => setOrder(res.data.order))
         .catch(() => {});
     }
-  }, [orderNumberParam, guestToken, order, trackGuestOrder]);
+  }, [orderIdParam, order]);
 
   const displayRef = order?.orderNumber || orderNumberParam || order?.id || 'ST-ORDER';
-  const trackUrl = guestToken
-    ? `/my-orders?orderNumber=${encodeURIComponent(displayRef)}&token=${encodeURIComponent(guestToken)}`
-    : '/my-orders';
+  const trackUrl = '/my-orders';
 
   const statusHeadline =
     order?.status === 'pending_delivery_approval'
@@ -71,7 +65,7 @@ function OrderSuccessContent() {
       </h1>
 
       <p className="text-xs sm:text-sm text-[#666666] leading-relaxed max-w-md mx-auto font-sans">
-        Your order <span className="font-mono text-[#252525] font-bold">{displayRef}</span> has been recorded. Keep your reference and guest access token safe to track or manage this order anytime.
+        Your order <span className="font-mono text-[#252525] font-bold">{displayRef}</span> has been verified via SMS OTP and recorded to your account.
       </p>
 
       <div className="mt-8 p-5 rounded-[8px] bg-[#F7F7F7] border border-[#E9E9E9] text-left space-y-2.5 text-xs">
@@ -99,16 +93,6 @@ function OrderSuccessContent() {
             </div>
           </>
         )}
-        {guestToken && (
-          <div className="pt-2 border-t border-[#E9E9E9] space-y-1">
-            <span className="uppercase tracking-wider text-[10px] font-semibold text-[#666666] flex items-center gap-1">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#B5122A]" /> Secure Guest Access Token
-            </span>
-            <p className="font-mono text-[11px] text-[#252525] break-all bg-white p-2 rounded border border-[#E9E9E9]">
-              {guestToken}
-            </p>
-          </div>
-        )}
         <div className="flex justify-between text-[#666666] pt-2 border-t border-[#E9E9E9]">
           <span className="uppercase tracking-wider text-[10px] font-semibold">Showroom Inquiries</span>
           <a href={`tel:${settings.phone}`} className="text-[#252525] hover:text-[#B5122A] hover:underline font-bold tabular-nums">
@@ -128,10 +112,7 @@ function OrderSuccessContent() {
           <button
             type="button"
             onClick={() => {
-              void openPrintableApiDocument(
-                `/orders/${order.id}/invoice`,
-                guestToken ? { 'X-Order-Token': guestToken } : undefined
-              ).catch((err) => {
+              void openPrintableApiDocument(`/orders/${order.id}/invoice`).catch((err) => {
                 toast.error(err instanceof Error ? err.message : 'Unable to load tax invoice');
               });
             }}
