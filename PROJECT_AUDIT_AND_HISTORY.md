@@ -28,11 +28,10 @@ This document provides an evidence-based development history and technical audit
 - **Phase 8 (`9306e3a`, `856b209`)**: **Help Me Choose** device recommendation wizard (`/help-me-choose`), `/api/v1/recommendations` (scoring in-stock published phones via deterministic weighted scoring), optional external `ML_SERVICE_URL` HTTP hook with automatic rule-based fallback, Admin `RecommendationsTab`. **Note:** No trained ML model exists in this repository; recommendations currently run via the rule-based engine unless an external `ML_SERVICE_URL` is provided.
 - **Google Maps Enhancement (`d84226d`, `dfab9ad`)**: Live browser GPS (`navigator.geolocation`) and Google Maps Geocoding API forward/reverse geocoding (`delivery.service.ts`) with OpenStreetMap Nominatim + local directory fallback and Google Maps directions links at Checkout.
 
-### Stage 5: Security Boundary, Mandatory Phone OTP, Order OTP & Real SMTP/SMS Notifications (`Current Work`)
+### Stage 5: Security Boundary, Email-Only OTP Verification & Real SMTP Notifications (`Current Work`)
 - Enforced strict login-before-interactive-actions across frontend routes, stores, cards, and backend APIs (eliminating anonymous cart/wishlist/checkout/review submission and anonymous `/orders/track`).
-- Added mandatory 6-digit SMS OTP verification for customer Registration (`/register` + `/register/verify-otp`), Login (`/login` / `/login/request-otp` + `/login/verify-otp`), and Order Confirmation (`/orders/request-confirmation-otp` + `/orders/confirm`).
-- Replaced permissive fake-success SMTP fallback with dynamic Nodemailer retries, rejected-recipient checks, and explicit failure reporting in non-test environments.
-- Built SMS gateway (`sms.service.ts`: Twilio REST API + authenticated HTTP SMS webhook + `NotificationLog` persistence + `idempotencyKey` deduplication + Twilio delivery status webhook `/api/v1/notifications/sms/webhook` + Admin gateway health/logs panel).
+- Implemented mandatory 6-digit **Email-Only OTP** verification for customer Registration (`/register` + `/register/verify-otp`), Login (`/login` / `/login/request-otp` + `/login/verify-otp`), and Order Confirmation (`/orders/request-confirmation-otp` + `/orders/confirm`), and removed all SMS OTP, SMS notifications, Twilio/SMS webhooks, and SMS UI elements.
+- Updated `env.ts` & `mail.service.ts` to resolve `SMTP_FROM_NAME` + `SMTP_FROM_EMAIL` (`SMTP_FROM`), enforce STARTTLS (`requireTLS: !env.SMTP_SECURE`), log `NotificationLog` entries with `idempotencyKey` deduplication, and fail loudly when SMTP fails or is unconfigured.
 
 ---
 
@@ -41,18 +40,18 @@ This document provides an evidence-based development history and technical audit
 | Module / Feature | Status | Evidence & Verification Notes |
 | --- | --- | --- |
 | Public Storefront (Home CMS, Catalog, Search, Filters, Sort, Product Details, Public Reviews, Compare, Contact, Help Me Choose browsing) | **Fully implemented and verified** | Public routes tested in `phase3`, `phase4`, `phase8`, `phase9`; frontend compiles & lints cleanly. |
-| Customer Phone OTP Auth (Register OTP, Password+OTP Login, Phone-only OTP Login, Resend 60s Cooldown, 5-Min Expiry, 5-Attempt Lockout, Cross-Purpose Isolation, Account Address Book CRUD) | **Fully implemented and verified** | Covered by `phase2.test.ts` and `phase9_security_otp_notifications.test.ts` using SMS test outbox in Vitest; live Twilio delivery requires real `TWILIO_*` keys in `backend/.env`. |
+| Customer Email OTP Auth (Register OTP, Password+Email OTP Login, Passwordless Email OTP Login, Resend 60s Cooldown, 5-Min Expiry, 5-Attempt Lockout, Cross-Purpose Isolation, Account Address Book CRUD) | **Fully implemented and verified** *(live Office 365 SMTP auth failed with `535` — see note below)* | Covered by `phase2` and `phase9` using Vitest outbox & Nodemailer spies; requires working SMTP mailbox credentials for live mail send. |
 | Auth Boundary (Login required for Cart, Wishlist, Delivery Check, Coupons, Addresses, Checkout, Orders, Payments, Invoices, Account, Review Submission + Pending Action replay) | **Fully implemented and verified** | Frontend `ProtectedRoute` + store intent replay (`authRedirect.ts`) + backend `requireAuth` & user ownership assertions tested in `phase9`. |
 | Staff Portal Auth & RBAC (`owner`, `manager`, `order_staff`, Owner-only staff CRUD, instant deactivation) | **Fully implemented and verified** | Covered in `phase2.test.ts` and `SettingsTab` / `StaffTab`. |
 | Catalog, Variants, Inventory Audit Logs & Image Uploads | **Fully implemented and verified** | Covered in `phase3.test.ts`; Cloudinary upload uses local `/uploads` test fallback unless `CLOUDINARY_*` credentials are set in `.env`. |
 | CMS & Showroom Settings | **Fully implemented and verified** | Covered in `phase4.test.ts`. |
 | Cart, Wishlist, Coupons, 10 km Delivery Check & Google Maps Live GPS | **Fully implemented and verified** | Covered in `phase5.test.ts`; Google Maps Geocoding verified with `fetch` mock (uses Nominatim/local fallback when `GOOGLE_MAPS_API_KEY` is blank). |
-| Order Confirmation OTP + Atomic Stock Reservation & Order Lifecycle | **Fully implemented and verified** | Covered in `phase5.test.ts` & `phase9_security_otp_notifications.test.ts`. Separate `order_confirmation` purpose; does not mark `paymentStatus = 'paid'`. |
+| Order Confirmation Email OTP + Atomic Stock Reservation & Order Lifecycle | **Fully implemented and verified** | Covered in `phase5` & `phase9`. Separate `order_confirmation` purpose; does not mark `paymentStatus = 'paid'`. |
 | Razorpay Payments, HMAC Verification, Idempotent Webhooks & Test Simulator | **Fully implemented and verified** | Covered in `phase6.test.ts`. Checkout loads live Razorpay script when keys are set or uses `RazorpayPaymentModal` simulator when unconfigured. |
 | Printable Invoices, Packing Slips, Reviews Moderation & CSV Reports | **Fully implemented and verified** | Covered in `phase7.test.ts`. |
 | Help Me Choose Engine (Rule-Based + ML Fallback) | **Fully implemented and verified** *(Rule-based; NO trained ML model)* | Covered in `phase8.test.ts`. Trained ML model is **Not implemented** (external `ML_SERVICE_URL` fallback only). |
-| SMTP Email Notifications (Welcome, Order Placed, Payment Confirmed, Shipped, Delivered, Cancelled, Password Reset) | **Implemented; verified via Nodemailer spy & failure tests** | Real SMTP server delivery in local `.env` is **Not yet configured** (`SMTP_HOST`/`SMTP_USER`/`SMTP_PASS` are blank locally); real delivery requires valid SMTP credentials in `backend/.env`. |
-| Mobile SMS Notifications (OTP, Order Placed, Payment Confirmed, Shipped, Delivered, Cancelled + Twilio Delivery Callback) | **Implemented; verified via Twilio HTTP & HMAC webhook tests** | Real carrier SMS in local `.env` is **Not yet configured** (`TWILIO_*` / `SMS_WEBHOOK_*` are blank locally); fails loudly when unconfigured outside Vitest. |
+| SMTP Email Notifications (OTP Codes, Welcome, Order Placed, Payment Confirmed, Shipped, Delivered, Cancelled, Password Reset) | **Implemented; verified via Nodemailer spy; live Office 365 auth rejected (`535 5.7.3`)** | Live `smtp.office365.com:587` TLS connection succeeded, but mailbox authentication failed (`535 5.7.3 Authentication unsuccessful` — enable SMTP AUTH / verify credentials in Microsoft 365). |
+| SMS OTP & SMS Notifications | **Removed per requirements** | Replaced exclusively by Email OTP and Email notifications (`NotificationHub` registers `['email']` only). |
 
 ---
 
@@ -60,9 +59,9 @@ This document provides an evidence-based development history and technical audit
 
 ### Backend (`backend/src/`)
 - **Models (17):** `Brand.ts`, `Cart.ts`, `Category.ts`, `Coupon.ts`, `NotificationLog.ts`, `Order.ts`, `OtpVerification.ts`, `PaymentEvent.ts`, `PendingOrderConfirmation.ts`, `Product.ts`, `RecommendationConfig.ts`, `Review.ts`, `SiteContent.ts`, `StockAdjustment.ts`, `StoreSettings.ts`, `User.ts`, `Wishlist.ts`
-- **Routes (12):** `admin.routes.ts`, `auth.routes.ts`, `catalog.routes.ts`, `cms.routes.ts`, `health.routes.ts`, `index.ts`, `notification.routes.ts`, `order.routes.ts`, `payment.routes.ts`, `recommendation.routes.ts`, `review.routes.ts`, `shopping.routes.ts`
+- **Routes (11):** `admin.routes.ts`, `auth.routes.ts`, `catalog.routes.ts`, `cms.routes.ts`, `health.routes.ts`, `index.ts`, `order.routes.ts`, `payment.routes.ts`, `recommendation.routes.ts`, `review.routes.ts`, `shopping.routes.ts`
 - **Controllers (13):** `analytics.controller.ts`, `auth.controller.ts`, `catalog.controller.ts`, `cms.controller.ts`, `health.controller.ts`, `notification.controller.ts`, `order.controller.ts`, `payment.controller.ts`, `recommendation.controller.ts`, `review.controller.ts`, `shopping.controller.ts`, `staff.controller.ts`, `upload.controller.ts`
-- **Services (19):** `adminAnalytics.service.ts`, `auth.service.ts`, `catalog.service.ts`, `cms.service.ts`, `coupon.service.ts`, `delivery.service.ts`, `invoice.service.ts`, `mail.service.ts`, `notification.service.ts`, `order.service.ts`, `otp.service.ts`, `payment.service.ts`, `pricing.service.ts`, `recommendation.service.ts`, `review.service.ts`, `shopping.service.ts`, `sms.service.ts`, `staff.service.ts`, `upload.service.ts`
+- **Services (18):** `adminAnalytics.service.ts`, `auth.service.ts`, `catalog.service.ts`, `cms.service.ts`, `coupon.service.ts`, `delivery.service.ts`, `invoice.service.ts`, `mail.service.ts`, `notification.service.ts`, `order.service.ts`, `otp.service.ts`, `payment.service.ts`, `pricing.service.ts`, `recommendation.service.ts`, `review.service.ts`, `shopping.service.ts`, `staff.service.ts`, `upload.service.ts`
 - **Validators (7):** `auth.validator.ts`, `catalog.validator.ts`, `cms.validator.ts`, `payment.validator.ts`, `recommendation.validator.ts`, `review.validator.ts`, `shopping.validator.ts`
 
 ### Frontend (`frontend/src/`)
