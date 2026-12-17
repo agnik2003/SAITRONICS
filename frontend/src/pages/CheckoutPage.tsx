@@ -369,7 +369,7 @@ export default function CheckoutPage() {
       });
 
       setOtpChallenge(challenge);
-      toast.success(`Confirmation OTP sent to ${challenge.maskedPhone}`);
+      toast.success(`Confirmation OTP sent to ${challenge.maskedEmail}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Checkout failed');
     } finally {
@@ -1001,7 +1001,7 @@ export default function CheckoutPage() {
                 <p className="flex items-center justify-center gap-1.5 text-[#252525] font-medium">
                   <Lock className="w-3.5 h-3.5 text-[#B5122A]" /> Authoritative Server Checkout
                 </p>
-                <p>Protected by mobile SMS OTP verification and server-verified pricing.</p>
+                <p>Protected by email OTP confirmation and server-verified pricing.</p>
               </div>
             </div>
           </div>

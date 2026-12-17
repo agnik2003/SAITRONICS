@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Lock, Mail, Phone, ShieldCheck, ArrowRight, RotateCcw } from 'lucide-react';
+import { Lock, Mail, ShieldCheck, ArrowRight, RotateCcw } from 'lucide-react';
 import toast from 'react-hot-toast';
 import SaitronicsLogo from '@/components/ui/SaitronicsLogo';
 import { completeAuthenticatedRedirect } from '@/lib/authRedirect';
@@ -20,8 +20,7 @@ export default function LoginPage() {
     resendOtp,
   } = useAuthStore();
 
-  const [mode, setMode] = useState<'phone' | 'password'>('phone');
-  const [phone, setPhone] = useState('');
+  const [mode, setMode] = useState<'otp' | 'password'>('otp');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
@@ -58,11 +57,11 @@ export default function LoginPage() {
     setError(null);
     try {
       const res =
-        mode === 'phone'
-          ? await requestLoginOtp(phone.trim())
+        mode === 'otp'
+          ? await requestLoginOtp(email.trim())
           : await loginWithPassword(email.trim(), password);
       startOtpChallenge(res);
-      toast.success(`SMS OTP sent to ${res.maskedPhone}`);
+      toast.success(`Email OTP sent to ${res.maskedEmail}`);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to send login OTP';
       setError(message);
@@ -77,10 +76,10 @@ export default function LoginPage() {
     try {
       await verifyLoginOtp({
         verificationId: challenge.verificationId,
-        phone: mode === 'phone' && phone.trim() ? phone.trim() : undefined,
+        email: email.trim() || undefined,
         otp: otp.trim(),
       });
-      toast.success('Phone OTP verified! Welcome to Saitronics.');
+      toast.success('Email OTP verified! Welcome to Saitronics.');
       await completeAuthenticatedRedirect(redirectTarget, navigate);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Invalid or expired OTP';
@@ -95,11 +94,11 @@ export default function LoginPage() {
     try {
       const res = await resendOtp({
         verificationId: challenge.verificationId,
-        phone: mode === 'phone' && phone.trim() ? phone.trim() : undefined,
+        email: email.trim() || undefined,
         purpose: 'login',
       });
       startOtpChallenge(res);
-      toast.success(`Fresh OTP sent to ${res.maskedPhone}`);
+      toast.success(`Fresh OTP sent to ${res.maskedEmail}`);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Could not resend OTP';
       setError(message);
@@ -121,12 +120,12 @@ export default function LoginPage() {
         </div>
 
         <h1 className="font-heading text-2xl font-extrabold text-[#252525]">
-          {challenge ? 'Verify Your Mobile OTP' : 'Sign In to Your Account'}
+          {challenge ? 'Verify Your Email OTP' : 'Sign In to Your Account'}
         </h1>
         <p className="text-xs text-[#666666] mt-1 mb-6 font-sans">
           {challenge
-            ? `Enter the 6-digit SMS code sent to ${challenge.maskedPhone}.`
-            : 'Phone OTP verification is required to access your bag, wishlist, addresses, and orders.'}
+            ? `Enter the 6-digit verification code sent to ${challenge.maskedEmail}.`
+            : 'Email OTP verification is required to access your bag, wishlist, addresses, and orders.'}
         </p>
 
         {error && (
@@ -142,16 +141,16 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setMode('phone');
+                  setMode('otp');
                   setError(null);
                 }}
                 className={`py-2 rounded-[6px] transition-colors cursor-pointer ${
-                  mode === 'phone'
+                  mode === 'otp'
                     ? 'bg-[#B5122A] text-white'
                     : 'text-[#666666] hover:text-[#252525]'
                 }`}
               >
-                Mobile OTP
+                Email OTP
               </button>
               <button
                 type="button"
@@ -170,45 +169,26 @@ export default function LoginPage() {
             </div>
 
             <form onSubmit={handleRequestOtp} className="space-y-4">
-              {mode === 'phone' ? (
-                <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-[#666666] block mb-1.5">
-                    Registered Mobile Number *
-                  </label>
-                  <div className="relative">
-                    <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#858585]" />
-                    <input
-                      type="tel"
-                      required
-                      minLength={10}
-                      autoComplete="tel"
-                      placeholder="+91 98312 50575"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      className="w-full pl-10 pr-4 py-3 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] text-xs text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A] focus:ring-2 focus:ring-[#B5122A]/15 tabular-nums"
-                    />
-                  </div>
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-[#666666] block mb-1.5">
+                  Email Address *
+                </label>
+                <div className="relative">
+                  <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#858585]" />
+                  <input
+                    type="email"
+                    required
+                    autoComplete="email"
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full pl-10 pr-4 py-3 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] text-xs text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A] focus:ring-2 focus:ring-[#B5122A]/15"
+                  />
                 </div>
-              ) : (
-                <>
-                  <div>
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-[#666666] block mb-1.5">
-                      Email Address *
-                    </label>
-                    <div className="relative">
-                      <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#858585]" />
-                      <input
-                        type="email"
-                        required
-                        autoComplete="email"
-                        placeholder="you@example.com"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        className="w-full pl-10 pr-4 py-3 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] text-xs text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A] focus:ring-2 focus:ring-[#B5122A]/15"
-                      />
-                    </div>
-                  </div>
+              </div>
 
+              {mode === 'password' && (
+                <>
                   <div>
                     <label className="text-[11px] font-bold uppercase tracking-wider text-[#666666] block mb-1.5">
                       Password *
@@ -242,7 +222,7 @@ export default function LoginPage() {
               >
                 {isLoading ? 'Sending OTP...' : (
                   <>
-                    Send SMS Verification OTP <ArrowRight className="w-4 h-4" />
+                    Send Email Verification OTP <ArrowRight className="w-4 h-4" />
                   </>
                 )}
               </button>
@@ -252,7 +232,7 @@ export default function LoginPage() {
           <form onSubmit={handleVerifyOtp} className="space-y-4">
             <div className="p-3.5 rounded-[8px] bg-[#FFF1F2]/70 border border-[#B5122A]/20 text-xs flex items-center justify-between">
               <span className="font-semibold text-[#252525] flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-[#B5122A]" /> {challenge.maskedPhone}
+                <ShieldCheck className="w-4 h-4 text-[#B5122A]" /> {challenge.maskedEmail}
               </span>
               <span className="font-mono font-bold text-[#B5122A]">
                 {expiryLeft > 0 ? `Expires ${formatTimer(expiryLeft)}` : 'Expired'}
@@ -261,7 +241,7 @@ export default function LoginPage() {
 
             <div>
               <label className="text-[11px] font-bold uppercase tracking-wider text-[#666666] block mb-1.5">
-                6-Digit SMS OTP *
+                6-Digit Email OTP *
               </label>
               <input
                 type="text"

@@ -55,11 +55,11 @@ export default function RegisterPage() {
       const res = await requestRegistrationOtp({
         name: form.name.trim(),
         email: form.email.trim(),
-        phone: form.phone.trim(),
+        phone: form.phone.trim() || undefined,
         password: form.password,
       });
       startOtpStep(res);
-      toast.success(`Verification OTP sent to ${res.maskedPhone}`);
+      toast.success(`Verification OTP sent to ${res.maskedEmail}`);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Registration failed';
       setError(message);
@@ -74,10 +74,10 @@ export default function RegisterPage() {
     try {
       await verifyRegistrationOtp({
         verificationId: challenge.verificationId,
-        phone: form.phone.trim(),
+        email: form.email.trim(),
         otp: otp.trim(),
       });
-      toast.success('Account verified and created successfully!');
+      toast.success('Email verified and account created successfully!');
       await completeAuthenticatedRedirect(redirectTarget, navigate);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Invalid or expired OTP';
@@ -92,11 +92,11 @@ export default function RegisterPage() {
     try {
       const res = await resendOtp({
         verificationId: challenge.verificationId,
-        phone: form.phone.trim(),
+        email: form.email.trim(),
         purpose: 'registration',
       });
       startOtpStep(res);
-      toast.success(`Fresh OTP sent to ${res.maskedPhone}`);
+      toast.success(`Fresh OTP sent to ${res.maskedEmail}`);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to resend OTP';
       setError(message);
@@ -118,12 +118,12 @@ export default function RegisterPage() {
         </div>
 
         <h1 className="font-heading text-2xl font-extrabold text-[#252525]">
-          {challenge ? 'Verify Phone Number' : 'Create Member Account'}
+          {challenge ? 'Verify Your Email' : 'Create Member Account'}
         </h1>
         <p className="text-xs text-[#666666] mt-1 mb-6 font-sans">
           {challenge
-            ? `Enter the 6-digit SMS verification code sent to ${challenge.maskedPhone} to activate your account.`
-            : 'Phone verification via SMS OTP is mandatory to unlock cart, wishlist, and checkout.'}
+            ? `Enter the 6-digit email verification code sent to ${challenge.maskedEmail} to activate your account.`
+            : 'Email verification via OTP is mandatory to unlock cart, wishlist, and checkout.'}
         </p>
 
         {error && (
@@ -152,7 +152,7 @@ export default function RegisterPage() {
 
             <div>
               <label className="text-[11px] font-bold uppercase tracking-wider text-[#666666] block mb-1">
-                Email Address *
+                Email Address (OTP Required) *
               </label>
               <input
                 type="email"
@@ -167,12 +167,10 @@ export default function RegisterPage() {
 
             <div>
               <label className="text-[11px] font-bold uppercase tracking-wider text-[#666666] block mb-1">
-                Mobile Number (SMS OTP Required) *
+                Contact Number (Optional — for Delivery)
               </label>
               <input
                 type="tel"
-                required
-                minLength={10}
                 autoComplete="tel"
                 placeholder="+91 98312 50575"
                 value={form.phone}
@@ -204,7 +202,7 @@ export default function RegisterPage() {
             >
               {isLoading ? 'Sending Verification OTP...' : (
                 <>
-                  Continue &amp; Verify Mobile <ArrowRight className="w-4 h-4" />
+                  Continue &amp; Verify Email <ArrowRight className="w-4 h-4" />
                 </>
               )}
             </button>
@@ -213,7 +211,7 @@ export default function RegisterPage() {
           <form onSubmit={handleVerifyRegistration} className="space-y-4">
             <div className="p-3.5 rounded-[8px] bg-[#FFF1F2]/70 border border-[#B5122A]/20 text-xs flex items-center justify-between">
               <span className="font-semibold text-[#252525] flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-[#B5122A]" /> {challenge.maskedPhone}
+                <ShieldCheck className="w-4 h-4 text-[#B5122A]" /> {challenge.maskedEmail}
               </span>
               <span className="font-mono font-bold text-[#B5122A]">
                 {expiryLeft > 0 ? `Expires ${formatTimer(expiryLeft)}` : 'Expired'}

@@ -65,7 +65,7 @@ function OrderSuccessContent() {
       </h1>
 
       <p className="text-xs sm:text-sm text-[#666666] leading-relaxed max-w-md mx-auto font-sans">
-        Your order <span className="font-mono text-[#252525] font-bold">{displayRef}</span> has been verified via SMS OTP and recorded to your account.
+        Your order <span className="font-mono text-[#252525] font-bold">{displayRef}</span> has been verified via Email OTP and recorded to your account.
       </p>
 
       <div className="mt-8 p-5 rounded-[8px] bg-[#F7F7F7] border border-[#E9E9E9] text-left space-y-2.5 text-xs">

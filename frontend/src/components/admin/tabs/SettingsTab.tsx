@@ -6,7 +6,6 @@ import {
   Save,
   ShieldCheck,
   Mail,
-  Smartphone,
   RefreshCw,
 } from 'lucide-react';
 import { useStoreSettingsStore } from '@/store/storeSettingsStore';
@@ -16,10 +15,10 @@ import toast from 'react-hot-toast';
 
 interface NotificationStatusPayload {
   smtp: { configured: boolean; verified?: boolean; error?: string };
-  sms: { configured: boolean; provider: string };
+  email: { configured: boolean; from: string };
   logs: Array<{
     id?: string;
-    channel: 'email' | 'sms';
+    channel: string;
     eventType: string;
     recipient: string;
     status: string;
@@ -330,9 +329,9 @@ export default function SettingsTab() {
         <div className="p-5 rounded-[10px] bg-white border border-[#E9E9E9] space-y-4">
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#EEEEEE]">
             <div className="flex items-center gap-2">
-              <Smartphone className="w-4 h-4 text-[#B5122A]" />
+              <Mail className="w-4 h-4 text-[#B5122A]" />
               <h2 className="text-sm font-bold text-[#252525]">
-                SMTP Email &amp; SMS Gateway Status
+                SMTP Email &amp; Notification Delivery Status
               </h2>
             </div>
             <button
@@ -342,58 +341,39 @@ export default function SettingsTab() {
               className="px-3 py-1.5 rounded-[6px] bg-[#F7F7F7] hover:bg-[#FFF1F2] border border-[#E9E9E9] text-xs font-semibold text-[#252525] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loadingNotif ? 'animate-spin' : ''}`} />
-              Check Gateways
+              Verify SMTP Connection
             </button>
           </div>
 
           {notifStatus ? (
             <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="p-3.5 rounded-[8px] bg-[#FAFAFA] border border-[#E9E9E9]">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-[#252525] flex items-center gap-1.5">
-                      <Mail className="w-3.5 h-3.5 text-[#B5122A]" /> SMTP Email Gateway
-                    </span>
-                    <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                        notifStatus.smtp.verified
-                          ? 'bg-[#E8F5EC] text-[#198754]'
-                          : notifStatus.smtp.configured
-                          ? 'bg-[#FFF6E5] text-[#B7791F]'
-                          : 'bg-[#FDECEC] text-[#C62828]'
-                      }`}
-                    >
-                      {notifStatus.smtp.verified
-                        ? 'Verified'
+              <div className="p-4 rounded-[8px] bg-[#FAFAFA] border border-[#E9E9E9] text-xs space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-[#252525] flex items-center gap-1.5">
+                    <Mail className="w-3.5 h-3.5 text-[#B5122A]" /> Active Notification Channel: Email (SMTP)
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                      notifStatus.smtp.verified
+                        ? 'bg-[#E8F5EC] text-[#198754]'
                         : notifStatus.smtp.configured
-                        ? 'Configured (Check Failed)'
-                        : 'Not Configured'}
-                    </span>
-                  </div>
-                  {notifStatus.smtp.error && (
-                    <p className="text-[11px] text-[#C62828] mt-1">{notifStatus.smtp.error}</p>
-                  )}
+                        ? 'bg-[#FFF6E5] text-[#B7791F]'
+                        : 'bg-[#FDECEC] text-[#C62828]'
+                    }`}
+                  >
+                    {notifStatus.smtp.verified
+                      ? 'Authenticated'
+                      : notifStatus.smtp.configured
+                      ? 'Configured (Auth Failed)'
+                      : 'Not Configured'}
+                  </span>
                 </div>
-
-                <div className="p-3.5 rounded-[8px] bg-[#FAFAFA] border border-[#E9E9E9]">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-[#252525] flex items-center gap-1.5">
-                      <Smartphone className="w-3.5 h-3.5 text-[#B5122A]" /> SMS Gateway ({notifStatus.sms.provider})
-                    </span>
-                    <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                        notifStatus.sms.configured
-                          ? 'bg-[#E8F5EC] text-[#198754]'
-                          : 'bg-[#FDECEC] text-[#C62828]'
-                      }`}
-                    >
-                      {notifStatus.sms.configured ? 'Configured' : 'Not Configured'}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-[#666666] mt-1">
-                    Configure SMTP_* and TWILIO_* / SMS_WEBHOOK_* in backend .env for live dispatch.
-                  </p>
-                </div>
+                <p className="text-[11px] text-[#666666]">
+                  Sender identity: <strong className="font-mono text-[#252525]">{notifStatus.email.from}</strong>
+                </p>
+                {notifStatus.smtp.error && (
+                  <p className="text-[11px] text-[#C62828] font-medium">{notifStatus.smtp.error}</p>
+                )}
               </div>
 
               {notifStatus.logs.length > 0 && (

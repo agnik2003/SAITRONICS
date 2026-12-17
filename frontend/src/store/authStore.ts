@@ -6,7 +6,7 @@ export interface OtpChallengeResponse {
   otpRequired: true;
   verificationId: string;
   purpose: 'registration' | 'login' | 'order_confirmation';
-  maskedPhone: string;
+  maskedEmail: string;
   expiresInSeconds: number;
   resendCooldownSeconds: number;
 }
@@ -41,25 +41,25 @@ interface AuthStore {
   requestRegistrationOtp: (input: {
     name: string;
     email: string;
-    phone: string;
+    phone?: string;
     password: string;
   }) => Promise<OtpChallengeResponse>;
   verifyRegistrationOtp: (input: {
     verificationId: string;
-    phone?: string;
+    email?: string;
     otp: string;
   }) => Promise<AuthUser>;
 
-  requestLoginOtp: (phone: string) => Promise<OtpChallengeResponse>;
+  requestLoginOtp: (email: string) => Promise<OtpChallengeResponse>;
   loginWithPassword: (email: string, password: string) => Promise<OtpChallengeResponse>;
   verifyLoginOtp: (input: {
     verificationId: string;
-    phone?: string;
+    email?: string;
     otp: string;
   }) => Promise<AuthUser>;
   resendOtp: (input: {
     verificationId?: string;
-    phone?: string;
+    email?: string;
     purpose: 'registration' | 'login';
   }) => Promise<OtpChallengeResponse>;
 
@@ -132,12 +132,12 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     }
   },
 
-  requestLoginOtp: async (phone) => {
+  requestLoginOtp: async (email) => {
     set({ isLoading: true });
     try {
       const { data } = await apiRequest<OtpChallengeResponse>('/auth/login/request-otp', {
         method: 'POST',
-        body: JSON.stringify({ phone }),
+        body: JSON.stringify({ email }),
       });
       set({ isLoading: false });
       return data;

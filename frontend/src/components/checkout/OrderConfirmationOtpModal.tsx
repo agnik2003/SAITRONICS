@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Clock, RotateCcw, ShieldCheck, Smartphone, X } from 'lucide-react';
+import { Clock, Mail, RotateCcw, ShieldCheck, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Order } from '@/types';
 import {
@@ -57,7 +57,7 @@ export default function OrderConfirmationOtpModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!/^\d{6}$/.test(otp.trim())) {
-      toast.error('Please enter the 6-digit SMS verification code');
+      toast.error('Please enter the 6-digit email verification code');
       return;
     }
 
@@ -67,7 +67,7 @@ export default function OrderConfirmationOtpModal({
         confirmationId: challenge.confirmationId,
         otp: otp.trim(),
       });
-      toast.success('Order OTP verified!');
+      toast.success('Order Email OTP verified!');
       await onVerified(order);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Order OTP verification failed');
@@ -85,7 +85,7 @@ export default function OrderConfirmationOtpModal({
         ...refreshed,
         quote: challenge.quote,
       });
-      toast.success(`New confirmation OTP sent to ${refreshed.maskedPhone}`);
+      toast.success(`New confirmation OTP sent to ${refreshed.maskedEmail}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not resend confirmation OTP');
     } finally {
@@ -104,7 +104,7 @@ export default function OrderConfirmationOtpModal({
                 Order Security Verification
               </span>
               <h3 className="font-heading text-base font-bold">
-                Confirm Order via SMS OTP
+                Confirm Order via Email OTP
               </h3>
             </div>
           </div>
@@ -128,10 +128,10 @@ export default function OrderConfirmationOtpModal({
               </span>
             </div>
             <p className="text-[11px] text-[#252525] flex items-center gap-1.5">
-              <Smartphone className="w-3.5 h-3.5 text-[#B5122A] shrink-0" />
+              <Mail className="w-3.5 h-3.5 text-[#B5122A] shrink-0" />
               <span>
-                Enter the 6-digit OTP sent to{' '}
-                <strong className="font-mono">{challenge.maskedPhone}</strong>
+                Enter the 6-digit OTP emailed to{' '}
+                <strong className="font-mono">{challenge.maskedEmail}</strong>
               </span>
             </p>
           </div>
@@ -141,7 +141,7 @@ export default function OrderConfirmationOtpModal({
               htmlFor="order-confirm-otp"
               className="block text-[11px] font-bold uppercase tracking-wider text-[#666666] mb-1.5"
             >
-              6-Digit Order Confirmation OTP
+              6-Digit Order Confirmation Email OTP
             </label>
             <input
               id="order-confirm-otp"

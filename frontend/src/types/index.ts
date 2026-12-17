@@ -381,7 +381,7 @@ export interface AuthUser {
   name: string;
   email: string;
   phone?: string;
-  phoneVerified?: boolean;
+  isEmailVerified?: boolean;
   role: UserRole;
   isActive: boolean;
   addresses?: UserAddress[];

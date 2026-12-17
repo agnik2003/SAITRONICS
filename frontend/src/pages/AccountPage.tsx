@@ -128,9 +128,9 @@ export default function AccountPage() {
                 <span className="px-2 py-0.5 rounded-[5px] text-[10px] font-bold uppercase tracking-wider bg-[#FFF1F2] text-[#B5122A] border border-[#B5122A]/20">
                   {user.role.replace('_', ' ')}
                 </span>
-                {user.phoneVerified && (
+                {user.isEmailVerified && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] text-[10px] font-bold uppercase tracking-wider bg-[#E8F5EC] text-[#198754] border border-[#198754]/20">
-                    <ShieldCheck className="w-3 h-3" /> Mobile Verified
+                    <ShieldCheck className="w-3 h-3" /> Email Verified
                   </span>
                 )}
               </div>

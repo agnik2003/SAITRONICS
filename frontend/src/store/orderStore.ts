@@ -71,7 +71,7 @@ export interface ServerCartQuote {
 export interface OrderConfirmationChallenge {
   confirmationId: string;
   verificationId: string;
-  maskedPhone: string;
+  maskedEmail: string;
   expiresInSeconds: number;
   resendCooldownSeconds: number;
   quote: {
