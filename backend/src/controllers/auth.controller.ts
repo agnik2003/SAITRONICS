@@ -2,12 +2,21 @@ import { Request, Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { issueCsrfToken } from '../middleware/csrf';
 import {
+  addUserAddress,
   authenticateUser,
   clearAuthCookie,
-  registerCustomer,
+  deleteUserAddress,
+  initiateCustomerPasswordLogin,
+  listUserAddresses,
+  requestCustomerLoginOtp,
+  requestCustomerRegistrationOtp,
   requestPasswordReset,
+  resendAuthOtp,
   resetPasswordWithToken,
   setAuthCookie,
+  updateUserAddress,
+  verifyCustomerLoginOtp,
+  verifyCustomerRegistrationOtp,
 } from '../services/auth.service';
 import { sendSuccess } from '../utils/apiResponse';
 
@@ -17,21 +26,69 @@ export async function getCsrfToken(_req: Request, res: Response): Promise<void> 
 }
 
 export async function register(req: Request, res: Response): Promise<void> {
-  const { user, token } = await registerCustomer(req.body);
-  setAuthCookie(res, token);
-  issueCsrfToken(res);
-  sendSuccess(res, { user }, 201, 'Registration successful');
+  const result = await requestCustomerRegistrationOtp(req.body);
+  sendSuccess(
+    res,
+    result,
+    200,
+    `Verification OTP sent to ${result.maskedPhone}. Please verify within ${Math.round(
+      result.expiresInSeconds / 60
+    )} minutes.`
+  );
 }
 
-export async function login(req: Request, res: Response): Promise<void> {
-  const { user, token } = await authenticateUser({
-    email: req.body.email,
-    password: req.body.password,
-    requireStaff: false,
+export async function verifyRegistrationOtp(req: Request, res: Response): Promise<void> {
+  const { user, token } = await verifyCustomerRegistrationOtp({
+    verificationId: req.body.verificationId,
+    phone: req.body.phone,
+    otp: req.body.otp,
   });
   setAuthCookie(res, token);
   issueCsrfToken(res);
-  sendSuccess(res, { user }, 200, 'Login successful');
+  sendSuccess(res, { user }, 201, 'Phone verified and account created successfully');
+}
+
+export async function requestLoginOtp(req: Request, res: Response): Promise<void> {
+  const result = await requestCustomerLoginOtp(req.body.phone);
+  sendSuccess(
+    res,
+    result,
+    200,
+    `Login OTP sent to ${result.maskedPhone}`
+  );
+}
+
+export async function login(req: Request, res: Response): Promise<void> {
+  const result = await initiateCustomerPasswordLogin({
+    email: req.body.email,
+    password: req.body.password,
+  });
+  sendSuccess(
+    res,
+    result,
+    200,
+    `Password verified. Enter the SMS OTP sent to ${result.maskedPhone} to complete sign in.`
+  );
+}
+
+export async function verifyLoginOtp(req: Request, res: Response): Promise<void> {
+  const { user, token } = await verifyCustomerLoginOtp({
+    verificationId: req.body.verificationId,
+    phone: req.body.phone,
+    otp: req.body.otp,
+  });
+  setAuthCookie(res, token);
+  issueCsrfToken(res);
+  sendSuccess(res, { user }, 200, 'Login verified successfully');
+}
+
+export async function resendOtp(req: Request, res: Response): Promise<void> {
+  const result = await resendAuthOtp({
+    verificationId: req.body.verificationId,
+    phone: req.body.phone,
+    purpose: req.body.purpose,
+  });
+  sendSuccess(res, result, 200, `A new OTP has been sent to ${result.maskedPhone}`);
 }
 
 export async function adminLogin(req: Request, res: Response): Promise<void> {
@@ -70,4 +127,26 @@ export async function resetPassword(req: Request, res: Response): Promise<void> 
     newPassword: req.body.password,
   });
   sendSuccess(res, { reset: true }, 200, 'Password reset successful. Please sign in.');
+}
+
+// ---------------- Customer Delivery Addresses ----------------
+
+export async function getMyAddresses(req: AuthenticatedRequest, res: Response): Promise<void> {
+  const addresses = await listUserAddresses(req.user!.id);
+  sendSuccess(res, { addresses });
+}
+
+export async function createMyAddress(req: AuthenticatedRequest, res: Response): Promise<void> {
+  const addresses = await addUserAddress(req.user!.id, req.body);
+  sendSuccess(res, { addresses }, 201, 'Delivery address saved');
+}
+
+export async function patchMyAddress(req: AuthenticatedRequest, res: Response): Promise<void> {
+  const addresses = await updateUserAddress(req.user!.id, req.params.addressId, req.body);
+  sendSuccess(res, { addresses }, 200, 'Delivery address updated');
+}
+
+export async function removeMyAddress(req: AuthenticatedRequest, res: Response): Promise<void> {
+  const addresses = await deleteUserAddress(req.user!.id, req.params.addressId);
+  sendSuccess(res, { addresses }, 200, 'Delivery address removed');
 }

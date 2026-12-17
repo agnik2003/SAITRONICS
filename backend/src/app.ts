@@ -65,6 +65,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const apiRoutes = createApiRouter({
     loginMax: options.loginMax,
     resetMax: options.resetMax,
+    otpMax: options.otpMax,
   });
   app.use('/api/v1', apiRoutes);
   app.use('/api', apiRoutes);

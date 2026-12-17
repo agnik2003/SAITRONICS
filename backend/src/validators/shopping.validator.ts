@@ -53,10 +53,10 @@ export const createCouponSchema = z.object({
 
 export const updateCouponSchema = createCouponSchema.partial();
 
-export const createOrderSchema = z.object({
-  customerName: z.string().trim().min(2).max(120),
-  customerEmail: z.string().trim().email(),
-  customerPhone: z.string().trim().min(7).max(20),
+export const requestOrderConfirmationSchema = z.object({
+  customerName: z.string().trim().min(2).max(120).optional(),
+  customerEmail: z.string().trim().email().optional(),
+  customerPhone: z.string().trim().min(7).max(20).optional(),
   fulfillmentType: z.enum(['delivery', 'pickup']).default('delivery'),
   shippingAddress: z.string().trim().min(3).max(400),
   city: z.string().trim().optional(),
@@ -69,6 +69,17 @@ export const createOrderSchema = z.object({
   couponCode: z.string().trim().optional(),
   items: z.array(quoteItemSchema).min(1),
 });
+
+export const confirmOrderOtpSchema = z.object({
+  confirmationId: z.string().trim().min(6, 'Valid order confirmation session is required'),
+  otp: z.string().trim().regex(/^\d{6}$/, 'OTP must be a 6-digit numeric code'),
+});
+
+export const resendOrderOtpSchema = z.object({
+  confirmationId: z.string().trim().min(6, 'Valid order confirmation session is required'),
+});
+
+export const createOrderSchema = confirmOrderOtpSchema;
 
 export const trackGuestOrderQuerySchema = z.object({
   orderNumber: z.string().trim().min(3),

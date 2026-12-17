@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { createProductReview, getProductReviews } from '../controllers/review.controller';
-import { optionalAuth } from '../middleware/auth';
+import { requireAuth } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import { asyncHandler } from '../utils/asyncHandler';
 import {
@@ -19,7 +19,7 @@ export function createReviewRouter(): Router {
 
   router.post(
     '/products/:slug/reviews',
-    optionalAuth,
+    requireAuth,
     validate({ params: productSlugParamsSchema, body: submitReviewSchema }),
     asyncHandler(createProductReview)
   );

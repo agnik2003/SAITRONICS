@@ -11,8 +11,10 @@ export interface AuthUser {
   name: string;
   email: string;
   phone?: string;
+  phoneVerified?: boolean;
   role: UserRole;
   isActive: boolean;
+  addresses?: unknown[];
 }
 
 export interface AuthenticatedRequest extends Request {
@@ -46,7 +48,9 @@ export async function requireAuth(
       return;
     }
 
-    const user = await User.findById(decoded.sub).select('name email phone role isActive');
+    const user = await User.findById(decoded.sub).select(
+      'name email phone phoneVerified role isActive addresses'
+    );
     if (!user) {
       res.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
       next(new UnauthorizedError('Account not found'));
@@ -64,8 +68,10 @@ export async function requireAuth(
       name: user.name,
       email: user.email,
       phone: user.phone,
+      phoneVerified: user.phoneVerified,
       role: user.role,
       isActive: user.isActive,
+      addresses: user.addresses || [],
     };
 
     next();
@@ -92,13 +98,16 @@ export async function optionalAuth(
   try {
     const decoded = jwt.verify(token, env.JWT_SECRET) as TokenPayload;
     if (decoded.sub) {
-      const user = await User.findById(decoded.sub).select('name email phone role isActive');
+      const user = await User.findById(decoded.sub).select(
+        'name email phone phoneVerified role isActive'
+      );
       if (user && user.isActive) {
         req.user = {
           id: user._id.toString(),
           name: user.name,
           email: user.email,
           phone: user.phone,
+          phoneVerified: user.phoneVerified,
           role: user.role,
           isActive: user.isActive,
         };

@@ -2,20 +2,70 @@ import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app';
 import { env } from '../config/env';
+import { NotificationLog } from '../models/NotificationLog';
 import { Order } from '../models/Order';
+import { OtpVerification } from '../models/OtpVerification';
 import { PaymentEvent } from '../models/PaymentEvent';
+import { PendingOrderConfirmation } from '../models/PendingOrderConfirmation';
 import { Product } from '../models/Product';
+import { User } from '../models/User';
 import {
   computeRazorpaySignature,
   computeWebhookSignature,
   MOCK_RAZORPAY_SECRET,
 } from '../services/payment.service';
 import { releaseExpiredReservations } from '../services/order.service';
+import { clearTestSmsOutbox, getTestSmsOutbox } from '../services/sms.service';
 
-async function getGuestAgent(app: ReturnType<typeof createApp>) {
+function extractLatestOtp(): string {
+  const outbox = getTestSmsOutbox();
+  const last = outbox[outbox.length - 1];
+  const match = last?.body.match(/(\d{6})/);
+  if (!match) throw new Error('No 6-digit OTP found in SMS outbox');
+  return match[1];
+}
+
+async function loginCustomer(
+  app: ReturnType<typeof createApp>,
+  email: string,
+  phone: string,
+  name = 'Payment Buyer'
+) {
   const agent = request.agent(app);
-  const res = await agent.get('/api/v1/auth/csrf-token');
-  return { agent, csrfToken: res.body.data.csrfToken as string };
+  const preRes = await agent.get('/api/v1/auth/csrf-token');
+  const preCsrf = preRes.body.data.csrfToken as string;
+  const regReq = await agent
+    .post('/api/v1/auth/register')
+    .set('X-CSRF-Token', preCsrf)
+    .send({ name, email, phone, password: 'Password123!' });
+  expect(regReq.status).toBe(200);
+  const verifyRes = await agent
+    .post('/api/v1/auth/register/verify-otp')
+    .set('X-CSRF-Token', preCsrf)
+    .send({
+      verificationId: regReq.body.data.verificationId,
+      otp: extractLatestOtp(),
+    });
+  expect(verifyRes.status).toBe(201);
+  const csrfRes = await agent.get('/api/v1/auth/csrf-token');
+  return { agent, csrfToken: csrfRes.body.data.csrfToken as string };
+}
+
+async function placeOrderViaOtp(
+  cust: { agent: request.Agent; csrfToken: string },
+  payload: Record<string, unknown>
+) {
+  await OtpVerification.deleteMany({});
+  const reqRes = await cust.agent
+    .post('/api/v1/orders/request-confirmation-otp')
+    .set('X-CSRF-Token', cust.csrfToken)
+    .send(payload);
+  expect(reqRes.status).toBe(200);
+  const otp = extractLatestOtp();
+  return cust.agent
+    .post('/api/v1/orders/confirm')
+    .set('X-CSRF-Token', cust.csrfToken)
+    .send({ confirmationId: reqRes.body.data.confirmationId, otp });
 }
 
 describe('Phase 6: Razorpay Payments, HMAC Signatures, Webhooks & Idempotency', () => {
@@ -30,10 +80,15 @@ describe('Phase 6: Razorpay Payments, HMAC Signatures, Webhooks & Idempotency', 
     env.RAZORPAY_WEBHOOK_SECRET = 'test_webhook_secret_123';
     env.integrations.razorpayConfigured = false;
 
+    clearTestSmsOutbox();
     await Promise.all([
+      User.deleteMany({}),
       Product.deleteMany({}),
       Order.deleteMany({}),
       PaymentEvent.deleteMany({}),
+      OtpVerification.deleteMany({}),
+      PendingOrderConfirmation.deleteMany({}),
+      NotificationLog.deleteMany({}),
     ]);
   });
 
@@ -60,25 +115,24 @@ describe('Phase 6: Razorpay Payments, HMAC Signatures, Webhooks & Idempotency', 
     });
 
     const app = createApp();
-    const { agent, csrfToken } = await getGuestAgent(app);
+    const { agent, csrfToken } = await loginCustomer(app, 'riya@example.com', '9831250301', 'Riya Bose');
 
-    const checkoutRes = await agent
-      .post('/api/v1/orders')
-      .set('X-CSRF-Token', csrfToken)
-      .send({
+    const checkoutRes = await placeOrderViaOtp(
+      { agent, csrfToken },
+      {
         customerName: 'Riya Bose',
         customerEmail: 'riya@example.com',
-        customerPhone: '9831250575',
+        customerPhone: '9831250301',
         fulfillmentType: 'delivery',
         shippingAddress: '58 New GT Road, Uttarpara',
         city: 'Uttarpara',
         pincode: '712258',
         paymentMethod: 'upi',
         items: [{ productId: prod._id.toString(), quantity: 2 }],
-      });
+      }
+    );
     expect(checkoutRes.status).toBe(201);
     const orderId = checkoutRes.body.data.order.id as string;
-    const guestToken = checkoutRes.body.data.guestAccessToken as string;
 
     // Reserved stock held before payment
     let prodDoc = await Product.findById(prod._id);
@@ -89,7 +143,7 @@ describe('Phase 6: Razorpay Payments, HMAC Signatures, Webhooks & Idempotency', 
     const initRes = await agent
       .post('/api/v1/payments/razorpay/create-order')
       .set('X-CSRF-Token', csrfToken)
-      .send({ orderId, guestToken });
+      .send({ orderId });
     expect(initRes.status).toBe(201);
     expect(initRes.body.data.mode).toBe('mock');
     expect(initRes.body.data.amountPaise).toBe(79999 * 2 * 100);
@@ -100,7 +154,7 @@ describe('Phase 6: Razorpay Payments, HMAC Signatures, Webhooks & Idempotency', 
     const initAgain = await agent
       .post('/api/v1/payments/razorpay/create-order')
       .set('X-CSRF-Token', csrfToken)
-      .send({ orderId, guestToken });
+      .send({ orderId });
     expect(initAgain.body.data.razorpayOrderId).toBe(rzpOrderId);
 
     // Tampered HMAC signature is rejected
@@ -113,7 +167,6 @@ describe('Phase 6: Razorpay Payments, HMAC Signatures, Webhooks & Idempotency', 
         razorpayPaymentId: 'pay_valid_123',
         razorpaySignature: '0'.repeat(64),
         method: 'upi',
-        guestToken,
       });
     expect(badVerify.status).toBe(400);
     expect(badVerify.body.error.code).toBe('INVALID_PAYMENT_SIGNATURE');
@@ -129,7 +182,6 @@ describe('Phase 6: Razorpay Payments, HMAC Signatures, Webhooks & Idempotency', 
         razorpayPaymentId: 'pay_valid_123',
         razorpaySignature: validSig,
         method: 'upi',
-        guestToken,
       });
     expect(okVerify.status).toBe(200);
     expect(okVerify.body.data.order.status).toBe('placed');
@@ -149,7 +201,6 @@ describe('Phase 6: Razorpay Payments, HMAC Signatures, Webhooks & Idempotency', 
         razorpayPaymentId: 'pay_valid_123',
         razorpaySignature: validSig,
         method: 'upi',
-        guestToken,
       });
     expect(dupVerify.status).toBe(200);
     expect(dupVerify.body.data.alreadyProcessed).toBe(true);
@@ -172,23 +223,23 @@ describe('Phase 6: Razorpay Payments, HMAC Signatures, Webhooks & Idempotency', 
     });
 
     const app = createApp();
-    const { agent, csrfToken } = await getGuestAgent(app);
+    const { agent, csrfToken } = await loginCustomer(app, 'card@example.com', '9831250302', 'Card Buyer');
 
     // Order 1 -> mock-complete with card
-    const o1 = await agent
-      .post('/api/v1/orders')
-      .set('X-CSRF-Token', csrfToken)
-      .send({
+    const o1 = await placeOrderViaOtp(
+      { agent, csrfToken },
+      {
         customerName: 'Card Buyer',
         customerEmail: 'card@example.com',
-        customerPhone: '9831250575',
+        customerPhone: '9831250302',
         fulfillmentType: 'delivery',
         shippingAddress: '58 GT Road',
         city: 'Uttarpara',
         pincode: '712258',
         paymentMethod: 'card',
         items: [{ productId: prod._id.toString(), quantity: 1 }],
-      });
+      }
+    );
     expect(o1.status).toBe(201);
 
     const mockRes = await agent
@@ -197,27 +248,26 @@ describe('Phase 6: Razorpay Payments, HMAC Signatures, Webhooks & Idempotency', 
       .send({
         orderId: o1.body.data.order.id,
         method: 'card',
-        guestToken: o1.body.data.guestAccessToken,
       });
     expect(mockRes.status).toBe(200);
     expect(mockRes.body.data.order.paymentStatus).toBe('paid');
     expect((await Product.findById(prod._id))?.stockCount).toBe(2);
 
     // Order 2 -> fails -> restores stock to 2
-    const o2 = await agent
-      .post('/api/v1/orders')
-      .set('X-CSRF-Token', csrfToken)
-      .send({
-        customerName: 'Fail Buyer',
-        customerEmail: 'fail@example.com',
-        customerPhone: '9831250575',
+    const o2 = await placeOrderViaOtp(
+      { agent, csrfToken },
+      {
+        customerName: 'Card Buyer',
+        customerEmail: 'card@example.com',
+        customerPhone: '9831250302',
         fulfillmentType: 'delivery',
         shippingAddress: '58 GT Road',
         city: 'Uttarpara',
         pincode: '712258',
         paymentMethod: 'netbanking',
         items: [{ productId: prod._id.toString(), quantity: 2 }],
-      });
+      }
+    );
     expect(o2.status).toBe(201);
     expect((await Product.findById(prod._id))?.stockCount).toBe(0);
 
@@ -227,7 +277,6 @@ describe('Phase 6: Razorpay Payments, HMAC Signatures, Webhooks & Idempotency', 
       .send({
         orderId: o2.body.data.order.id,
         reason: 'Bank declined authorization',
-        guestToken: o2.body.data.guestAccessToken,
       });
     expect(failRes.status).toBe(200);
     expect(failRes.body.data.order.status).toBe('cancelled');
@@ -263,28 +312,28 @@ describe('Phase 6: Razorpay Payments, HMAC Signatures, Webhooks & Idempotency', 
     });
 
     const app = createApp();
-    const { agent, csrfToken } = await getGuestAgent(app);
+    const { agent, csrfToken } = await loginCustomer(app, 'wh@example.com', '9831250303', 'Webhook Cust');
 
     // 1. Order captured via webhook (netbanking)
-    const o1 = await agent
-      .post('/api/v1/orders')
-      .set('X-CSRF-Token', csrfToken)
-      .send({
+    const o1 = await placeOrderViaOtp(
+      { agent, csrfToken },
+      {
         customerName: 'Webhook Cust',
         customerEmail: 'wh@example.com',
-        customerPhone: '9831250575',
+        customerPhone: '9831250303',
         fulfillmentType: 'delivery',
         shippingAddress: '58 GT Road',
         city: 'Uttarpara',
         pincode: '712258',
         paymentMethod: 'netbanking',
         items: [{ productId: prod._id.toString(), quantity: 1 }],
-      });
+      }
+    );
     const order1Id = o1.body.data.order.id as string;
     const init1 = await agent
       .post('/api/v1/payments/razorpay/create-order')
       .set('X-CSRF-Token', csrfToken)
-      .send({ orderId: order1Id, guestToken: o1.body.data.guestAccessToken });
+      .send({ orderId: order1Id });
     const rzpOrd1 = init1.body.data.razorpayOrderId as string;
 
     const capturedPayload = JSON.stringify({
@@ -334,25 +383,25 @@ describe('Phase 6: Razorpay Payments, HMAC Signatures, Webhooks & Idempotency', 
     expect(replayWh.body.data.duplicate).toBe(true);
 
     // 2. Late payment webhook AFTER 15-min reservation expiry
-    const o2 = await agent
-      .post('/api/v1/orders')
-      .set('X-CSRF-Token', csrfToken)
-      .send({
-        customerName: 'Late Cust',
-        customerEmail: 'late@example.com',
-        customerPhone: '9831250575',
+    const o2 = await placeOrderViaOtp(
+      { agent, csrfToken },
+      {
+        customerName: 'Webhook Cust',
+        customerEmail: 'wh@example.com',
+        customerPhone: '9831250303',
         fulfillmentType: 'delivery',
         shippingAddress: '58 GT Road',
         city: 'Uttarpara',
         pincode: '712258',
         paymentMethod: 'wallet',
         items: [{ productId: prod._id.toString(), quantity: 2 }],
-      });
+      }
+    );
     const order2Id = o2.body.data.order.id as string;
     const init2 = await agent
       .post('/api/v1/payments/razorpay/create-order')
       .set('X-CSRF-Token', csrfToken)
-      .send({ orderId: order2Id, guestToken: o2.body.data.guestAccessToken });
+      .send({ orderId: order2Id });
     const rzpOrd2 = init2.body.data.razorpayOrderId as string;
 
     // Expire reservation & run releaseExpiredReservations -> stock goes back to 3

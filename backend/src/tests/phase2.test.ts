@@ -3,11 +3,23 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app';
 import { env } from '../config/env';
+import { NotificationLog } from '../models/NotificationLog';
 import { Order } from '../models/Order';
+import { OtpVerification } from '../models/OtpVerification';
+import { PendingOrderConfirmation } from '../models/PendingOrderConfirmation';
 import { User } from '../models/User';
 import { seedOwnerFromEnv } from '../seed/seedOwner';
 import { hashPassword, hashResetToken } from '../services/auth.service';
 import { clearTestMailOutbox, getTestMailOutbox } from '../services/mail.service';
+import { clearTestSmsOutbox, getTestSmsOutbox } from '../services/sms.service';
+
+function extractLatestOtp(): string {
+  const outbox = getTestSmsOutbox();
+  const last = outbox[outbox.length - 1];
+  const match = last?.body.match(/(\d{6})/);
+  if (!match) throw new Error(`No 6-digit OTP found in SMS outbox (${outbox.length} msgs)`);
+  return match[1];
+}
 
 async function getCsrfAgent(app: ReturnType<typeof createApp>) {
   const agent = request.agent(app);
@@ -18,8 +30,14 @@ async function getCsrfAgent(app: ReturnType<typeof createApp>) {
 
 describe('Phase 2: Authentication, CSRF, Password Reset, Rate Limits & RBAC', () => {
   beforeEach(async () => {
-    await User.deleteMany({});
+    await Promise.all([
+      User.deleteMany({}),
+      OtpVerification.deleteMany({}),
+      PendingOrderConfirmation.deleteMany({}),
+      NotificationLog.deleteMany({}),
+    ]);
     clearTestMailOutbox();
+    clearTestSmsOutbox();
   });
 
   it('enforces CSRF protection on state-changing routes', async () => {
@@ -27,6 +45,7 @@ describe('Phase 2: Authentication, CSRF, Password Reset, Rate Limits & RBAC', ()
     const resNoCsrf = await request(app).post('/api/v1/auth/register').send({
       name: 'Alice',
       email: 'alice@example.com',
+      phone: '9831250001',
       password: 'Password123!',
     });
     expect(resNoCsrf.status).toBe(403);
@@ -39,6 +58,7 @@ describe('Phase 2: Authentication, CSRF, Password Reset, Rate Limits & RBAC', ()
       .send({
         name: 'Alice',
         email: 'alice@example.com',
+        phone: '9831250001',
         password: 'Password123!',
       });
     expect(resBadCsrf.status).toBe(403);
@@ -50,12 +70,14 @@ describe('Phase 2: Authentication, CSRF, Password Reset, Rate Limits & RBAC', ()
       .send({
         name: 'Alice',
         email: 'alice@example.com',
+        phone: '9831250001',
         password: 'Password123!',
       });
-    expect(resOk.status).toBe(201);
+    expect(resOk.status).toBe(200);
+    expect(resOk.body.data.otpRequired).toBe(true);
   });
 
-  it('registers customers only, logs in with httpOnly cookie, fetches /me, and logs out', async () => {
+  it('registers customers via mandatory SMS OTP, logs in with httpOnly cookie after OTP, fetches /me, and logs out', async () => {
     const app = createApp();
     const { agent, csrfToken } = await getCsrfAgent(app);
 
@@ -66,13 +88,14 @@ describe('Phase 2: Authentication, CSRF, Password Reset, Rate Limits & RBAC', ()
       .send({
         name: 'Hacker',
         email: 'hacker@example.com',
+        phone: '9831250002',
         password: 'Password123!',
         role: 'owner',
       });
     expect(elevateAttempt.status).toBe(400);
 
-    // Valid customer registration
-    const regRes = await agent
+    // Valid customer registration step 1: request OTP
+    const regReqRes = await agent
       .post('/api/v1/auth/register')
       .set('X-CSRF-Token', csrfToken)
       .send({
@@ -82,8 +105,21 @@ describe('Phase 2: Authentication, CSRF, Password Reset, Rate Limits & RBAC', ()
         password: 'Password123!',
       });
 
+    expect(regReqRes.status).toBe(200);
+    expect(regReqRes.body.data.otpRequired).toBe(true);
+    expect(JSON.stringify(regReqRes.body)).not.toContain(extractLatestOtp());
+
+    const regRes = await agent
+      .post('/api/v1/auth/register/verify-otp')
+      .set('X-CSRF-Token', csrfToken)
+      .send({
+        verificationId: regReqRes.body.data.verificationId,
+        otp: extractLatestOtp(),
+      });
+
     expect(regRes.status).toBe(201);
     expect(regRes.body.data.user.role).toBe('customer');
+    expect(regRes.body.data.user.phoneVerified).toBe(true);
     expect(regRes.body.data.user.passwordHash).toBeUndefined();
 
     const setCookies = regRes.headers['set-cookie'] as unknown as string[];
@@ -115,11 +151,25 @@ describe('Phase 2: Authentication, CSRF, Password Reset, Rate Limits & RBAC', ()
       .send({ email: 'darina@example.com', password: 'WrongPassword!' });
     expect(badLogin.status).toBe(401);
 
-    // Correct password succeeds
-    const goodLogin = await agent
+    // Correct password issues login OTP challenge, then verify completes session
+    await OtpVerification.deleteMany({});
+    const loginChallenge = await agent
       .post('/api/v1/auth/login')
       .set('X-CSRF-Token', freshCsrf)
       .send({ email: 'darina@example.com', password: 'Password123!' });
+    expect(loginChallenge.status).toBe(200);
+    expect(loginChallenge.body.data.otpRequired).toBe(true);
+
+    // Before verifying OTP, no session cookie yet
+    expect((await agent.get('/api/v1/auth/me')).status).toBe(401);
+
+    const goodLogin = await agent
+      .post('/api/v1/auth/login/verify-otp')
+      .set('X-CSRF-Token', freshCsrf)
+      .send({
+        verificationId: loginChallenge.body.data.verificationId,
+        otp: extractLatestOtp(),
+      });
     expect(goodLogin.status).toBe(200);
     expect(goodLogin.body.data.user.email).toBe('darina@example.com');
   });
@@ -131,6 +181,8 @@ describe('Phase 2: Authentication, CSRF, Password Reset, Rate Limits & RBAC', ()
     await User.create({
       name: 'Reset User',
       email: 'reset@example.com',
+      phone: '+919831250099',
+      phoneVerified: true,
       passwordHash: await hashPassword('OldPass123!'),
       role: 'customer',
       isActive: true,
@@ -248,10 +300,22 @@ describe('Phase 2: Authentication, CSRF, Password Reset, Rate Limits & RBAC', ()
 
     // Customer cannot log into admin portal
     const custSetup = await getCsrfAgent(app);
-    await custSetup.agent
+    const custRegOtp = await custSetup.agent
       .post('/api/v1/auth/register')
       .set('X-CSRF-Token', custSetup.csrfToken)
-      .send({ name: 'Cust', email: 'cust@example.com', password: 'Password123!' });
+      .send({
+        name: 'Cust',
+        email: 'cust@example.com',
+        phone: '9831250088',
+        password: 'Password123!',
+      });
+    await custSetup.agent
+      .post('/api/v1/auth/register/verify-otp')
+      .set('X-CSRF-Token', custSetup.csrfToken)
+      .send({
+        verificationId: custRegOtp.body.data.verificationId,
+        otp: extractLatestOtp(),
+      });
     const custAdminLogin = await custSetup.agent
       .post('/api/v1/admin/auth/login')
       .set('X-CSRF-Token', custSetup.csrfToken)

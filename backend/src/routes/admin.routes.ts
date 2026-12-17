@@ -34,6 +34,7 @@ import {
   updateSiteContent,
   updateStoreSettings,
 } from '../controllers/cms.controller';
+import { getAdminNotificationStatus } from '../controllers/notification.controller';
 import {
   getAdminOrderPackingSlip,
   getAdminOrders,
@@ -537,6 +538,14 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     requireAuth,
     requireRoles('owner', 'manager'),
     asyncHandler(resetAdminRecommendationConfig)
+  );
+
+  // Notification Gateway Health & Logs (Owner & Manager)
+  router.get(
+    '/notifications/status',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    asyncHandler(getAdminNotificationStatus)
   );
 
   return router;

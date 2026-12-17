@@ -4,8 +4,53 @@ import * as invoiceService from '../services/invoice.service';
 import * as orderService from '../services/order.service';
 import { sendSuccess } from '../utils/apiResponse';
 
+export async function requestConfirmationOtp(
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> {
+  const result = await orderService.requestOrderConfirmationOtp(req.body, req.user!);
+  sendSuccess(
+    res,
+    result,
+    200,
+    `Order confirmation OTP sent to ${result.maskedPhone}`
+  );
+}
+
+export async function resendConfirmationOtp(
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> {
+  const result = await orderService.resendOrderConfirmationOtp({
+    confirmationId: req.body.confirmationId,
+    user: req.user!,
+  });
+  sendSuccess(
+    res,
+    result,
+    200,
+    `Order confirmation OTP resent to ${result.maskedPhone}`
+  );
+}
+
+export async function confirmOrder(
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> {
+  const result = await orderService.confirmOrderWithOtp({
+    confirmationId: req.body.confirmationId,
+    otp: req.body.otp,
+    user: req.user!,
+  });
+  sendSuccess(res, result, 201, 'Order verified and confirmed successfully');
+}
+
 export async function createOrder(req: AuthenticatedRequest, res: Response): Promise<void> {
-  const result = await orderService.createOrder(req.body, req.user);
+  const result = await orderService.confirmOrderWithOtp({
+    confirmationId: req.body.confirmationId,
+    otp: req.body.otp,
+    user: req.user!,
+  });
   sendSuccess(res, result, 201, 'Order created successfully');
 }
 
@@ -14,54 +59,33 @@ export async function getMyOrders(req: AuthenticatedRequest, res: Response): Pro
   sendSuccess(res, { orders });
 }
 
-export async function trackGuestOrder(req: AuthenticatedRequest, res: Response): Promise<void> {
-  const order = await orderService.trackGuestOrder({
-    orderNumber: String(req.query.orderNumber),
-    token: String(req.query.token),
-  });
-  sendSuccess(res, { order });
-}
-
 export async function getOrderById(req: AuthenticatedRequest, res: Response): Promise<void> {
-  const guestToken =
-    typeof req.query.token === 'string'
-      ? req.query.token
-      : req.get('x-order-token');
-  const order = await orderService.getAuthorizedOrder(req.params.id, req.user, guestToken);
+  const order = await orderService.getAuthorizedOrder(req.params.id, req.user);
   sendSuccess(res, { order });
 }
 
 export async function getOrderInvoice(req: AuthenticatedRequest, res: Response): Promise<void> {
-  const guestToken =
-    typeof req.query.token === 'string'
-      ? req.query.token
-      : req.get('x-order-token');
   const html = await invoiceService.generateOrderInvoiceHtml({
     orderId: req.params.id,
     user: req.user,
-    guestToken,
   });
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.status(200).send(html);
 }
 
 export async function cancelOrder(req: AuthenticatedRequest, res: Response): Promise<void> {
-  const guestToken = req.body.guestToken || req.get('x-order-token');
   const order = await orderService.cancelCustomerOrder({
     orderId: req.params.id,
     user: req.user,
-    guestToken,
     reason: req.body.reason,
   });
   sendSuccess(res, { order }, 200, 'Order cancelled and stock restored');
 }
 
 export async function returnOrder(req: AuthenticatedRequest, res: Response): Promise<void> {
-  const guestToken = req.body.guestToken || req.get('x-order-token');
   const order = await orderService.requestOrderReturn({
     orderId: req.params.id,
     user: req.user,
-    guestToken,
     reason: req.body.reason,
   });
   sendSuccess(res, { order }, 200, 'Return request submitted');

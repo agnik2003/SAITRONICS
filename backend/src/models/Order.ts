@@ -85,6 +85,8 @@ export interface IOrder extends Document {
   razorpayPaymentId?: string;
   razorpaySignature?: string;
   paidAt?: Date;
+  otpVerifiedAt?: Date;
+  otpVerificationId?: string;
   reservationExpiresAt?: Date;
   stockReserved: boolean;
   stockReleased: boolean;
@@ -207,6 +209,8 @@ const orderSchema = new Schema<IOrder>(
     razorpayPaymentId: { type: String, trim: true },
     razorpaySignature: { type: String, trim: true, select: false },
     paidAt: { type: Date },
+    otpVerifiedAt: { type: Date },
+    otpVerificationId: { type: String, trim: true },
     reservationExpiresAt: { type: Date, index: true },
     stockReserved: { type: Boolean, default: false },
     stockReleased: { type: Boolean, default: false },

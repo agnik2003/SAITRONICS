@@ -8,6 +8,8 @@ export const CSRF_COOKIE_NAME = 'saitronics_csrf';
 const CSRF_EXEMPT_PATHS = new Set<string>([
   '/api/v1/payments/razorpay/webhook',
   '/api/payments/razorpay/webhook',
+  '/api/v1/notifications/sms/webhook',
+  '/api/notifications/sms/webhook',
 ]);
 
 const SAFE_METHODS = new Set<string>(['GET', 'HEAD', 'OPTIONS']);

@@ -6,7 +6,7 @@ import {
   razorpayWebhook,
   verifyRazorpayPayment,
 } from '../controllers/payment.controller';
-import { optionalAuth } from '../middleware/auth';
+import { requireAuth } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import { asyncHandler } from '../utils/asyncHandler';
 import {
@@ -21,28 +21,30 @@ export function createPaymentRouter(): Router {
 
   router.post(
     '/payments/razorpay/create-order',
-    optionalAuth,
+    requireAuth,
     validate({ body: createRazorpayOrderSchema }),
     asyncHandler(createRazorpayOrder)
   );
   router.post(
     '/payments/razorpay/verify',
-    optionalAuth,
+    requireAuth,
     validate({ body: verifyRazorpayPaymentSchema }),
     asyncHandler(verifyRazorpayPayment)
   );
   router.post(
     '/payments/razorpay/fail',
-    optionalAuth,
+    requireAuth,
     validate({ body: failPaymentSchema }),
     asyncHandler(failPayment)
   );
   router.post(
     '/payments/razorpay/mock-complete',
-    optionalAuth,
+    requireAuth,
     validate({ body: mockCompletePaymentSchema }),
     asyncHandler(completeMockPayment)
   );
+
+  // Server-to-server Razorpay webhook verified strictly by raw-body HMAC signature
   router.post('/payments/razorpay/webhook', asyncHandler(razorpayWebhook));
 
   return router;

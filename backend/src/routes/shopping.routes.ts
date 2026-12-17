@@ -26,18 +26,22 @@ export function createShoppingRouter(): Router {
   const router = Router();
 
   router.get('/checkout/config', asyncHandler(getConfig));
+
   router.post(
     '/cart/quote',
+    requireAuth,
     validate({ body: cartQuoteSchema }),
     asyncHandler(quoteCart)
   );
   router.post(
     '/coupons/validate',
+    requireAuth,
     validate({ body: validateCouponSchema }),
     asyncHandler(validateCoupon)
   );
   router.post(
     '/delivery/check',
+    requireAuth,
     validate({ body: deliveryCheckSchema }),
     asyncHandler(checkDelivery)
   );

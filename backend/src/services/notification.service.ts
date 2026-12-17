@@ -1,7 +1,20 @@
+import mongoose from 'mongoose';
 import { env } from '../config/env';
-import { emailChannel, NotificationChannel } from './mail.service';
+import {
+  NotificationChannelType,
+  NotificationDeliveryStatus,
+  NotificationLog,
+} from '../models/NotificationLog';
+import { maskPhoneNumber } from '../utils/phone';
+import {
+  emailChannel,
+  sendRegistrationWelcomeEmail,
+  verifySmtpConnection,
+} from './mail.service';
+import { isSmsGatewayConfigured, sendSms } from './sms.service';
 
 export type NotificationEventType =
+  | 'registration_welcome'
   | 'order_created'
   | 'payment_confirmed'
   | 'order_status_updated';
@@ -18,18 +31,25 @@ export interface NotificationPayload {
   subject: string;
   text: string;
   html: string;
+  smsText?: string;
+  idempotencyBase?: string;
+  userId?: string;
+  orderId?: string;
+  orderNumber?: string;
   metadata?: Record<string, string | number | undefined>;
 }
 
 export interface ChannelDispatchResult {
-  channel: NotificationChannel['channelName'];
+  channel: NotificationChannelType;
   delivered: boolean;
-  mode: string;
+  status: NotificationDeliveryStatus | 'skipped_duplicate';
+  provider: string;
+  messageId?: string;
   error?: string;
 }
 
 export interface NotificationDispatcher {
-  readonly channel: NotificationChannel['channelName'];
+  readonly channel: NotificationChannelType;
   isConfigured(): boolean;
   dispatch(payload: NotificationPayload): Promise<ChannelDispatchResult>;
 }
@@ -47,38 +67,182 @@ function formatInr(amount: number): string {
   return `₹${Math.round(amount).toLocaleString('en-IN')}`;
 }
 
+async function claimNotificationLogSlot(params: {
+  idempotencyKey?: string;
+}): Promise<boolean> {
+  if (!params.idempotencyKey) return true;
+  const exists = await NotificationLog.exists({ idempotencyKey: params.idempotencyKey });
+  return !exists;
+}
+
+async function recordNotificationLog(params: {
+  eventType: string;
+  channel: NotificationChannelType;
+  recipient: string;
+  userId?: string;
+  orderId?: string;
+  orderNumber?: string;
+  idempotencyKey?: string;
+  provider: string;
+  providerMessageId?: string;
+  status: NotificationDeliveryStatus;
+  attempts: number;
+  errorMessage?: string;
+}): Promise<void> {
+  try {
+    await NotificationLog.create({
+      eventType: params.eventType,
+      channel: params.channel,
+      recipient: params.recipient,
+      userId: params.userId ? new mongoose.Types.ObjectId(params.userId) : undefined,
+      orderId: params.orderId ? new mongoose.Types.ObjectId(params.orderId) : undefined,
+      orderNumber: params.orderNumber,
+      idempotencyKey: params.idempotencyKey,
+      provider: params.provider,
+      providerMessageId: params.providerMessageId,
+      status: params.status,
+      attempts: params.attempts,
+      errorMessage: params.errorMessage,
+      deliveredAt: params.status === 'delivered' ? new Date() : undefined,
+    });
+  } catch (err) {
+    // Ignore duplicate idempotency race
+    if ((err as { code?: number })?.code !== 11000) {
+      console.error('[NOTIFICATION LOG ERROR]', err);
+    }
+  }
+}
+
 /**
- * Active Email channel adapter backed by SMTP (or `[TEST MAILER]` outbox when SMTP is unconfigured).
+ * Active Email channel adapter backed by Nodemailer SMTP.
  */
 class EmailNotificationDispatcher implements NotificationDispatcher {
   public readonly channel = 'email' as const;
 
   isConfigured(): boolean {
-    return env.integrations.smtpConfigured;
+    return Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS);
   }
 
   async dispatch(payload: NotificationPayload): Promise<ChannelDispatchResult> {
-    const result = await emailChannel.send({
+    const idempotencyKey = payload.idempotencyBase
+      ? `${payload.idempotencyBase}:email`
+      : undefined;
+
+    if (!(await claimNotificationLogSlot({ idempotencyKey }))) {
+      return {
+        channel: 'email',
+        delivered: true,
+        status: 'skipped_duplicate',
+        provider: 'deduplicated',
+      };
+    }
+
+    const res = await emailChannel.send({
       to: payload.recipient.email,
       subject: payload.subject,
       text: payload.text,
       html: payload.html,
     });
+
+    await recordNotificationLog({
+      eventType: payload.eventType,
+      channel: 'email',
+      recipient: payload.recipient.email,
+      userId: payload.userId,
+      orderId: payload.orderId,
+      orderNumber: payload.orderNumber,
+      idempotencyKey,
+      provider: res.mode,
+      providerMessageId: res.messageId,
+      status: res.status,
+      attempts: res.attempts,
+      errorMessage: res.error,
+    });
+
     return {
       channel: 'email',
-      delivered: result.delivered,
-      mode: result.mode,
+      delivered: res.delivered,
+      status: res.status,
+      provider: res.mode,
+      messageId: res.messageId,
+      error: res.error,
     };
   }
 }
 
 /**
- * Extensible registry so SMS or WhatsApp providers can be registered later
- * without touching order or payment business logic.
+ * Active Mobile SMS channel adapter backed by Twilio / authenticated SMS webhook.
+ */
+class SmsNotificationDispatcher implements NotificationDispatcher {
+  public readonly channel = 'sms' as const;
+
+  isConfigured(): boolean {
+    return isSmsGatewayConfigured();
+  }
+
+  async dispatch(payload: NotificationPayload): Promise<ChannelDispatchResult> {
+    if (!payload.recipient.phone || !payload.smsText) {
+      return {
+        channel: 'sms',
+        delivered: false,
+        status: 'failed',
+        provider: 'none',
+        error: 'Missing phone or SMS text',
+      };
+    }
+
+    const idempotencyKey = payload.idempotencyBase
+      ? `${payload.idempotencyBase}:sms`
+      : undefined;
+
+    if (!(await claimNotificationLogSlot({ idempotencyKey }))) {
+      return {
+        channel: 'sms',
+        delivered: true,
+        status: 'skipped_duplicate',
+        provider: 'deduplicated',
+      };
+    }
+
+    const res = await sendSms({
+      to: payload.recipient.phone,
+      body: payload.smsText,
+      isSensitiveOtp: false,
+    });
+
+    await recordNotificationLog({
+      eventType: payload.eventType,
+      channel: 'sms',
+      recipient: maskPhoneNumber(payload.recipient.phone),
+      userId: payload.userId,
+      orderId: payload.orderId,
+      orderNumber: payload.orderNumber,
+      idempotencyKey,
+      provider: res.provider,
+      providerMessageId: res.messageId,
+      status: res.status,
+      attempts: res.attempts,
+      errorMessage: res.error,
+    });
+
+    return {
+      channel: 'sms',
+      delivered: res.delivered,
+      status: res.status,
+      provider: res.provider,
+      messageId: res.messageId,
+      error: res.error,
+    };
+  }
+}
+
+/**
+ * Extensible multi-channel notification hub (Email + SMS registered cleanly).
  */
 class NotificationHub {
   private readonly dispatchers: NotificationDispatcher[] = [
     new EmailNotificationDispatcher(),
+    new SmsNotificationDispatcher(),
   ];
 
   registerChannel(dispatcher: NotificationDispatcher): void {
@@ -90,7 +254,7 @@ class NotificationHub {
     }
   }
 
-  getRegisteredChannels(): NotificationChannel['channelName'][] {
+  getRegisteredChannels(): NotificationChannelType[] {
     return this.dispatchers.map((d) => d.channel);
   }
 
@@ -98,12 +262,8 @@ class NotificationHub {
     const results: ChannelDispatchResult[] = [];
     for (const dispatcher of this.dispatchers) {
       if (dispatcher.channel === 'email' && !payload.recipient.email) continue;
-      if (
-        (dispatcher.channel === 'sms' || dispatcher.channel === 'whatsapp') &&
-        !payload.recipient.phone
-      ) {
-        continue;
-      }
+      if (dispatcher.channel === 'sms' && (!payload.recipient.phone || !payload.smsText)) continue;
+      if (dispatcher.channel === 'whatsapp' && !payload.recipient.phone) continue;
 
       try {
         results.push(await dispatcher.dispatch(payload));
@@ -111,7 +271,8 @@ class NotificationHub {
         results.push({
           channel: dispatcher.channel,
           delivered: false,
-          mode: dispatcher.isConfigured() ? 'live' : 'test-mock',
+          status: 'failed',
+          provider: dispatcher.isConfigured() ? 'live' : 'unconfigured',
           error: err instanceof Error ? err.message : 'Notification dispatch failed',
         });
       }
@@ -123,6 +284,8 @@ class NotificationHub {
 export const notificationHub = new NotificationHub();
 
 export interface OrderNotificationContext {
+  orderId?: string;
+  userId?: string;
   orderNumber: string;
   customerName: string;
   customerEmail: string;
@@ -182,6 +345,7 @@ function buildItemsTableHtml(items: OrderNotificationContext['items']): string {
 }
 
 function wrapEmailShell(title: string, bodyHtml: string): string {
+  const baseUrl = env.corsOrigins[0] || 'http://localhost:3000';
   return `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #252525; background: #FFFFFF; border: 1px solid #E9E9E9; border-radius: 10px; overflow: hidden;">
       <div style="background: #B5122A; color: #FFFFFF; padding: 18px 24px;">
@@ -192,18 +356,45 @@ function wrapEmailShell(title: string, bodyHtml: string): string {
         ${bodyHtml}
         <hr style="border: none; border-top: 1px solid #E9E9E9; margin: 24px 0 16px;" />
         <p style="font-size: 11px; color: #666666; margin: 0;">
-          Saitronics Retail Showroom &bull; Prices inclusive of applicable GST &bull; Manage orders anytime at <a href="${escapeHtml(env.CORS_ORIGIN)}/my-orders" style="color: #B5122A;">My Orders</a>
+          Saitronics Retail Showroom &bull; Prices inclusive of applicable GST &bull; Manage orders anytime at <a href="${escapeHtml(baseUrl)}/my-orders" style="color: #B5122A;">My Orders</a>
         </p>
       </div>
     </div>
   `;
 }
 
+export async function notifyRegistrationConfirmed(params: {
+  userId: string;
+  name: string;
+  email: string;
+  phone: string;
+}): Promise<void> {
+  const maskedPhone = maskPhoneNumber(params.phone);
+  const res = await sendRegistrationWelcomeEmail({
+    to: params.email,
+    name: params.name,
+    maskedPhone,
+  });
+
+  await recordNotificationLog({
+    eventType: 'registration_welcome',
+    channel: 'email',
+    recipient: params.email,
+    userId: params.userId,
+    idempotencyKey: `registration_welcome:${params.userId}:email`,
+    provider: res.mode,
+    providerMessageId: res.messageId,
+    status: res.status,
+    attempts: res.attempts,
+    errorMessage: res.error,
+  });
+}
+
 export async function notifyOrderCreated(
   order: OrderNotificationContext
 ): Promise<ChannelDispatchResult[]> {
   const statusLabel = order.status.replace(/_/g, ' ').toUpperCase();
-  const trackLink = `${env.CORS_ORIGIN}/my-orders`;
+  const trackLink = `${env.corsOrigins[0] || 'http://localhost:3000'}/my-orders`;
   const itemsText = order.items
     .map((it) => `- ${it.name} x${it.quantity}: ${formatInr(it.lineTotal)}`)
     .join('\n');
@@ -243,6 +434,10 @@ export async function notifyOrderCreated(
     `
   );
 
+  const smsText = `Saitronics: Order #${order.orderNumber} placed for ${formatInr(
+    order.grandTotal
+  )}. Status: ${statusLabel}. Track at ${trackLink}`;
+
   return notificationHub.broadcast({
     eventType: 'order_created',
     recipient: {
@@ -253,6 +448,11 @@ export async function notifyOrderCreated(
     subject: `Saitronics Order Confirmation #${order.orderNumber}`,
     text,
     html,
+    smsText,
+    idempotencyBase: order.orderId ? `order_created:${order.orderId}` : undefined,
+    orderId: order.orderId,
+    orderNumber: order.orderNumber,
+    userId: order.userId,
     metadata: { orderNumber: order.orderNumber, status: order.status },
   });
 }
@@ -283,6 +483,10 @@ export async function notifyPaymentConfirmed(
     `
   );
 
+  const smsText = `Saitronics: Payment of ${formatInr(
+    order.grandTotal
+  )} confirmed for Order #${order.orderNumber} (Ref ${paymentId}). Your order is now queued for fulfillment.`;
+
   return notificationHub.broadcast({
     eventType: 'payment_confirmed',
     recipient: {
@@ -293,6 +497,11 @@ export async function notifyPaymentConfirmed(
     subject: `Payment Confirmed for Order #${order.orderNumber}`,
     text,
     html,
+    smsText,
+    idempotencyBase: order.orderId ? `payment_confirmed:${order.orderId}:${paymentId}` : undefined,
+    orderId: order.orderId,
+    orderNumber: order.orderNumber,
+    userId: order.userId,
     metadata: { orderNumber: order.orderNumber, paymentId },
   });
 }
@@ -337,6 +546,21 @@ export async function notifyOrderStatusUpdated(
     `
   );
 
+  const smsText =
+    order.status === 'shipped'
+      ? `Saitronics: Order #${order.orderNumber} has shipped.${
+          order.trackingNumber ? ` Tracking: ${order.trackingNumber}.` : ''
+        }`
+      : order.status === 'delivered'
+      ? `Saitronics: Order #${order.orderNumber} has been delivered. Thank you for shopping with us!`
+      : order.status === 'cancelled'
+      ? `Saitronics: Order #${order.orderNumber} was cancelled.${
+          note ? ` Reason: ${note}` : ''
+        }`
+      : `Saitronics: Order #${order.orderNumber} status updated to ${statusLabel}.${
+          note ? ` ${note}` : ''
+        }`;
+
   return notificationHub.broadcast({
     eventType: 'order_status_updated',
     recipient: {
@@ -347,6 +571,74 @@ export async function notifyOrderStatusUpdated(
     subject: `Order #${order.orderNumber} Update: ${statusLabel}`,
     text,
     html,
+    smsText,
+    idempotencyBase: order.orderId
+      ? `order_status:${order.orderId}:${order.status}`
+      : undefined,
+    orderId: order.orderId,
+    orderNumber: order.orderNumber,
+    userId: order.userId,
     metadata: { orderNumber: order.orderNumber, status: order.status },
   });
+}
+
+export async function updateSmsDeliveryWebhookStatus(params: {
+  messageSid: string;
+  messageStatus: string;
+  errorMessage?: string;
+}): Promise<boolean> {
+  const normalized = params.messageStatus.toLowerCase();
+  const status: NotificationDeliveryStatus =
+    normalized === 'delivered'
+      ? 'delivered'
+      : ['failed', 'undelivered', 'canceled'].includes(normalized)
+      ? 'failed'
+      : 'accepted';
+
+  const updated = await NotificationLog.findOneAndUpdate(
+    { providerMessageId: params.messageSid, channel: 'sms' },
+    {
+      $set: {
+        status,
+        ...(status === 'delivered' ? { deliveredAt: new Date() } : {}),
+        ...(params.errorMessage ? { errorMessage: params.errorMessage } : {}),
+      },
+    },
+    { new: true }
+  );
+
+  return Boolean(updated);
+}
+
+export async function getNotificationsHealthAndLogs() {
+  const [smtp, recentLogs] = await Promise.all([
+    verifySmtpConnection(),
+    NotificationLog.find()
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .select('eventType channel recipient orderNumber provider providerMessageId status attempts errorMessage deliveredAt createdAt'),
+  ]);
+
+  return {
+    smtp,
+    sms: {
+      configured: isSmsGatewayConfigured(),
+      provider: env.SMS_PROVIDER,
+      registeredChannels: notificationHub.getRegisteredChannels(),
+    },
+    logs: recentLogs.map((l) => ({
+      id: l._id.toString(),
+      eventType: l.eventType,
+      channel: l.channel,
+      recipient: l.recipient,
+      orderNumber: l.orderNumber,
+      provider: l.provider,
+      providerMessageId: l.providerMessageId,
+      status: l.status,
+      attempts: l.attempts,
+      errorMessage: l.errorMessage,
+      deliveredAt: l.deliveredAt?.toISOString(),
+      createdAt: l.createdAt.toISOString(),
+    })),
+  };
 }

@@ -1,60 +1,84 @@
 import { Router } from 'express';
 import {
   cancelOrder,
+  confirmOrder,
   createOrder,
   getMyOrders,
   getOrderById,
   getOrderInvoice,
+  requestConfirmationOtp,
+  resendConfirmationOtp,
   returnOrder,
-  trackGuestOrder,
 } from '../controllers/order.controller';
-import { optionalAuth, requireAuth } from '../middleware/auth';
+import { requireAuth } from '../middleware/auth';
+import { createOtpRateLimiter } from '../middleware/rateLimiter';
 import { validate } from '../middleware/validate';
 import { asyncHandler } from '../utils/asyncHandler';
 import {
   cancelOrderSchema,
+  confirmOrderOtpSchema,
   createOrderSchema,
   orderIdParamsSchema,
+  requestOrderConfirmationSchema,
+  resendOrderOtpSchema,
   returnOrderSchema,
-  trackGuestOrderQuerySchema,
 } from '../validators/shopping.validator';
 
-export function createOrderRouter(): Router {
+export function createOrderRouter(options: { otpMax?: number } = {}): Router {
   const router = Router();
+  const otpLimiter = createOtpRateLimiter(options.otpMax);
 
   router.post(
+    '/orders/request-confirmation-otp',
+    requireAuth,
+    otpLimiter,
+    validate({ body: requestOrderConfirmationSchema }),
+    asyncHandler(requestConfirmationOtp)
+  );
+  router.post(
+    '/orders/resend-confirmation-otp',
+    requireAuth,
+    otpLimiter,
+    validate({ body: resendOrderOtpSchema }),
+    asyncHandler(resendConfirmationOtp)
+  );
+  router.post(
+    '/orders/confirm',
+    requireAuth,
+    otpLimiter,
+    validate({ body: confirmOrderOtpSchema }),
+    asyncHandler(confirmOrder)
+  );
+  router.post(
     '/orders',
-    optionalAuth,
+    requireAuth,
+    otpLimiter,
     validate({ body: createOrderSchema }),
     asyncHandler(createOrder)
   );
+
   router.get('/orders/my', requireAuth, asyncHandler(getMyOrders));
   router.get(
-    '/orders/track',
-    validate({ query: trackGuestOrderQuerySchema }),
-    asyncHandler(trackGuestOrder)
-  );
-  router.get(
     '/orders/:id',
-    optionalAuth,
+    requireAuth,
     validate({ params: orderIdParamsSchema }),
     asyncHandler(getOrderById)
   );
   router.get(
     '/orders/:id/invoice',
-    optionalAuth,
+    requireAuth,
     validate({ params: orderIdParamsSchema }),
     asyncHandler(getOrderInvoice)
   );
   router.post(
     '/orders/:id/cancel',
-    optionalAuth,
+    requireAuth,
     validate({ params: orderIdParamsSchema, body: cancelOrderSchema }),
     asyncHandler(cancelOrder)
   );
   router.post(
     '/orders/:id/return',
-    optionalAuth,
+    requireAuth,
     validate({ params: orderIdParamsSchema, body: returnOrderSchema }),
     asyncHandler(returnOrder)
   );

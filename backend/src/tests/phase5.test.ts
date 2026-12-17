@@ -4,7 +4,10 @@ import { createApp } from '../app';
 import { env } from '../config/env';
 import { Cart } from '../models/Cart';
 import { Coupon } from '../models/Coupon';
+import { NotificationLog } from '../models/NotificationLog';
 import { Order } from '../models/Order';
+import { OtpVerification } from '../models/OtpVerification';
+import { PendingOrderConfirmation } from '../models/PendingOrderConfirmation';
 import { Product } from '../models/Product';
 import { StockAdjustment } from '../models/StockAdjustment';
 import { StoreSettings } from '../models/StoreSettings';
@@ -13,31 +16,70 @@ import { Wishlist } from '../models/Wishlist';
 import { seedOwnerFromEnv } from '../seed/seedOwner';
 import { hashPassword } from '../services/auth.service';
 import { releaseExpiredReservations } from '../services/order.service';
+import { clearTestSmsOutbox, getTestSmsOutbox } from '../services/sms.service';
 
-async function getGuestAgent(app: ReturnType<typeof createApp>) {
-  const agent = request.agent(app);
-  const csrfRes = await agent.get('/api/v1/auth/csrf-token');
-  return { agent, csrfToken: csrfRes.body.data.csrfToken as string };
+function extractLatestOtp(): string {
+  const outbox = getTestSmsOutbox();
+  const last = outbox[outbox.length - 1];
+  const match = last?.body.match(/(\d{6})/);
+  if (!match) throw new Error('No 6-digit OTP found in SMS outbox');
+  return match[1];
 }
 
 async function loginCustomer(
   app: ReturnType<typeof createApp>,
   email: string,
-  name = 'Customer User'
+  name = 'Customer User',
+  phone = '9831250575'
 ) {
   const agent = request.agent(app);
   const preRes = await agent.get('/api/v1/auth/csrf-token');
-  const regRes = await agent
+  const preCsrf = preRes.body.data.csrfToken as string;
+  const regReq = await agent
     .post('/api/v1/auth/register')
-    .set('X-CSRF-Token', preRes.body.data.csrfToken as string)
-    .send({ name, email, phone: '9831250575', password: 'Password123!' });
-  expect(regRes.status).toBe(201);
+    .set('X-CSRF-Token', preCsrf)
+    .send({ name, email, phone, password: 'Password123!' });
+  expect(regReq.status).toBe(200);
+
+  const verifyRes = await agent
+    .post('/api/v1/auth/register/verify-otp')
+    .set('X-CSRF-Token', preCsrf)
+    .send({
+      verificationId: regReq.body.data.verificationId,
+      otp: extractLatestOtp(),
+    });
+  expect(verifyRes.status).toBe(201);
+
   const csrfRes = await agent.get('/api/v1/auth/csrf-token');
   return {
     agent,
     csrfToken: csrfRes.body.data.csrfToken as string,
-    userId: regRes.body.data.user.id as string,
+    userId: verifyRes.body.data.user.id as string,
   };
+}
+
+async function requestOrderConfirmation(
+  cust: { agent: request.Agent; csrfToken: string },
+  payload: Record<string, unknown>
+) {
+  const reqRes = await cust.agent
+    .post('/api/v1/orders/request-confirmation-otp')
+    .set('X-CSRF-Token', cust.csrfToken)
+    .send(payload);
+  return reqRes;
+}
+
+async function confirmOrderViaOtp(
+  cust: { agent: request.Agent; csrfToken: string },
+  payload: Record<string, unknown>
+) {
+  const reqRes = await requestOrderConfirmation(cust, payload);
+  if (reqRes.status !== 200) return reqRes;
+  const otp = extractLatestOtp();
+  return cust.agent
+    .post('/api/v1/orders/confirm')
+    .set('X-CSRF-Token', cust.csrfToken)
+    .send({ confirmationId: reqRes.body.data.confirmationId, otp });
 }
 
 async function loginStaff(
@@ -77,6 +119,7 @@ describe('Phase 5: Cart, Coupons, Delivery Radius, Orders & Stock Reservations',
     env.ENABLE_COD = true;
     env.ENABLE_PAY_AT_STORE = true;
 
+    clearTestSmsOutbox();
     await Promise.all([
       User.deleteMany({}),
       Product.deleteMany({}),
@@ -84,6 +127,9 @@ describe('Phase 5: Cart, Coupons, Delivery Radius, Orders & Stock Reservations',
       Cart.deleteMany({}),
       Wishlist.deleteMany({}),
       Order.deleteMany({}),
+      OtpVerification.deleteMany({}),
+      PendingOrderConfirmation.deleteMany({}),
+      NotificationLog.deleteMany({}),
       StockAdjustment.deleteMany({}),
       StoreSettings.deleteMany({}),
     ]);
@@ -133,7 +179,7 @@ describe('Phase 5: Cart, Coupons, Delivery Radius, Orders & Stock Reservations',
     ]);
 
     const app = createApp();
-    const { agent, csrfToken } = await getGuestAgent(app);
+    const { agent, csrfToken } = await loginCustomer(app, 'quote@example.com', 'Quote Cust', '9831250101');
 
     // Server quote ignores client price & enforces maxDiscount cap of 5000
     const quoteRes = await agent
@@ -178,13 +224,12 @@ describe('Phase 5: Cart, Coupons, Delivery Radius, Orders & Stock Reservations',
     });
 
     const app = createApp();
-    const g1 = await getGuestAgent(app);
-    const g2 = await getGuestAgent(app);
+    const c1 = await loginCustomer(app, 'buyer1@example.com', 'Buyer 1', '9831250201');
+    const c2 = await loginCustomer(app, 'buyer2@example.com', 'Buyer 2', '9831250202');
 
-    const payload = {
+    const basePayload = {
       customerName: 'Buyer Test',
       customerEmail: 'buyer@example.com',
-      customerPhone: '9831250575',
       fulfillmentType: 'delivery',
       shippingAddress: '58 New GT Road, Uttarpara',
       city: 'Uttarpara',
@@ -194,9 +239,20 @@ describe('Phase 5: Cart, Coupons, Delivery Radius, Orders & Stock Reservations',
       items: [{ productId: prod._id.toString(), variantId: 'v-last', quantity: 1 }],
     };
 
+    const req1 = await requestOrderConfirmation(c1, { ...basePayload, customerPhone: '9831250201' });
+    const otp1 = extractLatestOtp();
+    const req2 = await requestOrderConfirmation(c2, { ...basePayload, customerPhone: '9831250202' });
+    const otp2 = extractLatestOtp();
+
     const [res1, res2] = await Promise.all([
-      g1.agent.post('/api/v1/orders').set('X-CSRF-Token', g1.csrfToken).send(payload),
-      g2.agent.post('/api/v1/orders').set('X-CSRF-Token', g2.csrfToken).send(payload),
+      c1.agent
+        .post('/api/v1/orders/confirm')
+        .set('X-CSRF-Token', c1.csrfToken)
+        .send({ confirmationId: req1.body.data.confirmationId, otp: otp1 }),
+      c2.agent
+        .post('/api/v1/orders/confirm')
+        .set('X-CSRF-Token', c2.csrfToken)
+        .send({ confirmationId: req2.body.data.confirmationId, otp: otp2 }),
     ]);
 
     const statuses = [res1.status, res2.status].sort();
@@ -223,7 +279,7 @@ describe('Phase 5: Cart, Coupons, Delivery Radius, Orders & Stock Reservations',
     });
 
     const app = createApp();
-    const guest = await getGuestAgent(app);
+    const guest = await loginCustomer(app, 'radcust@example.com', 'Far Buyer', '9831250203');
     const orderStaff = await loginStaff(app, 'order_staff', 'radstaff@saitronics.in');
     const manager = await loginStaff(app, 'manager', 'radmgr@saitronics.in');
 
@@ -246,39 +302,33 @@ describe('Phase 5: Cart, Coupons, Delivery Radius, Orders & Stock Reservations',
     expect(farCheck.body.data.distanceKm).toBeGreaterThan(10);
 
     // Ordering outside radius without requestDeliveryApproval fails
-    const blockedOrder = await guest.agent
-      .post('/api/v1/orders')
-      .set('X-CSRF-Token', guest.csrfToken)
-      .send({
-        customerName: 'Far Buyer',
-        customerEmail: 'far@example.com',
-        customerPhone: '9831250575',
-        fulfillmentType: 'delivery',
-        shippingAddress: 'Sector V, Salt Lake',
-        city: 'Kolkata',
-        pincode: '700091',
-        paymentMethod: 'cod',
-        items: [{ productId: prod._id.toString(), quantity: 1 }],
-      });
+    const blockedOrder = await confirmOrderViaOtp(guest, {
+      customerName: 'Far Buyer',
+      customerEmail: 'far@example.com',
+      customerPhone: '9831250203',
+      fulfillmentType: 'delivery',
+      shippingAddress: 'Sector V, Salt Lake',
+      city: 'Kolkata',
+      pincode: '700091',
+      paymentMethod: 'cod',
+      items: [{ productId: prod._id.toString(), quantity: 1 }],
+    });
     expect(blockedOrder.status).toBe(400);
     expect(blockedOrder.body.error.code).toBe('OUTSIDE_DELIVERY_RADIUS');
 
     // Requesting out-of-radius delivery places order in pending_delivery_approval & reserves stock
-    const reqOrder = await guest.agent
-      .post('/api/v1/orders')
-      .set('X-CSRF-Token', guest.csrfToken)
-      .send({
-        customerName: 'Far Buyer',
-        customerEmail: 'far@example.com',
-        customerPhone: '9831250575',
-        fulfillmentType: 'delivery',
-        shippingAddress: 'Sector V, Salt Lake',
-        city: 'Kolkata',
-        pincode: '700091',
-        requestDeliveryApproval: true,
-        paymentMethod: 'cod',
-        items: [{ productId: prod._id.toString(), quantity: 1 }],
-      });
+    const reqOrder = await confirmOrderViaOtp(guest, {
+      customerName: 'Far Buyer',
+      customerEmail: 'far@example.com',
+      customerPhone: '9831250203',
+      fulfillmentType: 'delivery',
+      shippingAddress: 'Sector V, Salt Lake',
+      city: 'Kolkata',
+      pincode: '700091',
+      requestDeliveryApproval: true,
+      paymentMethod: 'cod',
+      items: [{ productId: prod._id.toString(), quantity: 1 }],
+    });
     expect(reqOrder.status).toBe(201);
     expect(reqOrder.body.data.order.status).toBe('pending_delivery_approval');
     const orderId = reqOrder.body.data.order.id as string;
@@ -302,7 +352,7 @@ describe('Phase 5: Cart, Coupons, Delivery Radius, Orders & Stock Reservations',
     expect(freshProd?.stockCount).toBe(4);
   });
 
-  it('handles online reservation expiry, pay_at_store, COD toggle, guest access token, and customer isolation', async () => {
+  it('handles online reservation expiry, pay_at_store, COD toggle, unauthenticated rejection, and customer isolation', async () => {
     const prod = await Product.create({
       name: 'Audio Flagship XM5',
       slug: 'audio-flagship-xm5',
@@ -317,49 +367,34 @@ describe('Phase 5: Cart, Coupons, Delivery Radius, Orders & Stock Reservations',
     });
 
     const app = createApp();
-    const guest = await getGuestAgent(app);
-    const custA = await loginCustomer(app, 'a@example.com', 'Customer A');
-    const custB = await loginCustomer(app, 'b@example.com', 'Customer B');
+    const custA = await loginCustomer(app, 'a@example.com', 'Customer A', '9831250211');
+    const custB = await loginCustomer(app, 'b@example.com', 'Customer B', '9831250212');
+
+    // Unauthenticated visitors are rejected on personal & order routes
+    expect((await request(app).get('/api/v1/orders/my')).status).toBe(401);
 
     // Online payment (UPI) reserves stock for 15 minutes
-    const upiRes = await guest.agent
-      .post('/api/v1/orders')
-      .set('X-CSRF-Token', guest.csrfToken)
-      .send({
-        customerName: 'Guest Buyer',
-        customerEmail: 'guest@example.com',
-        customerPhone: '9831250575',
-        fulfillmentType: 'delivery',
-        shippingAddress: '58 GT Road',
-        city: 'Uttarpara',
-        pincode: '712258',
-        paymentMethod: 'upi',
-        items: [{ productId: prod._id.toString(), quantity: 2 }],
-      });
+    const upiRes = await confirmOrderViaOtp(custA, {
+      customerName: 'Customer A',
+      customerEmail: 'a@example.com',
+      customerPhone: '9831250211',
+      fulfillmentType: 'delivery',
+      shippingAddress: '58 GT Road',
+      city: 'Uttarpara',
+      pincode: '712258',
+      paymentMethod: 'upi',
+      items: [{ productId: prod._id.toString(), quantity: 2 }],
+    });
     expect(upiRes.status).toBe(201);
     expect(upiRes.body.data.order.status).toBe('pending_payment');
-    const guestOrderId = upiRes.body.data.order.id as string;
-    const guestOrderNum = upiRes.body.data.order.orderNumber as string;
-    const guestToken = upiRes.body.data.guestAccessToken as string;
+    const upiOrderId = upiRes.body.data.order.id as string;
 
     let prodDoc = await Product.findById(prod._id);
     expect(prodDoc?.stockCount).toBe(1);
     expect(prodDoc?.reservedCount).toBe(2);
 
-    // Guest track requires valid token
-    const badTrack = await request(app).get(
-      `/api/v1/orders/track?orderNumber=${guestOrderNum}&token=wrong-token-123`
-    );
-    expect(badTrack.status).toBe(403);
-
-    const okTrack = await request(app).get(
-      `/api/v1/orders/track?orderNumber=${guestOrderNum}&token=${guestToken}`
-    );
-    expect(okTrack.status).toBe(200);
-    expect(okTrack.body.data.order.orderNumber).toBe(guestOrderNum);
-
     // Simulate expired 15-min reservation -> stock released back to 3 & reservedCount 0
-    await Order.findByIdAndUpdate(guestOrderId, {
+    await Order.findByIdAndUpdate(upiOrderId, {
       $set: { reservationExpiresAt: new Date(Date.now() - 60_000) },
     });
     const released = await releaseExpiredReservations();
@@ -369,19 +404,17 @@ describe('Phase 5: Cart, Coupons, Delivery Radius, Orders & Stock Reservations',
     expect(prodDoc?.stockCount).toBe(3);
     expect(prodDoc?.reservedCount).toBe(0);
 
-    // Pay at Store creates ready_for_pickup
-    const pickupRes = await custA.agent
-      .post('/api/v1/orders')
-      .set('X-CSRF-Token', custA.csrfToken)
-      .send({
-        customerName: 'Customer A',
-        customerEmail: 'a@example.com',
-        customerPhone: '9831250575',
-        fulfillmentType: 'pickup',
-        shippingAddress: 'Showroom Pickup',
-        paymentMethod: 'pay_at_store',
-        items: [{ productId: prod._id.toString(), quantity: 1 }],
-      });
+    // Pay at Store creates ready_for_pickup (clear cooldown to place immediate second order)
+    await OtpVerification.deleteMany({});
+    const pickupRes = await confirmOrderViaOtp(custA, {
+      customerName: 'Customer A',
+      customerEmail: 'a@example.com',
+      customerPhone: '9831250211',
+      fulfillmentType: 'pickup',
+      shippingAddress: 'Showroom Pickup',
+      paymentMethod: 'pay_at_store',
+      items: [{ productId: prod._id.toString(), quantity: 1 }],
+    });
     expect(pickupRes.status).toBe(201);
     expect(pickupRes.body.data.order.status).toBe('ready_for_pickup');
     const custAOrderId = pickupRes.body.data.order.id as string;
@@ -401,20 +434,18 @@ describe('Phase 5: Cart, Coupons, Delivery Radius, Orders & Stock Reservations',
 
     // Disabled COD blocks COD checkout
     env.ENABLE_COD = false;
-    const codDisabledRes = await custA.agent
-      .post('/api/v1/orders')
-      .set('X-CSRF-Token', custA.csrfToken)
-      .send({
-        customerName: 'Customer A',
-        customerEmail: 'a@example.com',
-        customerPhone: '9831250575',
-        fulfillmentType: 'delivery',
-        shippingAddress: '58 GT Road',
-        city: 'Uttarpara',
-        pincode: '712258',
-        paymentMethod: 'cod',
-        items: [{ productId: prod._id.toString(), quantity: 1 }],
-      });
+    await OtpVerification.deleteMany({});
+    const codDisabledRes = await requestOrderConfirmation(custA, {
+      customerName: 'Customer A',
+      customerEmail: 'a@example.com',
+      customerPhone: '9831250211',
+      fulfillmentType: 'delivery',
+      shippingAddress: '58 GT Road',
+      city: 'Uttarpara',
+      pincode: '712258',
+      paymentMethod: 'cod',
+      items: [{ productId: prod._id.toString(), quantity: 1 }],
+    });
     expect(codDisabledRes.status).toBe(400);
     expect(codDisabledRes.body.error.code).toBe('PAYMENT_METHOD_DISABLED');
   });
@@ -434,7 +465,7 @@ describe('Phase 5: Cart, Coupons, Delivery Radius, Orders & Stock Reservations',
     });
 
     const app = createApp();
-    const cust = await loginCustomer(app, 'shopper@example.com', 'Shopper');
+    const cust = await loginCustomer(app, 'shopper@example.com', 'Shopper', '9831250215');
     const staff = await loginStaff(app, 'order_staff', 'fulfill@saitronics.in');
 
     // Persistent wishlist & cart
@@ -455,20 +486,17 @@ describe('Phase 5: Cart, Coupons, Delivery Radius, Orders & Stock Reservations',
     expect(cartRes.body.data.items[0].quantity).toBe(2);
 
     // Place order & progress through admin fulfillment
-    const orderRes = await cust.agent
-      .post('/api/v1/orders')
-      .set('X-CSRF-Token', cust.csrfToken)
-      .send({
-        customerName: 'Shopper',
-        customerEmail: 'shopper@example.com',
-        customerPhone: '9831250575',
-        fulfillmentType: 'delivery',
-        shippingAddress: '58 GT Road',
-        city: 'Uttarpara',
-        pincode: '712258',
-        paymentMethod: 'cod',
-        items: [{ productId: prod._id.toString(), quantity: 1 }],
-      });
+    const orderRes = await confirmOrderViaOtp(cust, {
+      customerName: 'Shopper',
+      customerEmail: 'shopper@example.com',
+      customerPhone: '9831250215',
+      fulfillmentType: 'delivery',
+      shippingAddress: '58 GT Road',
+      city: 'Uttarpara',
+      pincode: '712258',
+      paymentMethod: 'cod',
+      items: [{ productId: prod._id.toString(), quantity: 1 }],
+    });
     expect(orderRes.status).toBe(201);
     const orderId = orderRes.body.data.order.id as string;
 
@@ -506,7 +534,7 @@ describe('Phase 5: Cart, Coupons, Delivery Radius, Orders & Stock Reservations',
 
     try {
       const app = createApp();
-      const { agent, csrfToken } = await getGuestAgent(app);
+      const { agent, csrfToken } = await loginCustomer(app, 'maps@example.com', 'Maps User', '9831250219');
 
       env.GOOGLE_MAPS_API_KEY = 'test_google_maps_api_key';
       env.integrations.googleMapsConfigured = true;

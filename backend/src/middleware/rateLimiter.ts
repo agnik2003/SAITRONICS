@@ -40,5 +40,15 @@ export function createResetRateLimiter(max = 10): RateLimitRequestHandler {
   });
 }
 
+export function createOtpRateLimiter(max = 12): RateLimitRequestHandler {
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: rateLimitHandler,
+  });
+}
+
 export const apiRateLimiter = createApiRateLimiter();
 export const authRateLimiter = createLoginRateLimiter();

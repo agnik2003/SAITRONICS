@@ -4,32 +4,48 @@ import { createApp } from '../app';
 import { env } from '../config/env';
 import { Brand } from '../models/Brand';
 import { Category } from '../models/Category';
+import { NotificationLog } from '../models/NotificationLog';
 import { Order } from '../models/Order';
+import { OtpVerification } from '../models/OtpVerification';
 import { PaymentEvent } from '../models/PaymentEvent';
+import { PendingOrderConfirmation } from '../models/PendingOrderConfirmation';
 import { Product } from '../models/Product';
 import { Review } from '../models/Review';
 import { User, UserRole } from '../models/User';
 import { hashPassword } from '../services/auth.service';
 import { clearTestMailOutbox, getTestMailOutbox } from '../services/mail.service';
 import { notificationHub } from '../services/notification.service';
+import { clearTestSmsOutbox, getTestSmsOutbox } from '../services/sms.service';
 
-async function getGuestAgent(app: ReturnType<typeof createApp>) {
-  const agent = request.agent(app);
-  const csrfRes = await agent.get('/api/v1/auth/csrf-token');
-  return { agent, csrfToken: csrfRes.body.data.csrfToken as string };
+function extractLatestOtp(): string {
+  const outbox = getTestSmsOutbox();
+  const last = outbox[outbox.length - 1];
+  const match = last?.body.match(/(\d{6})/);
+  if (!match) throw new Error('No 6-digit OTP found in SMS outbox');
+  return match[1];
 }
 
 async function loginCustomer(
   app: ReturnType<typeof createApp>,
   email: string,
-  name = 'Customer User'
+  name = 'Customer User',
+  phone = '9831250401'
 ) {
   const agent = request.agent(app);
   const preRes = await agent.get('/api/v1/auth/csrf-token');
-  const regRes = await agent
+  const preCsrf = preRes.body.data.csrfToken as string;
+  const regReq = await agent
     .post('/api/v1/auth/register')
-    .set('X-CSRF-Token', preRes.body.data.csrfToken as string)
-    .send({ name, email, phone: '9831250575', password: 'Password123!' });
+    .set('X-CSRF-Token', preCsrf)
+    .send({ name, email, phone, password: 'Password123!' });
+  expect(regReq.status).toBe(200);
+  const regRes = await agent
+    .post('/api/v1/auth/register/verify-otp')
+    .set('X-CSRF-Token', preCsrf)
+    .send({
+      verificationId: regReq.body.data.verificationId,
+      otp: extractLatestOtp(),
+    });
   expect(regRes.status).toBe(201);
   const csrfRes = await agent.get('/api/v1/auth/csrf-token');
   return {
@@ -37,6 +53,23 @@ async function loginCustomer(
     csrfToken: csrfRes.body.data.csrfToken as string,
     userId: regRes.body.data.user.id as string,
   };
+}
+
+async function placeOrderViaOtp(
+  cust: { agent: request.Agent; csrfToken: string },
+  payload: Record<string, unknown>
+) {
+  await OtpVerification.deleteMany({});
+  const reqRes = await cust.agent
+    .post('/api/v1/orders/request-confirmation-otp')
+    .set('X-CSRF-Token', cust.csrfToken)
+    .send(payload);
+  expect(reqRes.status).toBe(200);
+  const otp = extractLatestOtp();
+  return cust.agent
+    .post('/api/v1/orders/confirm')
+    .set('X-CSRF-Token', cust.csrfToken)
+    .send({ confirmationId: reqRes.body.data.confirmationId, otp });
 }
 
 async function loginStaff(
@@ -70,6 +103,7 @@ async function loginStaff(
 describe('Phase 7: Notifications, Invoices, Packing Slips, Reviews, Customers & Reports', () => {
   beforeEach(async () => {
     clearTestMailOutbox();
+    clearTestSmsOutbox();
     env.RAZORPAY_KEY_ID = '';
     env.RAZORPAY_KEY_SECRET = '';
     env.integrations.razorpayConfigured = false;
@@ -82,6 +116,9 @@ describe('Phase 7: Notifications, Invoices, Packing Slips, Reviews, Customers & 
       Order.deleteMany({}),
       PaymentEvent.deleteMany({}),
       Review.deleteMany({}),
+      OtpVerification.deleteMany({}),
+      PendingOrderConfirmation.deleteMany({}),
+      NotificationLog.deleteMany({}),
     ]);
   });
 
@@ -113,47 +150,51 @@ describe('Phase 7: Notifications, Invoices, Packing Slips, Reviews, Customers & 
     });
 
     const app = createApp();
-    const { agent: guestAgent, csrfToken: guestCsrf } = await getGuestAgent(app);
+    const { agent: custAgent, csrfToken: custCsrf } = await loginCustomer(
+      app,
+      'arjun.sen@example.com',
+      'Arjun Sen',
+      '9831250410'
+    );
     const { agent: managerAgent, csrfToken: managerCsrf } = await loginStaff(
       app,
       'manager',
       'mgr-notify@saitronics.com'
     );
 
-    const createRes = await guestAgent
-      .post('/api/v1/orders')
-      .set('X-CSRF-Token', guestCsrf)
-      .send({
+    const createRes = await placeOrderViaOtp(
+      { agent: custAgent, csrfToken: custCsrf },
+      {
         customerName: 'Arjun Sen',
         customerEmail: 'arjun.sen@example.com',
-        customerPhone: '9831250575',
+        customerPhone: '9831250410',
         fulfillmentType: 'delivery',
         shippingAddress: '58/3 New GT Road, Uttarpara',
         lat: 22.656358,
         lng: 88.3483971,
         paymentMethod: 'upi',
         items: [{ productId: product._id.toString(), variantId: 'v1', quantity: 1 }],
-      });
+      }
+    );
 
     expect(createRes.status).toBe(201);
     const order = createRes.body.data.order;
-    const guestToken = createRes.body.data.guestAccessToken as string;
 
     // 1. Order created notification sent
     let outbox = getTestMailOutbox();
     expect(outbox.some((m) => m.subject.includes(`Order Confirmation #${order.orderNumber}`))).toBe(true);
-    expect(smsLog).toContain('order_created:9831250575');
+    expect(smsLog).toContain('order_created:+919831250410');
 
     // 2. Payment captured sends payment confirmation email
-    const payRes = await guestAgent
+    const payRes = await custAgent
       .post('/api/v1/payments/razorpay/mock-complete')
-      .set('X-CSRF-Token', guestCsrf)
-      .send({ orderId: order.id, method: 'upi', guestToken });
+      .set('X-CSRF-Token', custCsrf)
+      .send({ orderId: order.id, method: 'upi' });
     expect(payRes.status).toBe(200);
 
     outbox = getTestMailOutbox();
     expect(outbox.some((m) => m.subject.includes(`Payment Confirmed for Order #${order.orderNumber}`))).toBe(true);
-    expect(smsLog).toContain('payment_confirmed:9831250575');
+    expect(smsLog).toContain('payment_confirmed:+919831250410');
 
     // 3. Admin status update sends status update email
     const shipRes = await managerAgent
@@ -184,27 +225,26 @@ describe('Phase 7: Notifications, Invoices, Packing Slips, Reviews, Customers & 
     });
 
     const app = createApp();
-    const { agent: custA, csrfToken: csrfA } = await loginCustomer(app, 'custA@example.com', 'Customer A');
-    const { agent: custB } = await loginCustomer(app, 'custB@example.com', 'Customer B');
+    const { agent: custA, csrfToken: csrfA } = await loginCustomer(app, 'custA@example.com', 'Customer A', '9831250421');
+    const { agent: custB } = await loginCustomer(app, 'custB@example.com', 'Customer B', '9831250422');
     const { agent: staffAgent } = await loginStaff(app, 'order_staff', 'staff-inv@saitronics.com');
 
-    const orderRes = await custA
-      .post('/api/v1/orders')
-      .set('X-CSRF-Token', csrfA)
-      .send({
+    const orderRes = await placeOrderViaOtp(
+      { agent: custA, csrfToken: csrfA },
+      {
         customerName: 'Customer A',
         customerEmail: 'custA@example.com',
-        customerPhone: '9831250575',
+        customerPhone: '9831250421',
         fulfillmentType: 'delivery',
         shippingAddress: '58/3 New GT Road, Uttarpara',
         lat: 22.656358,
         lng: 88.3483971,
         paymentMethod: 'cod',
         items: [{ productId: product._id.toString(), variantId: 'v1', quantity: 1 }],
-      });
+      }
+    );
     expect(orderRes.status).toBe(201);
     const order = orderRes.body.data.order;
-    const guestToken = orderRes.body.data.guestAccessToken as string;
 
     // Owner customer can fetch invoice HTML
     const custInvoice = await custA.get(`/api/v1/orders/${order.id}/invoice`);
@@ -214,12 +254,9 @@ describe('Phase 7: Notifications, Invoices, Packing Slips, Reviews, Customers & 
     expect(custInvoice.text).toContain(order.orderNumber);
     expect(custInvoice.text).toContain('SAM-INV-512');
 
-    // Guest token also works cleanly
-    const guestInvoice = await request(app)
-      .get(`/api/v1/orders/${order.id}/invoice`)
-      .set('X-Order-Token', guestToken);
-    expect(guestInvoice.status).toBe(200);
-    expect(guestInvoice.text).toContain(order.orderNumber);
+    // Unauthenticated invoice access is blocked
+    const anonInvoice = await request(app).get(`/api/v1/orders/${order.id}/invoice`);
+    expect(anonInvoice.status).toBe(401);
 
     // Other customer blocked
     const forbiddenInvoice = await custB.get(`/api/v1/orders/${order.id}/invoice`);
@@ -254,7 +291,8 @@ describe('Phase 7: Notifications, Invoices, Packing Slips, Reviews, Customers & 
     const { agent: custAgent, csrfToken: custCsrf } = await loginCustomer(
       app,
       'reviewer@example.com',
-      'Rhea Kapoor'
+      'Rhea Kapoor',
+      '9831250430'
     );
     const { agent: staffAgent, csrfToken: staffCsrf } = await loginStaff(
       app,
@@ -267,19 +305,19 @@ describe('Phase 7: Notifications, Invoices, Packing Slips, Reviews, Customers & 
       'mgr-rev@saitronics.com'
     );
 
-    // Place an order so verifiedPurchase becomes true
-    await custAgent
-      .post('/api/v1/orders')
-      .set('X-CSRF-Token', custCsrf)
-      .send({
+    // Place an order via OTP so verifiedPurchase becomes true
+    await placeOrderViaOtp(
+      { agent: custAgent, csrfToken: custCsrf },
+      {
         customerName: 'Rhea Kapoor',
         customerEmail: 'reviewer@example.com',
-        customerPhone: '9831250575',
+        customerPhone: '9831250430',
         fulfillmentType: 'pickup',
         shippingAddress: 'Uttarpara Showroom',
         paymentMethod: 'pay_at_store',
         items: [{ productId: product._id.toString(), quantity: 1 }],
-      });
+      }
+    );
 
     // Submit review -> pending, not visible publicly yet
     const submitRes = await custAgent
@@ -356,23 +394,24 @@ describe('Phase 7: Notifications, Invoices, Packing Slips, Reviews, Customers & 
     const { agent: custAgent, csrfToken: custCsrf, userId: custUserId } = await loginCustomer(
       app,
       'vip@example.com',
-      '=FormulaName'
+      '=FormulaName',
+      '9831250440'
     );
     const { agent: staffAgent } = await loginStaff(app, 'order_staff', 'staff-rep@saitronics.com');
     const { agent: ownerAgent } = await loginStaff(app, 'owner', 'owner-rep@saitronics.com');
 
-    const ordRes = await custAgent
-      .post('/api/v1/orders')
-      .set('X-CSRF-Token', custCsrf)
-      .send({
+    const ordRes = await placeOrderViaOtp(
+      { agent: custAgent, csrfToken: custCsrf },
+      {
         customerName: '=FormulaName',
         customerEmail: 'vip@example.com',
-        customerPhone: '9831250575',
+        customerPhone: '9831250440',
         fulfillmentType: 'pickup',
         shippingAddress: 'Uttarpara Showroom',
         paymentMethod: 'pay_at_store',
         items: [{ productId: product._id.toString(), variantId: 'v1', quantity: 2 }],
-      });
+      }
+    );
     expect(ordRes.status).toBe(201);
 
     // Customer directory works for staff

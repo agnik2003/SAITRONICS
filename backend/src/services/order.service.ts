@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { env } from '../config/env';
 import { Coupon } from '../models/Coupon';
 import { IOrder, IOrderLineItem, Order, OrderStatus, PaymentMethod } from '../models/Order';
+import { PendingOrderConfirmation } from '../models/PendingOrderConfirmation';
 import { Product } from '../models/Product';
 import { StockAdjustment } from '../models/StockAdjustment';
 import { AuthUser } from '../middleware/auth';
@@ -14,11 +15,14 @@ import {
   notifyOrderStatusUpdated,
   OrderNotificationContext,
 } from './notification.service';
+import { issueOtpChallenge, verifyAndConsumeOtp } from './otp.service';
+import { normalizePhoneNumber } from '../utils/phone';
 import {
   BadRequestError,
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  UnauthorizedError,
 } from '../utils/appError';
 
 export const RESERVATION_TTL_MS = 15 * 60 * 1000; // 15 minutes
@@ -48,6 +52,8 @@ export function makeTimelineEvent(status: string, title: string, description: st
 
 export function toNotificationContext(doc: IOrder): OrderNotificationContext {
   return {
+    orderId: doc._id.toString(),
+    userId: doc.userId ? doc.userId.toString() : undefined,
     orderNumber: doc.orderNumber,
     customerName: doc.customerName,
     customerEmail: doc.customerEmail,
@@ -140,6 +146,7 @@ export function toOrderDto(doc: IOrder) {
     razorpayOrderId: obj.razorpayOrderId,
     razorpayPaymentId: obj.razorpayPaymentId,
     paidAt: obj.paidAt ? obj.paidAt.toISOString() : undefined,
+    otpVerifiedAt: obj.otpVerifiedAt ? obj.otpVerifiedAt.toISOString() : undefined,
     reservationExpiresAt: obj.reservationExpiresAt ? obj.reservationExpiresAt.toISOString() : undefined,
     isNew: obj.isNewOrder,
     courierName: obj.courierName,
@@ -450,9 +457,9 @@ export async function getCheckoutConfig() {
 }
 
 export interface CreateOrderInput {
-  customerName: string;
-  customerEmail: string;
-  customerPhone: string;
+  customerName?: string;
+  customerEmail?: string;
+  customerPhone?: string;
   fulfillmentType: 'delivery' | 'pickup';
   shippingAddress: string;
   city?: string;
@@ -472,7 +479,239 @@ export interface CreateOrderInput {
   }>;
 }
 
-export async function createOrder(input: CreateOrderInput, user?: AuthUser) {
+/**
+ * Step 1 of Order Confirmation: validates stock, pricing, coupons, payment toggles, and delivery radius,
+ * creates a short-lived PendingOrderConfirmation, and sends a separate order_confirmation SMS OTP
+ * to the authenticated customer's registered mobile number.
+ */
+export async function requestOrderConfirmationOtp(
+  input: CreateOrderInput,
+  user: AuthUser
+) {
+  await releaseExpiredReservations();
+
+  if (!user.phone) {
+    throw new BadRequestError(
+      'A verified phone number is required to confirm orders via OTP',
+      undefined,
+      'PHONE_REQUIRED_FOR_OTP'
+    );
+  }
+
+  if (input.paymentMethod === 'cod' && !env.ENABLE_COD) {
+    throw new BadRequestError('Cash on Delivery is currently disabled', undefined, 'PAYMENT_METHOD_DISABLED');
+  }
+  if (input.paymentMethod === 'pay_at_store' && !env.ENABLE_PAY_AT_STORE) {
+    throw new BadRequestError('Pay at Store is currently disabled', undefined, 'PAYMENT_METHOD_DISABLED');
+  }
+
+  const fulfillmentType: 'delivery' | 'pickup' =
+    input.paymentMethod === 'pay_at_store' ? 'pickup' : input.fulfillmentType;
+
+  let deliveryCheckPreview: Awaited<ReturnType<typeof checkDeliveryRadius>> | undefined;
+  if (fulfillmentType === 'delivery') {
+    const check = await checkDeliveryRadius({
+      address: input.shippingAddress,
+      city: input.city,
+      state: input.state,
+      pincode: input.pincode,
+      lat: input.lat,
+      lng: input.lng,
+    });
+
+    if (!check.withinRadius && !input.requestDeliveryApproval) {
+      throw new BadRequestError(
+        `Address is ${check.distanceKm} km from the showroom (outside ${check.radiusKm} km radius). Request out-of-radius delivery or choose Store Pickup.`,
+        [
+          {
+            field: 'shippingAddress',
+            message: `Distance ${check.distanceKm} km exceeds ${check.radiusKm} km radius`,
+          },
+        ],
+        'OUTSIDE_DELIVERY_RADIUS'
+      );
+    }
+    deliveryCheckPreview = check;
+  }
+
+  const quote = await calculateOrderQuote({
+    items: input.items,
+    couponCode: input.couponCode,
+    fulfillmentType,
+    strictCoupon: true,
+  });
+
+  // Pre-verify stock before issuing confirmation OTP (revalidated atomically upon confirmation)
+  for (const line of quote.items) {
+    if (line.availableStock < line.quantity) {
+      throw new ConflictError(
+        `Insufficient stock for ${line.name} (${line.selectedStorage || 'selected variant'})`,
+        'INSUFFICIENT_STOCK'
+      );
+    }
+  }
+
+  const normalizedPhone = normalizePhoneNumber(user.phone);
+  const confirmationId = `ordconf_${crypto.randomBytes(12).toString('hex')}`;
+
+  const challenge = await issueOtpChallenge({
+    phone: normalizedPhone,
+    purpose: 'order_confirmation',
+    userId: user.id,
+    checkoutSessionId: confirmationId,
+  });
+
+  await PendingOrderConfirmation.create({
+    confirmationId,
+    userId: new mongoose.Types.ObjectId(user.id),
+    phone: normalizedPhone,
+    verificationId: challenge.verificationId,
+    payloadSnapshot: {
+      customerName: input.customerName?.trim() || user.name,
+      customerEmail: input.customerEmail?.trim().toLowerCase() || user.email,
+      customerPhone: normalizedPhone,
+      fulfillmentType,
+      shippingAddress: input.shippingAddress,
+      city: input.city,
+      state: input.state,
+      pincode: input.pincode,
+      lat: input.lat ?? deliveryCheckPreview?.lat,
+      lng: input.lng ?? deliveryCheckPreview?.lng,
+      requestDeliveryApproval: input.requestDeliveryApproval,
+      paymentMethod: input.paymentMethod,
+      couponCode: quote.couponCode,
+      items: input.items,
+    },
+    quotedGrandTotal: quote.grandTotal,
+    expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+  });
+
+  return {
+    confirmationId,
+    verificationId: challenge.verificationId,
+    maskedPhone: challenge.maskedPhone,
+    expiresInSeconds: challenge.expiresInSeconds,
+    resendCooldownSeconds: challenge.resendCooldownSeconds,
+    quote: {
+      subtotal: quote.subtotal,
+      discount: quote.discount,
+      shipping: quote.shipping,
+      grandTotal: quote.grandTotal,
+    },
+  };
+}
+
+/**
+ * Resends the SMS OTP for an active unconsumed order confirmation session (enforces 60s cooldown).
+ */
+export async function resendOrderConfirmationOtp(params: {
+  confirmationId: string;
+  user: AuthUser;
+}) {
+  const pending = await PendingOrderConfirmation.findOne({
+    confirmationId: params.confirmationId,
+    userId: params.user.id,
+  });
+  if (!pending) {
+    throw new NotFoundError('Order confirmation session not found');
+  }
+  if (pending.consumedAt) {
+    throw new ConflictError('This order has already been confirmed', 'ORDER_ALREADY_CONFIRMED');
+  }
+  if (pending.expiresAt.getTime() <= Date.now()) {
+    throw new BadRequestError('Order confirmation session expired; please initiate checkout again', undefined, 'CONFIRMATION_EXPIRED');
+  }
+
+  const challenge = await issueOtpChallenge({
+    phone: pending.phone,
+    purpose: 'order_confirmation',
+    userId: params.user.id,
+    checkoutSessionId: pending.confirmationId,
+  });
+
+  pending.verificationId = challenge.verificationId;
+  await pending.save();
+
+  return {
+    confirmationId: pending.confirmationId,
+    ...challenge,
+  };
+}
+
+/**
+ * Step 2 of Order Confirmation: atomically verifies order_confirmation OTP, prevents duplicates,
+ * revalidates & reserves inventory, and creates the Order (keeping paymentStatus = 'pending').
+ */
+export async function confirmOrderWithOtp(params: {
+  confirmationId: string;
+  otp: string;
+  user: AuthUser;
+}) {
+  const pending = await PendingOrderConfirmation.findOne({
+    confirmationId: params.confirmationId,
+    userId: params.user.id,
+  });
+  if (!pending) {
+    throw new NotFoundError('Order confirmation session not found');
+  }
+  if (pending.consumedAt) {
+    throw new ConflictError('This order confirmation has already been processed', 'ORDER_ALREADY_CONFIRMED');
+  }
+  if (pending.expiresAt.getTime() <= Date.now()) {
+    throw new BadRequestError('Order confirmation session has expired; please try again', undefined, 'CONFIRMATION_EXPIRED');
+  }
+
+  // Verify single-use order_confirmation OTP bound to user, phone, and checkoutSessionId
+  const consumedOtp = await verifyAndConsumeOtp({
+    verificationId: pending.verificationId,
+    otp: params.otp,
+    expectedPurpose: 'order_confirmation',
+    expectedPhone: pending.phone,
+    expectedUserId: params.user.id,
+    expectedCheckoutSessionId: pending.confirmationId,
+  });
+
+  // Atomically claim the confirmation record to prevent duplicate orders
+  const claimed = await PendingOrderConfirmation.findOneAndUpdate(
+    {
+      _id: pending._id,
+      userId: params.user.id,
+      consumedAt: null,
+    },
+    { $set: { consumedAt: new Date() } },
+    { new: true }
+  );
+
+  if (!claimed) {
+    throw new ConflictError('This order confirmation has already been processed', 'ORDER_ALREADY_CONFIRMED');
+  }
+
+  const result = await executeOrderCreation(claimed.payloadSnapshot, params.user, {
+    otpVerificationId: consumedOtp.verificationId,
+    otpVerifiedAt: consumedOtp.usedAt || new Date(),
+  });
+
+  await PendingOrderConfirmation.updateOne(
+    { _id: claimed._id },
+    { $set: { confirmedOrderId: new mongoose.Types.ObjectId(result.order.id) } }
+  );
+
+  return result;
+}
+
+export async function createOrder(
+  input: CreateOrderInput,
+  user: AuthUser,
+  otpMeta?: { otpVerificationId: string; otpVerifiedAt: Date }
+) {
+  return executeOrderCreation(input, user, otpMeta);
+}
+
+async function executeOrderCreation(
+  input: CreateOrderInput,
+  user: AuthUser,
+  otpMeta?: { otpVerificationId: string; otpVerifiedAt: Date }
+) {
   await releaseExpiredReservations();
 
   if (input.paymentMethod === 'cod' && !env.ENABLE_COD) {
@@ -598,11 +837,11 @@ export async function createOrder(input: CreateOrderInput, user?: AuthUser) {
 
   const created = await Order.create({
     orderNumber,
-    userId: user ? new mongoose.Types.ObjectId(user.id) : undefined,
+    userId: new mongoose.Types.ObjectId(user.id),
     guestAccessTokenHash,
-    customerName: input.customerName,
-    customerEmail: input.customerEmail,
-    customerPhone: input.customerPhone,
+    customerName: input.customerName?.trim() || user.name,
+    customerEmail: input.customerEmail?.trim().toLowerCase() || user.email,
+    customerPhone: input.customerPhone || user.phone || '',
     fulfillmentType,
     shippingAddress:
       fulfillmentType === 'pickup'
@@ -638,6 +877,8 @@ export async function createOrder(input: CreateOrderInput, user?: AuthUser) {
     status: initialStatus,
     paymentMethod: input.paymentMethod,
     paymentStatus: 'pending',
+    otpVerifiedAt: otpMeta?.otpVerifiedAt,
+    otpVerificationId: otpMeta?.otpVerificationId,
     reservationExpiresAt,
     stockReserved: true,
     stockReleased: false,
@@ -679,27 +920,24 @@ export async function trackGuestOrder(params: { orderNumber: string; token: stri
 export async function authorizeOrderAccess(
   orderId: string,
   user?: AuthUser,
-  guestToken?: string
+  _guestToken?: string
 ): Promise<IOrder> {
   await releaseExpiredReservations();
-  const order = await Order.findById(orderId).select('+guestAccessTokenHash');
+  if (!user) {
+    throw new UnauthorizedError('Authentication required to access order details');
+  }
+
+  const order = await Order.findById(orderId);
   if (!order) {
     throw new NotFoundError('Order not found');
   }
 
-  if (user && ['owner', 'manager', 'order_staff'].includes(user.role)) {
+  if (['owner', 'manager', 'order_staff'].includes(user.role)) {
     return order;
   }
 
-  if (user && order.userId && order.userId.toString() === user.id) {
+  if (order.userId && order.userId.toString() === user.id) {
     return order;
-  }
-
-  if (guestToken && order.guestAccessTokenHash) {
-    const incomingHash = hashGuestToken(guestToken.trim());
-    if (timingSafeHexEqual(incomingHash, order.guestAccessTokenHash)) {
-      return order;
-    }
   }
 
   throw new ForbiddenError('You do not have access to this order');
