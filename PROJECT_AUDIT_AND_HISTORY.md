@@ -50,7 +50,7 @@ This document provides an evidence-based development history and technical audit
 | Razorpay Payments, HMAC Verification, Idempotent Webhooks & Test Simulator | **Fully implemented and verified** | Covered in `phase6.test.ts`. Checkout loads live Razorpay script when keys are set or uses `RazorpayPaymentModal` simulator when unconfigured. |
 | Printable Invoices, Packing Slips, Reviews Moderation & CSV Reports | **Fully implemented and verified** | Covered in `phase7.test.ts`. |
 | Help Me Choose Engine (Rule-Based + ML Fallback) | **Fully implemented and verified** *(Rule-based; NO trained ML model)* | Covered in `phase8.test.ts`. Trained ML model is **Not implemented** (external `ML_SERVICE_URL` fallback only). |
-| SMTP Email Notifications (OTP Codes, Welcome, Order Placed, Payment Confirmed, Shipped, Delivered, Cancelled, Password Reset) | **Implemented; verified via Nodemailer spy; live Office 365 auth rejected (`535 5.7.3`)** | Live `smtp.office365.com:587` TLS connection succeeded, but mailbox authentication failed (`535 5.7.3 Authentication unsuccessful` — enable SMTP AUTH / verify credentials in Microsoft 365). |
+| SMTP Email Notifications (OTP Codes, Welcome, Order Placed, Payment Confirmed, Shipped, Delivered, Cancelled, Password Reset) | **Configured for Titan Email SSL (`smtp.titan.email:465`, `LOGIN`); verified via unit/integration tests; live mailbox auth checked via `verify:smtp`** | Configured with SSL (`secure: true`) and `authMethod: 'LOGIN'` in `mail.service.ts` (`env.SMTP_AUTH_METHOD`). |
 | SMS OTP & SMS Notifications | **Removed per requirements** | Replaced exclusively by Email OTP and Email notifications (`NotificationHub` registers `['email']` only). |
 
 ---

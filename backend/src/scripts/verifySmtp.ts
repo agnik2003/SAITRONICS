@@ -1,15 +1,14 @@
 import { env } from '../config/env';
 import {
   emailChannel,
-  isOAuth2SmtpConfigured,
-  isPasswordSmtpConfigured,
+  isSmtpConfigured,
   resolveActiveSmtpAuthMode,
   verifySmtpConnection,
 } from '../services/mail.service';
 
 /**
  * Safe CLI utility to verify SMTP connectivity & optionally send one test email
- * without printing any passwords, client secrets, or OAuth access tokens.
+ * without printing any passwords or credentials.
  *
  * Usage:
  *   npm run verify:smtp
@@ -28,10 +27,8 @@ async function main() {
     host: env.SMTP_HOST || '(unset)',
     port: env.SMTP_PORT,
     secure: env.SMTP_SECURE,
-    configuredAuthMode: env.SMTP_AUTH_MODE,
-    activeAuthMode: resolveActiveSmtpAuthMode(),
-    oauth2Configured: isOAuth2SmtpConfigured(),
-    passwordConfigured: isPasswordSmtpConfigured(),
+    authMethod: resolveActiveSmtpAuthMode(),
+    configured: isSmtpConfigured(),
     from: env.SMTP_FROM,
     userSet: Boolean(env.SMTP_USER),
   });
@@ -53,7 +50,7 @@ async function main() {
 
     const res = await emailChannel.send({
       to: recipient,
-      subject: 'Saitronics SMTP Verification Test',
+      subject: 'Saitronics Titan SMTP Verification Test',
       text: `Automated SMTP verification email sent at ${new Date().toISOString()}.`,
       html: `<p>Automated SMTP verification email from <strong>Saitronics</strong> (${new Date().toISOString()}).</p>`,
     });

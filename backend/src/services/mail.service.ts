@@ -1,11 +1,8 @@
-import crypto from 'crypto';
-import fs from 'fs';
-import jwt from 'jsonwebtoken';
 import nodemailer, { Transporter } from 'nodemailer';
 import { env } from '../config/env';
 import { AppError } from '../utils/appError';
 
-export type SmtpAuthMode = 'oauth2' | 'password' | 'none';
+export type SmtpAuthMode = 'LOGIN' | 'PLAIN' | 'none';
 
 export interface EmailMessage {
   to: string;
@@ -32,14 +29,7 @@ export interface SentTestEmail extends EmailMessage {
   sentAt: string;
 }
 
-interface CachedOAuthToken {
-  cacheKey: string;
-  accessToken: string;
-  expiresAtMs: number;
-}
-
 const testOutbox: SentTestEmail[] = [];
-let cachedOAuthToken: CachedOAuthToken | null = null;
 
 export function getTestMailOutbox(): readonly SentTestEmail[] {
   return testOutbox;
@@ -49,242 +39,39 @@ export function clearTestMailOutbox(): void {
   testOutbox.length = 0;
 }
 
-export function clearSmtpOAuthTokenCache(): void {
-  cachedOAuthToken = null;
-}
-
-function hasOAuth2CertificateCredential(): boolean {
-  return Boolean(
-    env.SMTP_OAUTH_CERT_THUMBPRINT &&
-      (env.SMTP_OAUTH_PRIVATE_KEY || env.SMTP_OAUTH_PRIVATE_KEY_PATH)
-  );
-}
-
-export function isOAuth2SmtpConfigured(): boolean {
-  return Boolean(
-    env.SMTP_HOST &&
-      env.SMTP_USER &&
-      env.SMTP_OAUTH_TENANT_ID &&
-      env.SMTP_OAUTH_CLIENT_ID &&
-      (env.SMTP_OAUTH_CLIENT_SECRET ||
-        env.SMTP_OAUTH_REFRESH_TOKEN ||
-        hasOAuth2CertificateCredential())
-  );
-}
-
-export function isPasswordSmtpConfigured(): boolean {
+export function isSmtpConfigured(): boolean {
   return Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS);
 }
 
 export function resolveActiveSmtpAuthMode(): SmtpAuthMode {
-  if (!env.SMTP_HOST || !env.SMTP_USER) return 'none';
-  if (env.SMTP_AUTH_MODE === 'oauth2') {
-    return isOAuth2SmtpConfigured() ? 'oauth2' : 'none';
-  }
-  if (env.SMTP_AUTH_MODE === 'password') {
-    return isPasswordSmtpConfigured() ? 'password' : 'none';
-  }
-  if (isOAuth2SmtpConfigured()) return 'oauth2';
-  if (isPasswordSmtpConfigured()) return 'password';
-  return 'none';
+  if (!isSmtpConfigured()) return 'none';
+  return env.SMTP_AUTH_METHOD === 'PLAIN' ? 'PLAIN' : 'LOGIN';
 }
 
-export function isSmtpConfigured(): boolean {
-  return resolveActiveSmtpAuthMode() !== 'none';
-}
-
-function scrubSmtpSecrets(rawMessage: string, extraToken?: string): string {
+function scrubSmtpSecrets(rawMessage: string): string {
   let cleaned = rawMessage;
-  const secrets = [
-    env.SMTP_PASS,
-    env.SMTP_OAUTH_CLIENT_SECRET,
-    env.SMTP_OAUTH_REFRESH_TOKEN,
-    env.SMTP_OAUTH_PRIVATE_KEY,
-    cachedOAuthToken?.accessToken,
-    extraToken,
-  ].filter((v): v is string => Boolean(v && v.length >= 6));
-
-  for (const secret of secrets) {
-    cleaned = cleaned.split(secret).join('[REDACTED]');
+  if (env.SMTP_PASS && env.SMTP_PASS.length >= 4) {
+    cleaned = cleaned.split(env.SMTP_PASS).join('[REDACTED]');
   }
-  return cleaned.replace(/Bearer\s+[A-Za-z0-9\-_.]+/gi, 'Bearer [REDACTED]');
+  return cleaned;
 }
 
-function resolvePrivateKeyPem(): string {
-  if (env.SMTP_OAUTH_PRIVATE_KEY) {
-    return env.SMTP_OAUTH_PRIVATE_KEY.replace(/\\n/g, '\n').trim();
-  }
-  if (env.SMTP_OAUTH_PRIVATE_KEY_PATH) {
-    return fs.readFileSync(env.SMTP_OAUTH_PRIVATE_KEY_PATH, 'utf8').trim();
-  }
-  throw new Error('OAuth2 private key is not configured');
-}
-
-function encodeThumbprintX5t(thumbprint: string): string {
-  const clean = thumbprint.replace(/[:\s]/g, '').trim();
-  if (/^[0-9a-fA-F]{40}$/.test(clean) || /^[0-9a-fA-F]{64}$/.test(clean)) {
-    return Buffer.from(clean, 'hex').toString('base64url');
-  }
-  return clean;
-}
-
-function buildClientAssertionJwt(tokenEndpoint: string): string {
-  const privateKey = resolvePrivateKeyPem();
-  const x5t = encodeThumbprintX5t(env.SMTP_OAUTH_CERT_THUMBPRINT);
-  const nowSec = Math.floor(Date.now() / 1000);
-
-  return jwt.sign(
-    {
-      aud: tokenEndpoint,
-      iss: env.SMTP_OAUTH_CLIENT_ID,
-      sub: env.SMTP_OAUTH_CLIENT_ID,
-      jti: crypto.randomUUID(),
-      nbf: nowSec - 30,
-      iat: nowSec,
-      exp: nowSec + 300,
-    },
-    privateKey,
-    {
-      algorithm: 'RS256',
-      header: {
-        alg: 'RS256',
-        typ: 'JWT',
-        x5t,
-      },
-    }
-  );
-}
-
-/**
- * Acquires and caches a Microsoft Entra ID OAuth2 access token for SMTP XOAUTH2 authentication
- * using Client Credentials (secret or X.509 certificate) or Delegated Refresh Token grant.
- */
-export async function acquireEntraSmtpAccessToken(forceRefresh = false): Promise<string> {
-  const grantType = env.SMTP_OAUTH_REFRESH_TOKEN ? 'refresh_token' : 'client_credentials';
-  const cacheKey = `${env.SMTP_OAUTH_TENANT_ID}:${env.SMTP_OAUTH_CLIENT_ID}:${env.SMTP_USER}:${grantType}`;
-
-  if (
-    !forceRefresh &&
-    cachedOAuthToken &&
-    cachedOAuthToken.cacheKey === cacheKey &&
-    cachedOAuthToken.expiresAtMs - 60_000 > Date.now()
-  ) {
-    return cachedOAuthToken.accessToken;
-  }
-
-  const tokenEndpoint = `https://login.microsoftonline.com/${encodeURIComponent(
-    env.SMTP_OAUTH_TENANT_ID
-  )}/oauth2/v2.0/token`;
-
-  const body = new URLSearchParams();
-  body.set('client_id', env.SMTP_OAUTH_CLIENT_ID);
-
-  if (env.SMTP_OAUTH_REFRESH_TOKEN) {
-    body.set('grant_type', 'refresh_token');
-    body.set('refresh_token', env.SMTP_OAUTH_REFRESH_TOKEN);
-    body.set(
-      'scope',
-      env.SMTP_OAUTH_SCOPE === 'https://outlook.office365.com/.default'
-        ? 'https://outlook.office.com/SMTP.Send offline_access'
-        : env.SMTP_OAUTH_SCOPE
-    );
-    if (env.SMTP_OAUTH_CLIENT_SECRET) {
-      body.set('client_secret', env.SMTP_OAUTH_CLIENT_SECRET);
-    }
-  } else {
-    body.set('grant_type', 'client_credentials');
-    body.set('scope', env.SMTP_OAUTH_SCOPE || 'https://outlook.office365.com/.default');
-    if (hasOAuth2CertificateCredential()) {
-      body.set('client_assertion_type', 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer');
-      body.set('client_assertion', buildClientAssertionJwt(tokenEndpoint));
-    } else if (env.SMTP_OAUTH_CLIENT_SECRET) {
-      body.set('client_secret', env.SMTP_OAUTH_CLIENT_SECRET);
-    } else {
-      throw new Error(
-        'Microsoft Entra ID OAuth2 requires SMTP_OAUTH_CLIENT_SECRET, certificate credentials, or SMTP_OAUTH_REFRESH_TOKEN'
-      );
-    }
-  }
-
-  const response = await fetch(tokenEndpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString(),
-    signal: AbortSignal.timeout(8000),
-  });
-
-  const payload = (await response.json().catch(() => ({}))) as {
-    access_token?: string;
-    expires_in?: number;
-    error?: string;
-    error_description?: string;
-  };
-
-  if (!response.ok || !payload.access_token) {
-    const rawReason =
-      payload.error_description ||
-      payload.error ||
-      `Entra ID token endpoint returned HTTP ${response.status}`;
-    throw new Error(scrubSmtpSecrets(rawReason));
-  }
-
-  const ttlSeconds = Number(payload.expires_in) > 60 ? Number(payload.expires_in) : 3600;
-  cachedOAuthToken = {
-    cacheKey,
-    accessToken: payload.access_token,
-    expiresAtMs: Date.now() + ttlSeconds * 1000,
-  };
-
-  return payload.access_token;
-}
-
-async function buildSmtpTransporter(forceRefreshToken = false): Promise<{
-  transporter: Transporter;
-  authMode: Exclude<SmtpAuthMode, 'none'>;
-  accessTokenUsed?: string;
-}> {
-  const authMode = resolveActiveSmtpAuthMode();
-  if (authMode === 'none') {
-    throw new Error('SMTP authentication is not configured');
-  }
-
-  const baseConfig = {
+function buildSmtpTransporter(): Transporter {
+  return nodemailer.createTransport({
     host: env.SMTP_HOST,
     port: env.SMTP_PORT,
     secure: env.SMTP_SECURE,
     requireTLS: !env.SMTP_SECURE,
-    tls: { minVersion: 'TLSv1.2' as const },
+    authMethod: env.SMTP_AUTH_METHOD || 'LOGIN',
+    tls: { minVersion: 'TLSv1.2' },
+    auth: {
+      user: env.SMTP_USER,
+      pass: env.SMTP_PASS,
+    },
     connectionTimeout: 8000,
     greetingTimeout: 8000,
     socketTimeout: 12000,
-  };
-
-  if (authMode === 'oauth2') {
-    const accessToken = await acquireEntraSmtpAccessToken(forceRefreshToken);
-    return {
-      authMode: 'oauth2',
-      accessTokenUsed: accessToken,
-      transporter: nodemailer.createTransport({
-        ...baseConfig,
-        auth: {
-          type: 'OAuth2',
-          user: env.SMTP_USER,
-          accessToken,
-        },
-      }),
-    };
-  }
-
-  return {
-    authMode: 'password',
-    transporter: nodemailer.createTransport({
-      ...baseConfig,
-      auth: {
-        user: env.SMTP_USER,
-        pass: env.SMTP_PASS,
-      },
-    }),
-  };
+  });
 }
 
 function isTransientSmtpError(error: unknown): boolean {
@@ -293,11 +80,6 @@ function isTransientSmtpError(error: unknown): boolean {
     return true;
   }
   return ['ETIMEDOUT', 'ECONNRESET', 'ESOCKET', 'EAI_AGAIN'].includes(err?.code || '');
-}
-
-function isAuthError(error: unknown): boolean {
-  const err = error as { code?: string; responseCode?: number };
-  return err?.code === 'EAUTH' || err?.responseCode === 535;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -309,18 +91,14 @@ class EmailServiceChannel implements NotificationChannel {
 
   async send(message: EmailMessage): Promise<EmailSendResult> {
     if (isSmtpConfigured()) {
+      const transporter = buildSmtpTransporter();
       let attempts = 0;
       let lastError = 'Unknown SMTP error';
-      let forceRefreshToken = false;
 
       while (attempts < 2) {
         attempts += 1;
-        let accessTokenUsed: string | undefined;
         try {
-          const built = await buildSmtpTransporter(forceRefreshToken);
-          accessTokenUsed = built.accessTokenUsed;
-
-          const info = await built.transporter.sendMail({
+          const info = await transporter.sendMail({
             from: env.SMTP_FROM,
             to: message.to,
             subject: message.subject,
@@ -346,16 +124,7 @@ class EmailServiceChannel implements NotificationChannel {
           };
         } catch (err) {
           const rawMsg = err instanceof Error ? err.message : 'SMTP delivery failed';
-          lastError = scrubSmtpSecrets(rawMsg, accessTokenUsed);
-
-          // If cached OAuth2 token was rejected, invalidate cache and refresh once
-          if (attempts < 2 && resolveActiveSmtpAuthMode() === 'oauth2' && isAuthError(err)) {
-            clearSmtpOAuthTokenCache();
-            forceRefreshToken = true;
-            await sleep(250);
-            continue;
-          }
-
+          lastError = scrubSmtpSecrets(rawMsg);
           if (attempts < 2 && isTransientSmtpError(err)) {
             await sleep(250);
             continue;
@@ -390,7 +159,7 @@ class EmailServiceChannel implements NotificationChannel {
     }
 
     const msg =
-      'SMTP credentials or Entra ID OAuth2 configuration are missing in backend/.env';
+      'SMTP credentials (SMTP_HOST, SMTP_USER, SMTP_PASS) are missing in backend/.env';
     console.warn(`[EMAIL NOT SENT] ${msg} (intended for ${message.to}: "${message.subject}")`);
     return {
       delivered: false,
@@ -416,25 +185,20 @@ export async function verifySmtpConnection(): Promise<{
       configured: false,
       verified: false,
       authMode,
-      error: 'SMTP credentials or Entra OAuth2 config not set',
+      error: 'SMTP credentials not set',
     };
   }
-  let accessTokenUsed: string | undefined;
   try {
-    const built = await buildSmtpTransporter(false);
-    accessTokenUsed = built.accessTokenUsed;
-    await built.transporter.verify();
+    const transporter = buildSmtpTransporter();
+    await transporter.verify();
     return { configured: true, verified: true, authMode };
   } catch (err) {
-    if (authMode === 'oauth2' && isAuthError(err)) {
-      clearSmtpOAuthTokenCache();
-    }
     const rawMsg = err instanceof Error ? err.message : 'SMTP verification failed';
     return {
       configured: true,
       verified: false,
       authMode,
-      error: scrubSmtpSecrets(rawMsg, accessTokenUsed),
+      error: scrubSmtpSecrets(rawMsg),
     };
   }
 }

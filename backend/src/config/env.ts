@@ -33,22 +33,14 @@ const envSchema = z.object({
   CLOUDINARY_API_SECRET: z.string().optional().default(''),
 
   SMTP_HOST: z.string().optional().default(''),
-  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  SMTP_PORT: z.coerce.number().int().positive().default(465),
   SMTP_SECURE: booleanString,
-  SMTP_AUTH_MODE: z.enum(['auto', 'oauth2', 'password']).default('auto'),
+  SMTP_AUTH_METHOD: z.enum(['LOGIN', 'PLAIN']).default('LOGIN'),
   SMTP_USER: z.string().optional().default(''),
   SMTP_PASS: z.string().optional().default(''),
   SMTP_FROM_NAME: z.string().optional().default(''),
   SMTP_FROM_EMAIL: z.string().optional().default(''),
   SMTP_FROM: z.string().optional().default(''),
-  SMTP_OAUTH_TENANT_ID: z.string().optional().default(''),
-  SMTP_OAUTH_CLIENT_ID: z.string().optional().default(''),
-  SMTP_OAUTH_CLIENT_SECRET: z.string().optional().default(''),
-  SMTP_OAUTH_CERT_THUMBPRINT: z.string().optional().default(''),
-  SMTP_OAUTH_PRIVATE_KEY: z.string().optional().default(''),
-  SMTP_OAUTH_PRIVATE_KEY_PATH: z.string().optional().default(''),
-  SMTP_OAUTH_REFRESH_TOKEN: z.string().optional().default(''),
-  SMTP_OAUTH_SCOPE: z.string().optional().default('https://outlook.office365.com/.default'),
 
   OTP_EXPIRES_MINUTES: z.coerce.number().int().min(1).max(30).default(5),
   OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().min(10).max(300).default(60),
@@ -117,17 +109,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): EnvConfig {
       cloudinaryConfigured: Boolean(
         data.CLOUDINARY_CLOUD_NAME && data.CLOUDINARY_API_KEY && data.CLOUDINARY_API_SECRET
       ),
-      smtpConfigured: Boolean(
-        data.SMTP_HOST &&
-          data.SMTP_USER &&
-          (data.SMTP_PASS ||
-            (data.SMTP_OAUTH_TENANT_ID &&
-              data.SMTP_OAUTH_CLIENT_ID &&
-              (data.SMTP_OAUTH_CLIENT_SECRET ||
-                data.SMTP_OAUTH_REFRESH_TOKEN ||
-                ((data.SMTP_OAUTH_PRIVATE_KEY || data.SMTP_OAUTH_PRIVATE_KEY_PATH) &&
-                  data.SMTP_OAUTH_CERT_THUMBPRINT))))
-      ),
+      smtpConfigured: Boolean(data.SMTP_HOST && data.SMTP_USER && data.SMTP_PASS),
       mlConfigured: Boolean(data.ML_SERVICE_URL),
       googleMapsConfigured: Boolean(data.GOOGLE_MAPS_API_KEY),
     },
