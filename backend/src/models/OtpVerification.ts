@@ -4,7 +4,7 @@ export type OtpPurpose = 'registration' | 'login' | 'order_confirmation';
 
 export interface IOtpVerification extends Document {
   verificationId: string;
-  phone: string;
+  email: string;
   purpose: OtpPurpose;
   userId?: mongoose.Types.ObjectId;
   checkoutSessionId?: string;
@@ -16,8 +16,8 @@ export interface IOtpVerification extends Document {
   maxAttempts: number;
   usedAt?: Date | null;
   invalidatedAt?: Date | null;
-  smsMessageId?: string;
-  smsDeliveryStatus: 'pending' | 'accepted' | 'delivered' | 'failed';
+  emailMessageId?: string;
+  emailDeliveryStatus: 'pending' | 'accepted' | 'failed';
   createdAt: Date;
   updatedAt: Date;
 }
@@ -30,9 +30,10 @@ const otpVerificationSchema = new Schema<IOtpVerification>(
       unique: true,
       index: true,
     },
-    phone: {
+    email: {
       type: String,
       required: true,
+      lowercase: true,
       trim: true,
       index: true,
     },
@@ -87,20 +88,20 @@ const otpVerificationSchema = new Schema<IOtpVerification>(
       type: Date,
       default: null,
     },
-    smsMessageId: {
+    emailMessageId: {
       type: String,
       trim: true,
     },
-    smsDeliveryStatus: {
+    emailDeliveryStatus: {
       type: String,
-      enum: ['pending', 'accepted', 'delivered', 'failed'],
+      enum: ['pending', 'accepted', 'failed'],
       default: 'pending',
     },
   },
   { timestamps: true }
 );
 
-otpVerificationSchema.index({ phone: 1, purpose: 1, createdAt: -1 });
+otpVerificationSchema.index({ email: 1, purpose: 1, createdAt: -1 });
 otpVerificationSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 86400 }); // Auto-purge old challenges after 24h
 
 export const OtpVerification = mongoose.model<IOtpVerification>(

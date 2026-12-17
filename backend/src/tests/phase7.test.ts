@@ -15,13 +15,14 @@ import { User, UserRole } from '../models/User';
 import { hashPassword } from '../services/auth.service';
 import { clearTestMailOutbox, getTestMailOutbox } from '../services/mail.service';
 import { notificationHub } from '../services/notification.service';
-import { clearTestSmsOutbox, getTestSmsOutbox } from '../services/sms.service';
 
 function extractLatestOtp(): string {
-  const outbox = getTestSmsOutbox();
-  const last = outbox[outbox.length - 1];
-  const match = last?.body.match(/(\d{6})/);
-  if (!match) throw new Error('No 6-digit OTP found in SMS outbox');
+  const otpMails = getTestMailOutbox().filter((m) =>
+    m.subject.includes('Verification Code')
+  );
+  const last = otpMails[otpMails.length - 1];
+  const match = last?.text.match(/is:\s*(\d{6})/);
+  if (!match) throw new Error('No 6-digit OTP found in Email outbox');
   return match[1];
 }
 
@@ -103,7 +104,6 @@ async function loginStaff(
 describe('Phase 7: Notifications, Invoices, Packing Slips, Reviews, Customers & Reports', () => {
   beforeEach(async () => {
     clearTestMailOutbox();
-    clearTestSmsOutbox();
     env.RAZORPAY_KEY_ID = '';
     env.RAZORPAY_KEY_SECRET = '';
     env.integrations.razorpayConfigured = false;
@@ -137,17 +137,8 @@ describe('Phase 7: Notifications, Invoices, Packing Slips, Reviews, Customers & 
       variants: [{ id: 'v1', name: '256GB', price: 89999, sku: 'APL-NF5G-256', stockCount: 5 }],
     });
 
-    const smsLog: string[] = [];
-    notificationHub.registerChannel({
-      channel: 'sms',
-      isConfigured: () => true,
-      async dispatch(payload) {
-        if (payload.recipient.phone) {
-          smsLog.push(`${payload.eventType}:${payload.recipient.phone}`);
-        }
-        return { channel: 'sms', delivered: true, mode: 'test-mock' };
-      },
-    });
+    // Email is the only default registered active channel on NotificationHub
+    expect(notificationHub.getRegisteredChannels()).toEqual(['email']);
 
     const app = createApp();
     const { agent: custAgent, csrfToken: custCsrf } = await loginCustomer(
@@ -180,10 +171,9 @@ describe('Phase 7: Notifications, Invoices, Packing Slips, Reviews, Customers & 
     expect(createRes.status).toBe(201);
     const order = createRes.body.data.order;
 
-    // 1. Order created notification sent
+    // 1. Order confirmation email sent
     let outbox = getTestMailOutbox();
     expect(outbox.some((m) => m.subject.includes(`Order Confirmation #${order.orderNumber}`))).toBe(true);
-    expect(smsLog).toContain('order_created:+919831250410');
 
     // 2. Payment captured sends payment confirmation email
     const payRes = await custAgent
@@ -194,7 +184,6 @@ describe('Phase 7: Notifications, Invoices, Packing Slips, Reviews, Customers & 
 
     outbox = getTestMailOutbox();
     expect(outbox.some((m) => m.subject.includes(`Payment Confirmed for Order #${order.orderNumber}`))).toBe(true);
-    expect(smsLog).toContain('payment_confirmed:+919831250410');
 
     // 3. Admin status update sends status update email
     const shipRes = await managerAgent

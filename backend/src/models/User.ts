@@ -22,7 +22,6 @@ export interface IUser extends Document {
   name: string;
   email: string;
   phone?: string;
-  phoneVerified: boolean;
   isEmailVerified: boolean;
   passwordHash: string;
   role: UserRole;
@@ -75,13 +74,6 @@ const userSchema = new Schema<IUser>(
       type: String,
       trim: true,
       maxlength: 20,
-      unique: true,
-      sparse: true,
-      index: true,
-    },
-    phoneVerified: {
-      type: Boolean,
-      default: false,
     },
     isEmailVerified: {
       type: Boolean,

@@ -1,6 +1,6 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
-export type NotificationChannelType = 'email' | 'sms' | 'whatsapp';
+export type NotificationChannelType = string;
 export type NotificationDeliveryStatus = 'accepted' | 'delivered' | 'failed';
 
 export interface INotificationLog extends Document {
@@ -26,7 +26,7 @@ const notificationLogSchema = new Schema<INotificationLog>(
     eventType: { type: String, required: true, trim: true, index: true },
     channel: {
       type: String,
-      enum: ['email', 'sms', 'whatsapp'],
+      default: 'email',
       required: true,
       index: true,
     },

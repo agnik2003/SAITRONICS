@@ -1,5 +1,6 @@
 import nodemailer, { Transporter } from 'nodemailer';
 import { env } from '../config/env';
+import { AppError } from '../utils/appError';
 
 export interface EmailMessage {
   to: string;
@@ -45,6 +46,7 @@ function buildSmtpTransporter(): Transporter {
     host: env.SMTP_HOST,
     port: env.SMTP_PORT,
     secure: env.SMTP_SECURE,
+    requireTLS: !env.SMTP_SECURE,
     auth: {
       user: env.SMTP_USER,
       pass: env.SMTP_PASS,
@@ -202,21 +204,78 @@ export async function sendPasswordResetEmail(params: {
   });
 }
 
+export async function sendOtpEmail(params: {
+  to: string;
+  recipientName?: string;
+  otp: string;
+  purposeLabel: string;
+  expiresInMinutes: number;
+}): Promise<EmailSendResult> {
+  const greeting = params.recipientName ? `Hello ${params.recipientName},` : 'Hello,';
+  const safeGreeting = greeting.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const safePurpose = params.purposeLabel.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  const result = await emailChannel.send({
+    to: params.to,
+    subject: `Your Saitronics ${params.purposeLabel} Verification Code`,
+    text: `${greeting}\n\nYour 6-digit verification code for ${params.purposeLabel} is: ${params.otp}\n\nThis code is valid for ${params.expiresInMinutes} minutes and can be used only once. Do not share this code with anyone.\n\nIf you did not initiate this request, you can safely ignore this email.`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #252525; background: #FFFFFF; border: 1px solid #E9E9E9; border-radius: 10px; overflow: hidden;">
+        <div style="background: #B5122A; color: #FFFFFF; padding: 16px 24px;">
+          <div style="font-size: 11px; letter-spacing: 2px; text-transform: uppercase; opacity: 0.9;">Saitronics Security Verification</div>
+          <h2 style="margin: 4px 0 0 0; font-size: 18px; text-transform: capitalize;">${safePurpose} OTP</h2>
+        </div>
+        <div style="padding: 24px;">
+          <p style="font-size: 14px; margin-top: 0;">${safeGreeting}</p>
+          <p style="font-size: 13px; color: #444444; line-height: 1.5;">
+            Use the single-use verification code below for <strong>${safePurpose}</strong>:
+          </p>
+          <div style="margin: 22px 0; padding: 18px; background: #FFF1F2; border: 1px solid #B5122A; border-radius: 8px; text-align: center;">
+            <span style="font-family: 'Courier New', monospace; font-size: 32px; font-weight: bold; letter-spacing: 8px; color: #B5122A;">
+              ${params.otp}
+            </span>
+          </div>
+          <p style="font-size: 12px; color: #666666; line-height: 1.5;">
+            This code expires in <strong>${params.expiresInMinutes} minutes</strong> and works only once. Never share this OTP with anyone.
+          </p>
+        </div>
+      </div>
+    `,
+  });
+
+  if (!result.delivered) {
+    if (result.mode === 'unconfigured') {
+      throw new AppError(
+        result.error || 'Email service is not configured for OTP delivery',
+        503,
+        'SMTP_NOT_CONFIGURED'
+      );
+    }
+    throw new AppError(
+      result.error || 'Failed to deliver verification OTP email via SMTP',
+      502,
+      'EMAIL_DELIVERY_FAILED'
+    );
+  }
+
+  return result;
+}
+
 export async function sendRegistrationWelcomeEmail(params: {
   to: string;
   name: string;
-  maskedPhone: string;
 }): Promise<EmailSendResult> {
-  const { to, name, maskedPhone } = params;
+  const { to, name } = params;
+  const safeName = name.replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return emailChannel.send({
     to,
     subject: 'Welcome to Saitronics — Your Verified Account Is Ready',
-    text: `Hello ${name},\n\nYour Saitronics member account is now verified and active for phone ${maskedPhone}.\nYou can now manage delivery addresses, wishlist items, and OTP-secured checkout orders.`,
+    text: `Hello ${name},\n\nYour Saitronics member account is now verified and active for ${to}.\nYou can now manage delivery addresses, wishlist items, and email OTP-secured checkout orders.`,
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #252525; border: 1px solid #E9E9E9; border-radius: 8px; padding: 24px;">
         <h2 style="color: #B5122A; margin-top: 0;">Welcome to Saitronics</h2>
-        <p>Hello <strong>${name}</strong>,</p>
-        <p>Your account has been verified cleanly via SMS OTP for <strong>${maskedPhone}</strong>.</p>
+        <p>Hello <strong>${safeName}</strong>,</p>
+        <p>Your account has been verified via Email OTP for <strong>${to}</strong>.</p>
         <p>You now have full access to your saved cart, wishlist, delivery addresses, and order tracking.</p>
       </div>
     `,

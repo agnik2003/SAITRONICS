@@ -16,13 +16,15 @@ import { Wishlist } from '../models/Wishlist';
 import { seedOwnerFromEnv } from '../seed/seedOwner';
 import { hashPassword } from '../services/auth.service';
 import { releaseExpiredReservations } from '../services/order.service';
-import { clearTestSmsOutbox, getTestSmsOutbox } from '../services/sms.service';
+import { clearTestMailOutbox, getTestMailOutbox } from '../services/mail.service';
 
 function extractLatestOtp(): string {
-  const outbox = getTestSmsOutbox();
-  const last = outbox[outbox.length - 1];
-  const match = last?.body.match(/(\d{6})/);
-  if (!match) throw new Error('No 6-digit OTP found in SMS outbox');
+  const otpMails = getTestMailOutbox().filter((m) =>
+    m.subject.includes('Verification Code')
+  );
+  const last = otpMails[otpMails.length - 1];
+  const match = last?.text.match(/is:\s*(\d{6})/);
+  if (!match) throw new Error('No 6-digit OTP found in Email outbox');
   return match[1];
 }
 
@@ -119,7 +121,7 @@ describe('Phase 5: Cart, Coupons, Delivery Radius, Orders & Stock Reservations',
     env.ENABLE_COD = true;
     env.ENABLE_PAY_AT_STORE = true;
 
-    clearTestSmsOutbox();
+    clearTestMailOutbox();
     await Promise.all([
       User.deleteMany({}),
       Product.deleteMany({}),

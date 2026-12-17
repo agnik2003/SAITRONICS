@@ -4,7 +4,7 @@ import { PaymentMethod } from './Order';
 export interface IPendingOrderConfirmation extends Document {
   confirmationId: string;
   userId: mongoose.Types.ObjectId;
-  phone: string;
+  email: string;
   verificationId: string;
   payloadSnapshot: {
     customerName: string;
@@ -40,7 +40,7 @@ const pendingOrderConfirmationSchema = new Schema<IPendingOrderConfirmation>(
   {
     confirmationId: { type: String, required: true, unique: true, index: true },
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    phone: { type: String, required: true, trim: true },
+    email: { type: String, required: true, lowercase: true, trim: true },
     verificationId: { type: String, required: true, index: true },
     payloadSnapshot: { type: Schema.Types.Mixed, required: true },
     quotedGrandTotal: { type: Number, required: true, min: 0 },

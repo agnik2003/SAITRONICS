@@ -1,9 +1,8 @@
-import crypto from 'crypto';
 import nodemailer from 'nodemailer';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app';
-import { env } from '../config/env';
+import { env, loadEnv } from '../config/env';
 import { NotificationLog } from '../models/NotificationLog';
 import { Order } from '../models/Order';
 import { OtpVerification } from '../models/OtpVerification';
@@ -12,19 +11,29 @@ import { Product } from '../models/Product';
 import { Review } from '../models/Review';
 import { User, UserRole } from '../models/User';
 import { hashPassword } from '../services/auth.service';
-import { clearTestMailOutbox, emailChannel, getTestMailOutbox } from '../services/mail.service';
 import {
+  clearTestMailOutbox,
+  emailChannel,
+  getTestMailOutbox,
+  sendOtpEmail,
+} from '../services/mail.service';
+import {
+  notificationHub,
   notifyOrderCreated,
   notifyOrderStatusUpdated,
+  notifyPaymentConfirmed,
   OrderNotificationContext,
 } from '../services/notification.service';
-import { clearTestSmsOutbox, getTestSmsOutbox, sendOtpSms } from '../services/sms.service';
 
 function extractLatestOtp(): string {
-  const outbox = getTestSmsOutbox();
-  const last = outbox[outbox.length - 1];
-  const match = last?.body.match(/(\d{6})/);
-  if (!match) throw new Error(`No 6-digit OTP found in SMS outbox (${outbox.length})`);
+  const otpMails = getTestMailOutbox().filter((m) =>
+    m.subject.includes('Verification Code')
+  );
+  const last = otpMails[otpMails.length - 1];
+  const match = last?.text.match(/is:\s*(\d{6})/);
+  if (!match) {
+    throw new Error(`No 6-digit OTP found in Email outbox (${otpMails.length} OTP emails)`);
+  }
   return match[1];
 }
 
@@ -59,21 +68,15 @@ async function loginStaff(
   return { agent, csrfToken: csrfRes.body.data.csrfToken as string };
 }
 
-describe('Phase 9: Security Boundary, Mandatory Phone OTP, Order Confirmation OTP, SMTP & SMS Notifications', () => {
-  const originalSmsProvider = env.SMS_PROVIDER;
-  const originalTwilioSid = env.TWILIO_ACCOUNT_SID;
-  const originalTwilioToken = env.TWILIO_AUTH_TOKEN;
-  const originalTwilioFrom = env.TWILIO_FROM_NUMBER;
+describe('Phase 9: Security Boundary, Email-Only OTP Auth, Order Confirmation OTP & SMTP Notifications', () => {
   const originalSmtpHost = env.SMTP_HOST;
   const originalSmtpUser = env.SMTP_USER;
   const originalSmtpPass = env.SMTP_PASS;
+  const originalSmtpFrom = env.SMTP_FROM;
   const originalNodeEnv = env.NODE_ENV;
-  const originalDisableTestSms = process.env.DISABLE_TEST_SMS_MOCK;
-  const originalFetch = globalThis.fetch;
 
   beforeEach(async () => {
     clearTestMailOutbox();
-    clearTestSmsOutbox();
     await Promise.all([
       User.deleteMany({}),
       Product.deleteMany({}),
@@ -86,20 +89,11 @@ describe('Phase 9: Security Boundary, Mandatory Phone OTP, Order Confirmation OT
   });
 
   afterEach(() => {
-    env.SMS_PROVIDER = originalSmsProvider;
-    env.TWILIO_ACCOUNT_SID = originalTwilioSid;
-    env.TWILIO_AUTH_TOKEN = originalTwilioToken;
-    env.TWILIO_FROM_NUMBER = originalTwilioFrom;
     env.SMTP_HOST = originalSmtpHost;
     env.SMTP_USER = originalSmtpUser;
     env.SMTP_PASS = originalSmtpPass;
+    env.SMTP_FROM = originalSmtpFrom;
     env.NODE_ENV = originalNodeEnv;
-    if (originalDisableTestSms === undefined) {
-      delete process.env.DISABLE_TEST_SMS_MOCK;
-    } else {
-      process.env.DISABLE_TEST_SMS_MOCK = originalDisableTestSms;
-    }
-    globalThis.fetch = originalFetch;
     vi.restoreAllMocks();
   });
 
@@ -186,7 +180,6 @@ describe('Phase 9: Security Boundary, Mandatory Phone OTP, Order Confirmation OT
           .send({
             customerName: 'Anon',
             customerEmail: 'anon@example.com',
-            customerPhone: '9831250575',
             fulfillmentType: 'pickup',
             shippingAddress: 'Showroom',
             paymentMethod: 'pay_at_store',
@@ -218,31 +211,41 @@ describe('Phase 9: Security Boundary, Mandatory Phone OTP, Order Confirmation OT
           .send({ orderId: product._id.toString() })
       ).status
     ).toBe(401);
+
+    // Removed SMS webhook returns 404 Not Found
+    expect(
+      (
+        await agent
+          .post('/api/v1/notifications/sms/webhook')
+          .set('X-CSRF-Token', csrfToken)
+      ).status
+    ).toBe(404);
   });
 
-  it('enforces phone OTP security during registration & login: invalid OTP, attempt limit, expiry, cooldown, reuse & rate limits', async () => {
+  it('enforces Email OTP security during registration & login: invalid OTP, attempt limit, expiry, cooldown, reuse & rate limits', async () => {
     const app = createApp({ otpMax: 15 });
     const { agent, csrfToken } = await getCsrfAgent(app);
 
-    // 1. Register triggers SMS OTP without logging/exposing raw OTP in response
+    // 1. Register triggers Email OTP without exposing raw OTP in response
     const regReq = await agent
       .post('/api/v1/auth/register')
       .set('X-CSRF-Token', csrfToken)
       .send({
-        name: 'OTP Security User',
+        name: 'Email OTP User',
         email: 'otpuser@example.com',
-        phone: '9831250901',
         password: 'StrongPassword123!',
       });
     expect(regReq.status).toBe(200);
+    expect(regReq.body.data.maskedEmail).toContain('@example.com');
     const firstOtp = extractLatestOtp();
     const firstVid = regReq.body.data.verificationId as string;
     expect(JSON.stringify(regReq.body)).not.toContain(firstOtp);
 
-    // DB stores HMAC hash, never plaintext OTP
+    // DB stores HMAC hash bound to email, never plaintext OTP
     const storedOtpDoc = await OtpVerification.findOne({ verificationId: firstVid }).select('+otpHash');
     expect(storedOtpDoc?.otpHash).toBeTruthy();
     expect(storedOtpDoc?.otpHash).not.toBe(firstOtp);
+    expect(storedOtpDoc?.email).toBe('otpuser@example.com');
 
     // 2. Resend cooldown (60s) blocks immediate resend
     const immediateResend = await agent
@@ -268,7 +271,7 @@ describe('Phase 9: Security Boundary, Mandatory Phone OTP, Order Confirmation OT
     expect(fifthTry.status).toBe(429);
     expect(fifthTry.body.error.code).toBe('OTP_MAX_ATTEMPTS');
 
-    // After cooldown passes, resend issues new OTP
+    // After cooldown passes, resend issues new Email OTP
     await OtpVerification.updateOne(
       { verificationId: firstVid },
       { $set: { cooldownUntil: new Date(Date.now() - 1000) } }
@@ -303,9 +306,9 @@ describe('Phase 9: Security Boundary, Mandatory Phone OTP, Order Confirmation OT
       .set('X-CSRF-Token', csrfToken)
       .send({ verificationId: secondVid, otp: secondOtp });
     expect(okReg.status).toBe(201);
-    expect(okReg.body.data.user.phoneVerified).toBe(true);
+    expect(okReg.body.data.user.isEmailVerified).toBe(true);
 
-    // Registration welcome email was queued/sent
+    // Registration welcome email sent
     expect(
       getTestMailOutbox().some((m) => m.subject.includes('Welcome to Saitronics'))
     ).toBe(true);
@@ -321,13 +324,13 @@ describe('Phase 9: Security Boundary, Mandatory Phone OTP, Order Confirmation OT
     expect(reuseRes.status).toBe(400);
     expect(reuseRes.body.error.code).toBe('OTP_ALREADY_USED');
 
-    // Logout, then test phone login flow (no session before OTP!)
+    // Logout, then test Email OTP login flow (no session before OTP!)
     await agent.post('/api/v1/auth/logout').set('X-CSRF-Token', freshCsrf);
 
     const reqLogin = await agent
       .post('/api/v1/auth/login/request-otp')
       .set('X-CSRF-Token', freshCsrf)
-      .send({ phone: '9831250901' });
+      .send({ email: 'otpuser@example.com' });
     expect(reqLogin.status).toBe(200);
     const loginOtp = extractLatestOtp();
     const loginVid = reqLogin.body.data.verificationId as string;
@@ -340,6 +343,14 @@ describe('Phase 9: Security Boundary, Mandatory Phone OTP, Order Confirmation OT
     expect(crossPurpose.status).toBe(400);
     expect(crossPurpose.body.error.code).toBe('INVALID_OTP_SESSION');
 
+    // Wrong email mismatch fails
+    const wrongEmailRes = await agent
+      .post('/api/v1/auth/login/verify-otp')
+      .set('X-CSRF-Token', freshCsrf)
+      .send({ verificationId: loginVid, email: 'attacker@example.com', otp: loginOtp });
+    expect(wrongEmailRes.status).toBe(400);
+    expect(wrongEmailRes.body.error.code).toBe('INVALID_OTP');
+
     // Before login OTP verification, /auth/me still returns 401
     expect((await agent.get('/api/v1/auth/me')).status).toBe(401);
 
@@ -348,7 +359,7 @@ describe('Phase 9: Security Boundary, Mandatory Phone OTP, Order Confirmation OT
       .set('X-CSRF-Token', freshCsrf)
       .send({ verificationId: loginVid, otp: loginOtp });
     expect(okLogin.status).toBe(200);
-    expect(okLogin.body.data.user.phone).toBe('+919831250901');
+    expect(okLogin.body.data.user.email).toBe('otpuser@example.com');
 
     // 6. Rate limiter on OTP endpoints enforces 429
     const limitedApp = createApp({ otpMax: 2 });
@@ -356,21 +367,21 @@ describe('Phase 9: Security Boundary, Mandatory Phone OTP, Order Confirmation OT
     await limSetup.agent
       .post('/api/v1/auth/login/request-otp')
       .set('X-CSRF-Token', limSetup.csrfToken)
-      .send({ phone: '9831250901' });
+      .send({ email: 'otpuser@example.com' });
     await OtpVerification.deleteMany({});
     await limSetup.agent
       .post('/api/v1/auth/login/request-otp')
       .set('X-CSRF-Token', limSetup.csrfToken)
-      .send({ phone: '9831250901' });
+      .send({ email: 'otpuser@example.com' });
     const blockedOtp = await limSetup.agent
       .post('/api/v1/auth/login/request-otp')
       .set('X-CSRF-Token', limSetup.csrfToken)
-      .send({ phone: '9831250901' });
+      .send({ email: 'otpuser@example.com' });
     expect(blockedOtp.status).toBe(429);
     expect(blockedOtp.body.error.code).toBe('RATE_LIMIT_EXCEEDED');
   });
 
-  it('enforces separate Order Confirmation OTP, prevents duplicate orders & negative stock, and preserves paymentStatus=pending', async () => {
+  it('enforces separate Order Confirmation Email OTP, prevents duplicate orders & negative stock, and preserves paymentStatus=pending', async () => {
     const product = await Product.create({
       name: 'Order OTP Flagship',
       slug: 'order-otp-flagship',
@@ -395,7 +406,6 @@ describe('Phase 9: Security Boundary, Mandatory Phone OTP, Order Confirmation OT
       .send({
         name: 'Order Tester',
         email: 'ordertester@example.com',
-        phone: '9831250902',
         password: 'Password123!',
       });
     await agent
@@ -410,15 +420,14 @@ describe('Phase 9: Security Boundary, Mandatory Phone OTP, Order Confirmation OT
     const loginOtpRes = await agent
       .post('/api/v1/auth/login/request-otp')
       .set('X-CSRF-Token', authedCsrf)
-      .send({ phone: '9831250902' });
+      .send({ email: 'ordertester@example.com' });
     expect(loginOtpRes.status).toBe(200);
     const loginOtp = extractLatestOtp();
 
-    // Request Order Confirmation OTP (UPI payment)
+    // Request Order Confirmation Email OTP (UPI payment)
     const orderPayload = {
       customerName: 'Order Tester',
       customerEmail: 'ordertester@example.com',
-      customerPhone: '9831250902',
       fulfillmentType: 'pickup',
       shippingAddress: 'Uttarpara Showroom',
       paymentMethod: 'upi',
@@ -436,6 +445,7 @@ describe('Phase 9: Security Boundary, Mandatory Phone OTP, Order Confirmation OT
 
     const verDoc = await OtpVerification.findOne({ verificationId });
     expect(verDoc?.purpose).toBe('order_confirmation');
+    expect(verDoc?.email).toBe('ordertester@example.com');
     expect(verDoc?.checkoutSessionId).toBe(confirmationId);
 
     // Wrong OTP or login OTP fails without creating an order or deducting stock
@@ -447,7 +457,23 @@ describe('Phase 9: Security Boundary, Mandatory Phone OTP, Order Confirmation OT
     expect(await Order.countDocuments()).toBe(0);
     expect((await Product.findById(product._id))?.stockCount).toBe(2);
 
-    // Valid order OTP creates order with otpVerifiedAt set, paymentStatus still 'pending'
+    // Expired order confirmation OTP fails
+    await OtpVerification.updateOne(
+      { verificationId },
+      { $set: { expiresAt: new Date(Date.now() - 1000) } }
+    );
+    const expiredConfirm = await agent
+      .post('/api/v1/orders/confirm')
+      .set('X-CSRF-Token', authedCsrf)
+      .send({ confirmationId, otp: orderOtp });
+    expect(expiredConfirm.status).toBe(400);
+    expect(expiredConfirm.body.error.code).toBe('OTP_EXPIRED');
+
+    // Restore expiry -> Valid order OTP creates order with otpVerifiedAt set, paymentStatus still 'pending'
+    await OtpVerification.updateOne(
+      { verificationId },
+      { $set: { expiresAt: new Date(Date.now() + 300_000) } }
+    );
     const okConfirm = await agent
       .post('/api/v1/orders/confirm')
       .set('X-CSRF-Token', authedCsrf)
@@ -486,17 +512,38 @@ describe('Phase 9: Security Boundary, Mandatory Phone OTP, Order Confirmation OT
     expect((await Product.findById(product._id))?.stockCount).toBe(0);
   });
 
-  it('dispatches real Twilio SMS (with retries, idempotency & delivery webhook), checks SMTP delivery/failures, and enforces notification logs RBAC', async () => {
+  it('resolves SMTP_FROM_NAME + SMTP_FROM_EMAIL, dispatches SMTP emails with retries/dedup, fails honestly on SMTP error, and confirms zero SMS active', async () => {
+    // 1. Verify active channels = ['email'] only
+    expect(notificationHub.getRegisteredChannels()).toEqual(['email']);
+
+    // Verify env resolution supports SMTP_FROM_NAME + SMTP_FROM_EMAIL
+    const resolvedEnv = loadEnv({
+      ...process.env,
+      MONGODB_URI: 'mongodb://127.0.0.1:27017/saitronics_test',
+      JWT_SECRET: 'test-jwt-secret-must-be-at-least-32-chars-long',
+      SMTP_HOST: 'smtp.office365.com',
+      SMTP_PORT: '587',
+      SMTP_SECURE: 'false',
+      SMTP_USER: 'info@saitronics.in',
+      SMTP_PASS: 'test-pass-never-logged',
+      SMTP_FROM_NAME: 'Saitronics',
+      SMTP_FROM_EMAIL: 'info@saitronics.in',
+    });
+    expect(resolvedEnv.SMTP_FROM).toBe('"Saitronics" <info@saitronics.in>');
+    expect(resolvedEnv.integrations.smtpConfigured).toBe(true);
+
     const app = createApp();
     const { agent: ownerAgent } = await loginStaff(app, 'owner', 'owner-notif@saitronics.com');
     const { agent: staffAgent } = await loginStaff(app, 'order_staff', 'staff-notif@saitronics.com');
 
-    // 1. In production/unconfigured mode without SMS gateway, sendOtpSms refuses to fake success
+    // 2. Unconfigured SMTP in production rejects OTP delivery loudly (503) rather than mocking
     env.NODE_ENV = 'production';
-    process.env.DISABLE_TEST_SMS_MOCK = 'true';
+    env.SMTP_HOST = '';
+    env.SMTP_USER = '';
+    env.SMTP_PASS = '';
     await expect(
-      sendOtpSms({
-        phone: '+919831250999',
+      sendOtpEmail({
+        to: 'customer@example.com',
         otp: '654321',
         purposeLabel: 'login verification',
         expiresInMinutes: 5,
@@ -504,48 +551,47 @@ describe('Phase 9: Security Boundary, Mandatory Phone OTP, Order Confirmation OT
     ).rejects.toThrow(/not configured/i);
 
     env.NODE_ENV = 'test';
-    delete process.env.DISABLE_TEST_SMS_MOCK;
 
-    // 2. Configure Twilio and verify HTTP retry (500 then 201) + accepted status + Twilio webhook update
-    env.SMS_PROVIDER = 'twilio';
-    env.TWILIO_ACCOUNT_SID = 'AC_TEST_SID_123';
-    env.TWILIO_AUTH_TOKEN = 'twilio_test_auth_token_123';
-    env.TWILIO_FROM_NUMBER = '+15551234567';
+    // 3. Configure SMTP and test transient retry (ETIMEDOUT -> accepted) via Nodemailer spy
+    env.SMTP_HOST = 'smtp.office365.com';
+    env.SMTP_USER = 'info@saitronics.in';
+    env.SMTP_PASS = 'smtp_secret_test';
+    env.SMTP_FROM = '"Saitronics" <info@saitronics.in>';
 
-    const fetchMock = vi
+    const sendMailMock = vi
       .fn()
-      .mockResolvedValueOnce({
-        ok: false,
-        status: 500,
-        json: async () => ({ message: 'Twilio temporary outage' }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 201,
-        json: async () => ({ sid: 'SM_TWILIO_OK_001', status: 'queued' }),
+      .mockRejectedValueOnce(Object.assign(new Error('ETIMEDOUT'), { code: 'ETIMEDOUT' }))
+      .mockResolvedValue({
+        messageId: '<smtp-msg-001@saitronics.in>',
+        accepted: ['notif@example.com'],
+        rejected: [],
       });
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    const verifyMock = vi.fn().mockResolvedValue(true);
 
-    const smsResult = await sendOtpSms({
-      phone: '+919831250905',
+    vi.spyOn(nodemailer, 'createTransport').mockReturnValue({
+      sendMail: sendMailMock,
+      verify: verifyMock,
+    } as unknown as nodemailer.Transporter);
+
+    const otpMailRes = await sendOtpEmail({
+      to: 'notif@example.com',
+      recipientName: 'Notif Customer',
       otp: '112233',
       purposeLabel: 'order confirmation',
       expiresInMinutes: 5,
     });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(smsResult.delivered).toBe(true);
-    expect(smsResult.provider).toBe('twilio');
-    expect(smsResult.status).toBe('accepted');
-    expect(smsResult.messageId).toBe('SM_TWILIO_OK_001');
-    expect(smsResult.attempts).toBe(2);
+    expect(sendMailMock).toHaveBeenCalledTimes(2);
+    expect(otpMailRes.delivered).toBe(true);
+    expect(otpMailRes.mode).toBe('smtp');
+    expect(otpMailRes.attempts).toBe(2);
+    expect(sendMailMock.mock.calls[1][0].from).toBe('"Saitronics" <info@saitronics.in>');
 
-    // Trigger NotificationHub order & status lifecycle with idempotency key deduplication
+    // 4. Transactional emails + idempotency deduplication across order lifecycle
     const fakeCtx: OrderNotificationContext = {
       orderId: new Product()._id.toString(),
-      orderNumber: 'ST-SMS-900',
+      orderNumber: 'ST-EMAIL-900',
       customerName: 'Notif Customer',
       customerEmail: 'notif@example.com',
-      customerPhone: '+919831250905',
       status: 'placed',
       paymentMethod: 'upi',
       paymentStatus: 'paid',
@@ -558,68 +604,28 @@ describe('Phase 9: Security Boundary, Mandatory Phone OTP, Order Confirmation OT
       items: [{ name: 'Pixel 9 Pro', quantity: 1, unitPrice: 79999, lineTotal: 79999 }],
     };
 
-    fetchMock.mockResolvedValue({
-      ok: true,
-      status: 201,
-      json: async () => ({ sid: 'SM_ORDER_001', status: 'queued' }),
-    });
-
+    const callsBeforeOrder = sendMailMock.mock.calls.length;
     await notifyOrderCreated(fakeCtx);
-    // Duplicate notification with same idempotencyKey does not call Twilio a second time
-    const callsBeforeDup = fetchMock.mock.calls.length;
+    expect(sendMailMock.mock.calls.length).toBe(callsBeforeOrder + 1);
+    // Duplicate order email is deduplicated cleanly
     await notifyOrderCreated(fakeCtx);
-    expect(fetchMock.mock.calls.length).toBe(callsBeforeDup);
+    expect(sendMailMock.mock.calls.length).toBe(callsBeforeOrder + 1);
 
-    // Shipped / Delivered / Cancelled notifications dispatch cleanly
-    await notifyOrderStatusUpdated({ ...fakeCtx, status: 'shipped' }, 'Order Shipped', 'Dispatched');
-    await notifyOrderStatusUpdated({ ...fakeCtx, status: 'delivered' }, 'Order Delivered', 'Delivered');
-    await notifyOrderStatusUpdated({ ...fakeCtx, status: 'cancelled' }, 'Order Cancelled', 'Customer requested');
+    await notifyPaymentConfirmed(fakeCtx, 'pay_test_email_01');
+    await notifyOrderStatusUpdated({ ...fakeCtx, status: 'shipped' }, 'Order Shipped', 'BlueDart');
+    await notifyOrderStatusUpdated({ ...fakeCtx, status: 'delivered' }, 'Order Delivered', 'Signed');
+    await notifyOrderStatusUpdated({ ...fakeCtx, status: 'cancelled' }, 'Order Cancelled', 'Cancelled');
 
-    const logCount = await NotificationLog.countDocuments({
-      providerMessageId: 'SM_ORDER_001',
+    const totalEmailLogs = await NotificationLog.countDocuments({
+      channel: 'email',
+      orderNumber: 'ST-EMAIL-900',
     });
-    expect(logCount).toBeGreaterThanOrEqual(1);
+    expect(totalEmailLogs).toBe(5);
+    expect(await NotificationLog.countDocuments({ channel: 'sms' })).toBe(0);
 
-    // Twilio delivery callback updates NotificationLog from accepted -> delivered (requires valid signature)
-    const webhookPath = '/api/v1/notifications/sms/webhook';
-    const cbBody = {
-      MessageSid: 'SM_ORDER_001',
-      MessageStatus: 'delivered',
-    };
-    const badCb = await request(app)
-      .post(webhookPath)
-      .type('form')
-      .set('X-Twilio-Signature', 'invalid_sig')
-      .send(cbBody);
-    expect(badCb.status).toBe(403);
-
-    const host = 'api.test.local';
-    const fullUrl = `http://${host}${webhookPath}`;
-    const sortedData = `${fullUrl}MessageSidSM_ORDER_001MessageStatusdelivered`;
-    const validTwilioSig = crypto
-      .createHmac('sha1', env.TWILIO_AUTH_TOKEN)
-      .update(sortedData, 'utf8')
-      .digest('base64');
-
-    const okCb = await request(app)
-      .post(webhookPath)
-      .set('Host', host)
-      .set('X-Twilio-Signature', validTwilioSig)
-      .type('form')
-      .send(cbBody);
-    expect(okCb.status).toBe(200);
-    expect(okCb.body.data.updated).toBe(true);
-    const deliveredLog = await NotificationLog.findOne({ providerMessageId: 'SM_ORDER_001' });
-    expect(deliveredLog?.status).toBe('delivered');
-
-    // 3. SMTP failure returns delivered: false, status: 'failed' honestly (never silently succeeds)
-    env.SMTP_HOST = 'smtp.test.local';
-    env.SMTP_USER = 'mailer@saitronics.in';
-    env.SMTP_PASS = 'smtp_secret';
-    vi.spyOn(nodemailer, 'createTransport').mockReturnValue({
-      sendMail: vi.fn().mockRejectedValue(new Error('535 Authentication failed')),
-      verify: vi.fn().mockRejectedValue(new Error('535 Authentication failed')),
-    } as unknown as nodemailer.Transporter);
+    // 5. Permanent SMTP failure (535 Authentication failed) rejects OTP & reports failure honestly
+    sendMailMock.mockRejectedValue(new Error('535 5.7.3 Authentication unsuccessful'));
+    verifyMock.mockRejectedValue(new Error('535 5.7.3 Authentication unsuccessful'));
 
     const failedMail = await emailChannel.send({
       to: 'customer@example.com',
@@ -629,14 +635,24 @@ describe('Phase 9: Security Boundary, Mandatory Phone OTP, Order Confirmation OT
     });
     expect(failedMail.delivered).toBe(false);
     expect(failedMail.status).toBe('failed');
-    expect(failedMail.error).toContain('535 Authentication failed');
+    expect(failedMail.error).toContain('535 5.7.3 Authentication unsuccessful');
 
-    // 4. Admin notification health & audit logs endpoint RBAC check
+    await expect(
+      sendOtpEmail({
+        to: 'customer@example.com',
+        otp: '998877',
+        purposeLabel: 'login verification',
+        expiresInMinutes: 5,
+      })
+    ).rejects.toThrow(/535 5\.7\.3 Authentication unsuccessful/);
+
+    // 6. Admin notification health & audit logs endpoint RBAC check
     expect((await staffAgent.get('/api/v1/admin/notifications/status')).status).toBe(403);
     const healthRes = await ownerAgent.get('/api/v1/admin/notifications/status');
     expect(healthRes.status).toBe(200);
-    expect(healthRes.body.data.sms.provider).toBe('twilio');
     expect(healthRes.body.data.smtp.verified).toBe(false);
+    expect(healthRes.body.data.email.from).toBe('"Saitronics" <info@saitronics.in>');
+    expect(healthRes.body.data.email.registeredChannels).toEqual(['email']);
     expect(Array.isArray(healthRes.body.data.logs)).toBe(true);
   });
 });

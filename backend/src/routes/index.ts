@@ -5,7 +5,6 @@ import { createAdminRouter } from './admin.routes';
 import { createAuthRouter } from './auth.routes';
 import { createCatalogRouter } from './catalog.routes';
 import { createCmsRouter } from './cms.routes';
-import { createNotificationRouter } from './notification.routes';
 import { createOrderRouter } from './order.routes';
 import { createPaymentRouter } from './payment.routes';
 import { createRecommendationRouter } from './recommendation.routes';
@@ -40,7 +39,6 @@ export function createApiRouter(options: ApiRouterOptions = {}): Router {
   router.use('/', createPaymentRouter());
   router.use('/', createRecommendationRouter());
   router.use('/', createReviewRouter());
-  router.use('/', createNotificationRouter());
 
   return router;
 }

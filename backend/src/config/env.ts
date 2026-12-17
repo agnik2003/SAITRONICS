@@ -37,19 +37,13 @@ const envSchema = z.object({
   SMTP_SECURE: booleanString,
   SMTP_USER: z.string().optional().default(''),
   SMTP_PASS: z.string().optional().default(''),
-  SMTP_FROM: z.string().default('Saitronics <no-reply@saitronics.com>'),
+  SMTP_FROM_NAME: z.string().optional().default(''),
+  SMTP_FROM_EMAIL: z.string().optional().default(''),
+  SMTP_FROM: z.string().optional().default(''),
 
   OTP_EXPIRES_MINUTES: z.coerce.number().int().min(1).max(30).default(5),
   OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().min(10).max(300).default(60),
   OTP_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
-
-  SMS_PROVIDER: z.enum(['auto', 'twilio', 'webhook']).default('auto'),
-  TWILIO_ACCOUNT_SID: z.string().optional().default(''),
-  TWILIO_AUTH_TOKEN: z.string().optional().default(''),
-  TWILIO_FROM_NUMBER: z.string().optional().default(''),
-  SMS_WEBHOOK_URL: z.string().optional().default(''),
-  SMS_WEBHOOK_AUTH_TOKEN: z.string().optional().default(''),
-  SMS_STATUS_CALLBACK_URL: z.string().optional().default(''),
 
   ML_SERVICE_URL: z.string().optional().default(''),
   ML_SERVICE_API_KEY: z.string().optional().default(''),
@@ -61,16 +55,32 @@ const envSchema = z.object({
 });
 
 export type EnvConfig = z.infer<typeof envSchema> & {
+  SMTP_FROM: string;
   corsOrigins: string[];
   integrations: {
     razorpayConfigured: boolean;
     cloudinaryConfigured: boolean;
     smtpConfigured: boolean;
-    smsConfigured: boolean;
     mlConfigured: boolean;
     googleMapsConfigured: boolean;
   };
 };
+
+function resolveSmtpFrom(data: z.infer<typeof envSchema>): string {
+  const explicitFrom = data.SMTP_FROM.trim();
+  if (explicitFrom) return explicitFrom;
+
+  const fromEmail = data.SMTP_FROM_EMAIL.trim() || data.SMTP_USER.trim();
+  const fromName = data.SMTP_FROM_NAME.trim();
+
+  if (fromEmail && fromName) {
+    return `"${fromName.replace(/"/g, '')}" <${fromEmail}>`;
+  }
+  if (fromEmail) {
+    return fromEmail;
+  }
+  return 'Saitronics <no-reply@saitronics.com>';
+}
 
 /**
  * Parses and validates environment variables against the application schema.
@@ -91,6 +101,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): EnvConfig {
 
   return {
     ...data,
+    SMTP_FROM: resolveSmtpFrom(data),
     corsOrigins,
     integrations: {
       razorpayConfigured: Boolean(data.RAZORPAY_KEY_ID && data.RAZORPAY_KEY_SECRET),
@@ -98,10 +109,6 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): EnvConfig {
         data.CLOUDINARY_CLOUD_NAME && data.CLOUDINARY_API_KEY && data.CLOUDINARY_API_SECRET
       ),
       smtpConfigured: Boolean(data.SMTP_HOST && data.SMTP_USER && data.SMTP_PASS),
-      smsConfigured: Boolean(
-        (data.TWILIO_ACCOUNT_SID && data.TWILIO_AUTH_TOKEN && data.TWILIO_FROM_NUMBER) ||
-          data.SMS_WEBHOOK_URL
-      ),
       mlConfigured: Boolean(data.ML_SERVICE_URL),
       googleMapsConfigured: Boolean(data.GOOGLE_MAPS_API_KEY),
     },

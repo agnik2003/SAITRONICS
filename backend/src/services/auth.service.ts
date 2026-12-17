@@ -13,7 +13,7 @@ import {
   NotFoundError,
   UnauthorizedError,
 } from '../utils/appError';
-import { normalizePhoneNumber } from '../utils/phone';
+import { normalizeEmailAddress } from '../utils/email';
 import { sendPasswordResetEmail } from './mail.service';
 import { notifyRegistrationConfirmed } from './notification.service';
 import {
@@ -29,7 +29,7 @@ export interface SafeUserDto {
   name: string;
   email: string;
   phone?: string;
-  phoneVerified?: boolean;
+  isEmailVerified?: boolean;
   role: UserRole;
   isActive: boolean;
   addresses?: IUserAddress[];
@@ -43,7 +43,7 @@ export function toSafeUser(user: IUser): SafeUserDto {
     name: user.name,
     email: user.email,
     phone: user.phone,
-    phoneVerified: user.phoneVerified,
+    isEmailVerified: user.isEmailVerified,
     role: user.role,
     isActive: user.isActive,
     addresses: user.addresses || [],
@@ -106,38 +106,31 @@ export function clearAuthCookie(res: Response): void {
 }
 
 /**
- * Step 1 of Customer Registration: validates inputs & uniqueness, hashes password,
- * dispatches mandatory SMS OTP, and returns a challenge (does NOT issue session yet).
+ * Step 1 of Customer Registration: validates inputs & email uniqueness, hashes password,
+ * dispatches mandatory Email OTP, and returns a challenge (does NOT issue session yet).
  */
 export async function requestCustomerRegistrationOtp(input: {
   name: string;
   email: string;
-  phone: string;
+  phone?: string;
   password: string;
 }): Promise<IssueOtpChallengeResult & { otpRequired: true }> {
-  const cleanEmail = input.email.toLowerCase();
-  const normalizedPhone = normalizePhoneNumber(input.phone);
-
-  const [existingEmail, existingPhone] = await Promise.all([
-    User.findOne({ email: cleanEmail }),
-    User.findOne({ phone: normalizedPhone }),
-  ]);
+  const cleanEmail = normalizeEmailAddress(input.email);
+  const existingEmail = await User.findOne({ email: cleanEmail });
 
   if (existingEmail) {
     throw new ConflictError('An account with this email already exists', 'EMAIL_IN_USE');
   }
-  if (existingPhone) {
-    throw new ConflictError('An account with this phone number already exists', 'PHONE_IN_USE');
-  }
 
   const passwordHash = await hashPassword(input.password);
   const challenge = await issueOtpChallenge({
-    phone: normalizedPhone,
+    email: cleanEmail,
+    recipientName: input.name,
     purpose: 'registration',
     pendingData: {
       name: input.name,
       email: cleanEmail,
-      phone: normalizedPhone,
+      phone: input.phone?.trim() || undefined,
       passwordHash,
     },
   });
@@ -149,45 +142,38 @@ export async function requestCustomerRegistrationOtp(input: {
 }
 
 /**
- * Step 2 of Customer Registration: atomically verifies SMS OTP, creates customer user,
+ * Step 2 of Customer Registration: atomically verifies Email OTP, creates customer user,
  * sends welcome email, and issues httpOnly JWT cookie.
  */
 export async function verifyCustomerRegistrationOtp(params: {
   verificationId: string;
-  phone?: string;
+  email?: string;
   otp: string;
 }): Promise<{ user: SafeUserDto; token: string }> {
   const consumed = await verifyAndConsumeOtp({
     verificationId: params.verificationId,
     otp: params.otp,
     expectedPurpose: 'registration',
-    expectedPhone: params.phone,
+    expectedEmail: params.email,
   });
 
   const pending = consumed.pendingData as
     | { name?: string; email?: string; phone?: string; passwordHash?: string }
     | undefined;
 
-  if (!pending?.name || !pending?.email || !pending?.phone || !pending?.passwordHash) {
+  if (!pending?.name || !pending?.email || !pending?.passwordHash) {
     throw new BadRequestError('Registration payload missing or expired; please register again', undefined, 'INVALID_OTP_SESSION');
   }
 
-  const [existingEmail, existingPhone] = await Promise.all([
-    User.findOne({ email: pending.email }),
-    User.findOne({ phone: pending.phone }),
-  ]);
+  const existingEmail = await User.findOne({ email: pending.email });
   if (existingEmail) {
     throw new ConflictError('An account with this email already exists', 'EMAIL_IN_USE');
-  }
-  if (existingPhone) {
-    throw new ConflictError('An account with this phone number already exists', 'PHONE_IN_USE');
   }
 
   const user = await User.create({
     name: pending.name,
     email: pending.email,
     phone: pending.phone,
-    phoneVerified: true,
     isEmailVerified: true,
     passwordHash: pending.passwordHash,
     role: 'customer',
@@ -199,7 +185,6 @@ export async function verifyCustomerRegistrationOtp(params: {
     userId: user._id.toString(),
     name: user.name,
     email: user.email,
-    phone: pending.phone,
   }).catch(() => {});
 
   const token = signAuthToken(user._id.toString(), user.role);
@@ -207,17 +192,17 @@ export async function verifyCustomerRegistrationOtp(params: {
 }
 
 /**
- * Initiates Phone-OTP Customer Login directly via phone number.
+ * Initiates Email-OTP Customer Login directly via registered email address.
  */
 export async function requestCustomerLoginOtp(
-  rawPhone: string
+  rawEmail: string
 ): Promise<IssueOtpChallengeResult & { otpRequired: true }> {
-  const normalizedPhone = normalizePhoneNumber(rawPhone);
-  const user = await User.findOne({ phone: normalizedPhone });
+  const normalizedEmail = normalizeEmailAddress(rawEmail);
+  const user = await User.findOne({ email: normalizedEmail });
 
   if (!user) {
     throw new UnauthorizedError(
-      'No customer account found for this phone number',
+      'No customer account found for this email address',
       'ACCOUNT_NOT_FOUND'
     );
   }
@@ -232,7 +217,8 @@ export async function requestCustomerLoginOtp(
   }
 
   const challenge = await issueOtpChallenge({
-    phone: normalizedPhone,
+    email: normalizedEmail,
+    recipientName: user.name,
     purpose: 'login',
     userId: user._id.toString(),
   });
@@ -244,13 +230,15 @@ export async function requestCustomerLoginOtp(
 }
 
 /**
- * Initiates Email+Password Customer Login, returning an SMS OTP challenge (never sets session before OTP verification).
+ * Initiates Email+Password Customer Login, returning a mandatory Email OTP challenge
+ * (never sets session before Email OTP verification).
  */
 export async function initiateCustomerPasswordLogin(params: {
   email: string;
   password: string;
 }): Promise<IssueOtpChallengeResult & { otpRequired: true }> {
-  const user = await User.findOne({ email: params.email.toLowerCase() }).select('+passwordHash');
+  const normalizedEmail = normalizeEmailAddress(params.email);
+  const user = await User.findOne({ email: normalizedEmail }).select('+passwordHash');
 
   if (!user) {
     throw new UnauthorizedError('Invalid email or password', 'INVALID_CREDENTIALS');
@@ -264,17 +252,9 @@ export async function initiateCustomerPasswordLogin(params: {
     throw new UnauthorizedError('Invalid email or password', 'INVALID_CREDENTIALS');
   }
 
-  if (!user.phone) {
-    throw new BadRequestError(
-      'This account has no registered mobile number for OTP verification',
-      undefined,
-      'PHONE_REQUIRED_FOR_OTP'
-    );
-  }
-
-  const normalizedPhone = normalizePhoneNumber(user.phone);
   const challenge = await issueOtpChallenge({
-    phone: normalizedPhone,
+    email: normalizedEmail,
+    recipientName: user.name,
     purpose: 'login',
     userId: user._id.toString(),
   });
@@ -286,23 +266,23 @@ export async function initiateCustomerPasswordLogin(params: {
 }
 
 /**
- * Completes Customer Login after verifying single-use SMS OTP.
+ * Completes Customer Login after verifying single-use Email OTP.
  */
 export async function verifyCustomerLoginOtp(params: {
   verificationId: string;
-  phone?: string;
+  email?: string;
   otp: string;
 }): Promise<{ user: SafeUserDto; token: string }> {
   const consumed = await verifyAndConsumeOtp({
     verificationId: params.verificationId,
     otp: params.otp,
     expectedPurpose: 'login',
-    expectedPhone: params.phone,
+    expectedEmail: params.email,
   });
 
   const user = consumed.userId
     ? await User.findById(consumed.userId)
-    : await User.findOne({ phone: consumed.phone });
+    : await User.findOne({ email: consumed.email });
 
   if (!user) {
     throw new UnauthorizedError('Account not found', 'INVALID_OTP_SESSION');
@@ -311,7 +291,7 @@ export async function verifyCustomerLoginOtp(params: {
     throw new ForbiddenError('This account has been disabled', 'ACCOUNT_DISABLED');
   }
 
-  user.phoneVerified = true;
+  user.isEmailVerified = true;
   user.lastLoginAt = new Date();
   await user.save();
 
@@ -320,11 +300,11 @@ export async function verifyCustomerLoginOtp(params: {
 }
 
 /**
- * Resends registration or login OTP while obeying the 60-second cooldown.
+ * Resends registration or login Email OTP while obeying the 60-second cooldown.
  */
 export async function resendAuthOtp(params: {
   verificationId?: string;
-  phone?: string;
+  email?: string;
   purpose: 'registration' | 'login';
 }): Promise<IssueOtpChallengeResult & { otpRequired: true }> {
   if (params.purpose === 'registration') {
@@ -348,8 +328,12 @@ export async function resendAuthOtp(params: {
       );
     }
 
+    const pendingName =
+      typeof existing.pendingData.name === 'string' ? existing.pendingData.name : undefined;
+
     const challenge = await issueOtpChallenge({
-      phone: existing.phone,
+      email: existing.email,
+      recipientName: pendingName,
       purpose: 'registration',
       pendingData: existing.pendingData,
     });
@@ -357,7 +341,7 @@ export async function resendAuthOtp(params: {
   }
 
   // login resend
-  let targetPhone = params.phone ? normalizePhoneNumber(params.phone) : undefined;
+  let targetEmail = params.email ? normalizeEmailAddress(params.email) : undefined;
   let userId: string | undefined;
 
   if (params.verificationId) {
@@ -366,27 +350,27 @@ export async function resendAuthOtp(params: {
       purpose: 'login',
     });
     if (prev) {
-      targetPhone = prev.phone;
+      targetEmail = prev.email;
       userId = prev.userId?.toString();
     }
   }
 
-  if (!targetPhone) {
-    throw new BadRequestError('Provide phone number or verificationId to resend OTP');
+  if (!targetEmail) {
+    throw new BadRequestError('Provide email address or verificationId to resend OTP');
   }
 
-  if (!userId) {
-    const user = await User.findOne({ phone: targetPhone });
-    if (!user || !user.isActive) {
-      throw new UnauthorizedError('Active customer account not found for phone');
-    }
-    userId = user._id.toString();
+  const user = userId
+    ? await User.findById(userId).select('name isActive')
+    : await User.findOne({ email: targetEmail }).select('name isActive');
+  if (!user || !user.isActive) {
+    throw new UnauthorizedError('Active customer account not found for email');
   }
 
   const challenge = await issueOtpChallenge({
-    phone: targetPhone,
+    email: targetEmail,
+    recipientName: user.name,
     purpose: 'login',
-    userId,
+    userId: user._id.toString(),
   });
   return { otpRequired: true, ...challenge };
 }
@@ -497,7 +481,7 @@ export async function addUserAddress(
   const user = await User.findById(userId);
   if (!user) throw new NotFoundError('User not found');
 
-  const normalizedPhone = normalizePhoneNumber(input.phone);
+  const normalizedPhone = input.phone.replace(/[\s()-]/g, '').trim();
   const makeDefault = Boolean(input.isDefault) || user.addresses.length === 0;
 
   if (makeDefault) {
@@ -544,7 +528,7 @@ export async function updateUserAddress(
   const target = user.addresses[idx];
   if (updates.label !== undefined) target.label = updates.label;
   if (updates.recipientName !== undefined) target.recipientName = updates.recipientName;
-  if (updates.phone !== undefined) target.phone = normalizePhoneNumber(updates.phone);
+  if (updates.phone !== undefined) target.phone = updates.phone.replace(/[\s()-]/g, '').trim();
   if (updates.streetAddress !== undefined) target.streetAddress = updates.streetAddress;
   if (updates.city !== undefined) target.city = updates.city;
   if (updates.state !== undefined) target.state = updates.state;

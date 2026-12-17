@@ -16,7 +16,7 @@ import {
   OrderNotificationContext,
 } from './notification.service';
 import { issueOtpChallenge, verifyAndConsumeOtp } from './otp.service';
-import { normalizePhoneNumber } from '../utils/phone';
+import { normalizeEmailAddress } from '../utils/email';
 import {
   BadRequestError,
   ConflictError,
@@ -481,8 +481,8 @@ export interface CreateOrderInput {
 
 /**
  * Step 1 of Order Confirmation: validates stock, pricing, coupons, payment toggles, and delivery radius,
- * creates a short-lived PendingOrderConfirmation, and sends a separate order_confirmation SMS OTP
- * to the authenticated customer's registered mobile number.
+ * creates a short-lived PendingOrderConfirmation, and sends a separate order_confirmation Email OTP
+ * to the authenticated customer's registered email address.
  */
 export async function requestOrderConfirmationOtp(
   input: CreateOrderInput,
@@ -490,11 +490,11 @@ export async function requestOrderConfirmationOtp(
 ) {
   await releaseExpiredReservations();
 
-  if (!user.phone) {
+  if (!user.email) {
     throw new BadRequestError(
-      'A verified phone number is required to confirm orders via OTP',
+      'A registered email address is required to confirm orders via OTP',
       undefined,
-      'PHONE_REQUIRED_FOR_OTP'
+      'EMAIL_REQUIRED_FOR_OTP'
     );
   }
 
@@ -551,11 +551,12 @@ export async function requestOrderConfirmationOtp(
     }
   }
 
-  const normalizedPhone = normalizePhoneNumber(user.phone);
+  const normalizedEmail = normalizeEmailAddress(user.email);
   const confirmationId = `ordconf_${crypto.randomBytes(12).toString('hex')}`;
 
   const challenge = await issueOtpChallenge({
-    phone: normalizedPhone,
+    email: normalizedEmail,
+    recipientName: input.customerName?.trim() || user.name,
     purpose: 'order_confirmation',
     userId: user.id,
     checkoutSessionId: confirmationId,
@@ -564,12 +565,12 @@ export async function requestOrderConfirmationOtp(
   await PendingOrderConfirmation.create({
     confirmationId,
     userId: new mongoose.Types.ObjectId(user.id),
-    phone: normalizedPhone,
+    email: normalizedEmail,
     verificationId: challenge.verificationId,
     payloadSnapshot: {
       customerName: input.customerName?.trim() || user.name,
-      customerEmail: input.customerEmail?.trim().toLowerCase() || user.email,
-      customerPhone: normalizedPhone,
+      customerEmail: normalizedEmail,
+      customerPhone: input.customerPhone?.trim() || user.phone || 'Not provided',
       fulfillmentType,
       shippingAddress: input.shippingAddress,
       city: input.city,
@@ -589,7 +590,7 @@ export async function requestOrderConfirmationOtp(
   return {
     confirmationId,
     verificationId: challenge.verificationId,
-    maskedPhone: challenge.maskedPhone,
+    maskedEmail: challenge.maskedEmail,
     expiresInSeconds: challenge.expiresInSeconds,
     resendCooldownSeconds: challenge.resendCooldownSeconds,
     quote: {
@@ -602,7 +603,7 @@ export async function requestOrderConfirmationOtp(
 }
 
 /**
- * Resends the SMS OTP for an active unconsumed order confirmation session (enforces 60s cooldown).
+ * Resends the Email OTP for an active unconsumed order confirmation session (enforces 60s cooldown).
  */
 export async function resendOrderConfirmationOtp(params: {
   confirmationId: string;
@@ -623,7 +624,8 @@ export async function resendOrderConfirmationOtp(params: {
   }
 
   const challenge = await issueOtpChallenge({
-    phone: pending.phone,
+    email: pending.email,
+    recipientName: params.user.name,
     purpose: 'order_confirmation',
     userId: params.user.id,
     checkoutSessionId: pending.confirmationId,
@@ -639,7 +641,7 @@ export async function resendOrderConfirmationOtp(params: {
 }
 
 /**
- * Step 2 of Order Confirmation: atomically verifies order_confirmation OTP, prevents duplicates,
+ * Step 2 of Order Confirmation: atomically verifies order_confirmation Email OTP, prevents duplicates,
  * revalidates & reserves inventory, and creates the Order (keeping paymentStatus = 'pending').
  */
 export async function confirmOrderWithOtp(params: {
@@ -661,12 +663,12 @@ export async function confirmOrderWithOtp(params: {
     throw new BadRequestError('Order confirmation session has expired; please try again', undefined, 'CONFIRMATION_EXPIRED');
   }
 
-  // Verify single-use order_confirmation OTP bound to user, phone, and checkoutSessionId
+  // Verify single-use order_confirmation OTP bound to user, email, and checkoutSessionId
   const consumedOtp = await verifyAndConsumeOtp({
     verificationId: pending.verificationId,
     otp: params.otp,
     expectedPurpose: 'order_confirmation',
-    expectedPhone: pending.phone,
+    expectedEmail: pending.email,
     expectedUserId: params.user.id,
     expectedCheckoutSessionId: pending.confirmationId,
   });

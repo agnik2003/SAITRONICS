@@ -11,7 +11,7 @@ export interface AuthUser {
   name: string;
   email: string;
   phone?: string;
-  phoneVerified?: boolean;
+  isEmailVerified?: boolean;
   role: UserRole;
   isActive: boolean;
   addresses?: unknown[];
@@ -49,7 +49,7 @@ export async function requireAuth(
     }
 
     const user = await User.findById(decoded.sub).select(
-      'name email phone phoneVerified role isActive addresses'
+      'name email phone isEmailVerified role isActive addresses'
     );
     if (!user) {
       res.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
@@ -68,7 +68,7 @@ export async function requireAuth(
       name: user.name,
       email: user.email,
       phone: user.phone,
-      phoneVerified: user.phoneVerified,
+      isEmailVerified: user.isEmailVerified,
       role: user.role,
       isActive: user.isActive,
       addresses: user.addresses || [],
@@ -99,7 +99,7 @@ export async function optionalAuth(
     const decoded = jwt.verify(token, env.JWT_SECRET) as TokenPayload;
     if (decoded.sub) {
       const user = await User.findById(decoded.sub).select(
-        'name email phone phoneVerified role isActive'
+        'name email phone isEmailVerified role isActive'
       );
       if (user && user.isActive) {
         req.user = {
@@ -107,7 +107,7 @@ export async function optionalAuth(
           name: user.name,
           email: user.email,
           phone: user.phone,
-          phoneVerified: user.phoneVerified,
+          isEmailVerified: user.isEmailVerified,
           role: user.role,
           isActive: user.isActive,
         };

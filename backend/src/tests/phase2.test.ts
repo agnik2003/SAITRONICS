@@ -11,13 +11,16 @@ import { User } from '../models/User';
 import { seedOwnerFromEnv } from '../seed/seedOwner';
 import { hashPassword, hashResetToken } from '../services/auth.service';
 import { clearTestMailOutbox, getTestMailOutbox } from '../services/mail.service';
-import { clearTestSmsOutbox, getTestSmsOutbox } from '../services/sms.service';
 
 function extractLatestOtp(): string {
-  const outbox = getTestSmsOutbox();
-  const last = outbox[outbox.length - 1];
-  const match = last?.body.match(/(\d{6})/);
-  if (!match) throw new Error(`No 6-digit OTP found in SMS outbox (${outbox.length} msgs)`);
+  const otpMails = getTestMailOutbox().filter((m) =>
+    m.subject.includes('Verification Code')
+  );
+  const last = otpMails[otpMails.length - 1];
+  const match = last?.text.match(/is:\s*(\d{6})/);
+  if (!match) {
+    throw new Error(`No 6-digit OTP found in Email outbox (${otpMails.length} OTP emails)`);
+  }
   return match[1];
 }
 
@@ -37,7 +40,6 @@ describe('Phase 2: Authentication, CSRF, Password Reset, Rate Limits & RBAC', ()
       NotificationLog.deleteMany({}),
     ]);
     clearTestMailOutbox();
-    clearTestSmsOutbox();
   });
 
   it('enforces CSRF protection on state-changing routes', async () => {
@@ -77,7 +79,7 @@ describe('Phase 2: Authentication, CSRF, Password Reset, Rate Limits & RBAC', ()
     expect(resOk.body.data.otpRequired).toBe(true);
   });
 
-  it('registers customers via mandatory SMS OTP, logs in with httpOnly cookie after OTP, fetches /me, and logs out', async () => {
+  it('registers customers via mandatory Email OTP, logs in with httpOnly cookie after OTP, fetches /me, and logs out', async () => {
     const app = createApp();
     const { agent, csrfToken } = await getCsrfAgent(app);
 
@@ -94,7 +96,7 @@ describe('Phase 2: Authentication, CSRF, Password Reset, Rate Limits & RBAC', ()
       });
     expect(elevateAttempt.status).toBe(400);
 
-    // Valid customer registration step 1: request OTP
+    // Valid customer registration step 1: request Email OTP
     const regReqRes = await agent
       .post('/api/v1/auth/register')
       .set('X-CSRF-Token', csrfToken)
@@ -119,7 +121,7 @@ describe('Phase 2: Authentication, CSRF, Password Reset, Rate Limits & RBAC', ()
 
     expect(regRes.status).toBe(201);
     expect(regRes.body.data.user.role).toBe('customer');
-    expect(regRes.body.data.user.phoneVerified).toBe(true);
+    expect(regRes.body.data.user.isEmailVerified).toBe(true);
     expect(regRes.body.data.user.passwordHash).toBeUndefined();
 
     const setCookies = regRes.headers['set-cookie'] as unknown as string[];
@@ -182,7 +184,7 @@ describe('Phase 2: Authentication, CSRF, Password Reset, Rate Limits & RBAC', ()
       name: 'Reset User',
       email: 'reset@example.com',
       phone: '+919831250099',
-      phoneVerified: true,
+      isEmailVerified: true,
       passwordHash: await hashPassword('OldPass123!'),
       role: 'customer',
       isActive: true,

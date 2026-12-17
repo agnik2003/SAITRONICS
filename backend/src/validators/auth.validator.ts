@@ -8,8 +8,14 @@ const passwordSchema = z
 const phoneInputSchema = z
   .string()
   .trim()
-  .min(10, 'Enter a valid 10-digit mobile number or +91 format')
+  .min(7, 'Enter a valid contact number')
   .max(20, 'Phone number is too long');
+
+const emailInputSchema = z
+  .string()
+  .trim()
+  .email('Valid email address is required')
+  .toLowerCase();
 
 const otpCodeSchema = z
   .string()
@@ -19,31 +25,31 @@ const otpCodeSchema = z
 export const registerSchema = z
   .object({
     name: z.string().trim().min(2, 'Full name must be at least 2 characters').max(100),
-    email: z.string().trim().email('Valid email address is required').toLowerCase(),
-    phone: phoneInputSchema,
+    email: emailInputSchema,
+    phone: phoneInputSchema.optional().or(z.literal('')).transform((v) => v || undefined),
     password: passwordSchema,
   })
   .strict();
 
 export const verifyRegistrationOtpSchema = z.object({
   verificationId: z.string().trim().min(6, 'Invalid verification session'),
-  phone: phoneInputSchema.optional(),
+  email: emailInputSchema.optional(),
   otp: otpCodeSchema,
 });
 
 export const requestLoginOtpSchema = z.object({
-  phone: phoneInputSchema,
+  email: emailInputSchema,
 });
 
 export const verifyLoginOtpSchema = z.object({
   verificationId: z.string().trim().min(6, 'Invalid verification session'),
-  phone: phoneInputSchema.optional(),
+  email: emailInputSchema.optional(),
   otp: otpCodeSchema,
 });
 
 export const resendAuthOtpSchema = z.object({
   verificationId: z.string().trim().min(6).optional(),
-  phone: phoneInputSchema.optional(),
+  email: emailInputSchema.optional(),
   purpose: z.enum(['registration', 'login']),
 });
 

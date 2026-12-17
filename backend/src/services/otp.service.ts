@@ -4,18 +4,18 @@ import { env } from '../config/env';
 import { NotificationLog } from '../models/NotificationLog';
 import { IOtpVerification, OtpPurpose, OtpVerification } from '../models/OtpVerification';
 import { AppError, BadRequestError } from '../utils/appError';
-import { maskPhoneNumber, normalizePhoneNumber } from '../utils/phone';
-import { sendOtpSms } from './sms.service';
+import { maskEmailAddress, normalizeEmailAddress } from '../utils/email';
+import { sendOtpEmail } from './mail.service';
 
 export function hashOtpCode(
   purpose: OtpPurpose,
-  phone: string,
+  email: string,
   otp: string,
   checkoutSessionId?: string
 ): string {
   return crypto
     .createHmac('sha256', env.JWT_SECRET)
-    .update(`${purpose}:${phone}:${checkoutSessionId || ''}:${otp}`)
+    .update(`${purpose}:${email}:${checkoutSessionId || ''}:${otp}`)
     .digest('hex');
 }
 
@@ -40,24 +40,25 @@ function purposeDisplayLabel(purpose: OtpPurpose): string {
 export interface IssueOtpChallengeResult {
   verificationId: string;
   purpose: OtpPurpose;
-  maskedPhone: string;
+  maskedEmail: string;
   expiresInSeconds: number;
   resendCooldownSeconds: number;
 }
 
 /**
- * Generates and dispatches a single-use, purpose-bound SMS OTP while enforcing
- * resend cooldowns, HMAC hashing, and provider failure checks.
+ * Generates and dispatches a single-use, purpose-bound Email OTP while enforcing
+ * resend cooldowns, HMAC hashing, and SMTP delivery checks.
  */
 export async function issueOtpChallenge(params: {
-  phone: string;
+  email: string;
+  recipientName?: string;
   purpose: OtpPurpose;
   userId?: string;
   checkoutSessionId?: string;
   pendingData?: Record<string, unknown>;
   bypassCooldownForFreshSession?: boolean;
 }): Promise<IssueOtpChallengeResult> {
-  const normalizedPhone = normalizePhoneNumber(params.phone);
+  const normalizedEmail = normalizeEmailAddress(params.email);
   const now = Date.now();
   const ttlMinutes = env.OTP_EXPIRES_MINUTES || 5;
   const cooldownSeconds = env.OTP_RESEND_COOLDOWN_SECONDS || 60;
@@ -65,7 +66,7 @@ export async function issueOtpChallenge(params: {
 
   if (!params.bypassCooldownForFreshSession) {
     const recent = await OtpVerification.findOne({
-      phone: normalizedPhone,
+      email: normalizedEmail,
       purpose: params.purpose,
       usedAt: null,
       invalidatedAt: null,
@@ -84,10 +85,10 @@ export async function issueOtpChallenge(params: {
     }
   }
 
-  // Invalidate prior unused OTPs for the same (phone, purpose[, checkoutSessionId])
+  // Invalidate prior unused OTPs for the same (email, purpose[, checkoutSessionId])
   await OtpVerification.updateMany(
     {
-      phone: normalizedPhone,
+      email: normalizedEmail,
       purpose: params.purpose,
       ...(params.checkoutSessionId ? { checkoutSessionId: params.checkoutSessionId } : {}),
       usedAt: null,
@@ -100,14 +101,14 @@ export async function issueOtpChallenge(params: {
   const verificationId = `otp_${crypto.randomBytes(12).toString('hex')}`;
   const otpHash = hashOtpCode(
     params.purpose,
-    normalizedPhone,
+    normalizedEmail,
     rawOtp,
     params.checkoutSessionId
   );
 
   const challenge = await OtpVerification.create({
     verificationId,
-    phone: normalizedPhone,
+    email: normalizedEmail,
     purpose: params.purpose,
     userId: params.userId ? new mongoose.Types.ObjectId(params.userId) : undefined,
     checkoutSessionId: params.checkoutSessionId,
@@ -117,45 +118,46 @@ export async function issueOtpChallenge(params: {
     cooldownUntil: new Date(now + cooldownSeconds * 1000),
     attempts: 0,
     maxAttempts,
-    smsDeliveryStatus: 'pending',
+    emailDeliveryStatus: 'pending',
   });
 
   try {
-    const smsRes = await sendOtpSms({
-      phone: normalizedPhone,
+    const mailRes = await sendOtpEmail({
+      to: normalizedEmail,
+      recipientName: params.recipientName,
       otp: rawOtp,
       purposeLabel: purposeDisplayLabel(params.purpose),
       expiresInMinutes: ttlMinutes,
     });
 
-    challenge.smsMessageId = smsRes.messageId;
-    challenge.smsDeliveryStatus = smsRes.status;
+    challenge.emailMessageId = mailRes.messageId;
+    challenge.emailDeliveryStatus = mailRes.status === 'failed' ? 'failed' : 'accepted';
     await challenge.save();
 
     await NotificationLog.create({
       eventType: `otp_${params.purpose}`,
-      channel: 'sms',
-      recipient: maskPhoneNumber(normalizedPhone),
+      channel: 'email',
+      recipient: maskEmailAddress(normalizedEmail),
       userId: params.userId ? new mongoose.Types.ObjectId(params.userId) : undefined,
-      provider: smsRes.provider,
-      providerMessageId: smsRes.messageId,
-      status: smsRes.status,
-      attempts: smsRes.attempts,
+      provider: mailRes.mode,
+      providerMessageId: mailRes.messageId,
+      status: mailRes.status,
+      attempts: mailRes.attempts,
     }).catch(() => {});
   } catch (err) {
-    challenge.smsDeliveryStatus = 'failed';
+    challenge.emailDeliveryStatus = 'failed';
     challenge.invalidatedAt = new Date();
     await challenge.save();
 
     await NotificationLog.create({
       eventType: `otp_${params.purpose}`,
-      channel: 'sms',
-      recipient: maskPhoneNumber(normalizedPhone),
+      channel: 'email',
+      recipient: maskEmailAddress(normalizedEmail),
       userId: params.userId ? new mongoose.Types.ObjectId(params.userId) : undefined,
-      provider: 'sms',
+      provider: 'smtp',
       status: 'failed',
       attempts: 1,
-      errorMessage: err instanceof Error ? err.message : 'OTP SMS failed',
+      errorMessage: err instanceof Error ? err.message : 'OTP email delivery failed',
     }).catch(() => {});
 
     throw err;
@@ -164,20 +166,21 @@ export async function issueOtpChallenge(params: {
   return {
     verificationId,
     purpose: params.purpose,
-    maskedPhone: maskPhoneNumber(normalizedPhone),
+    maskedEmail: maskEmailAddress(normalizedEmail),
     expiresInSeconds: ttlMinutes * 60,
     resendCooldownSeconds: cooldownSeconds,
   };
 }
 
 /**
- * Verifies and atomically consumes a single-use OTP bound to exact purpose, phone, user, and optional checkout session.
+ * Verifies and atomically consumes a single-use Email OTP bound to exact purpose,
+ * email, user, and optional checkout session.
  */
 export async function verifyAndConsumeOtp(params: {
   verificationId: string;
   otp: string;
   expectedPurpose: OtpPurpose;
-  expectedPhone?: string;
+  expectedEmail?: string;
   expectedUserId?: string;
   expectedCheckoutSessionId?: string;
 }): Promise<IOtpVerification> {
@@ -189,10 +192,10 @@ export async function verifyAndConsumeOtp(params: {
     throw new BadRequestError('Invalid verification session', undefined, 'INVALID_OTP_SESSION');
   }
 
-  if (params.expectedPhone) {
-    const normalizedExpected = normalizePhoneNumber(params.expectedPhone);
-    if (challenge.phone !== normalizedExpected) {
-      throw new BadRequestError('Phone number does not match this verification session', undefined, 'INVALID_OTP');
+  if (params.expectedEmail) {
+    const normalizedExpected = normalizeEmailAddress(params.expectedEmail);
+    if (challenge.email !== normalizedExpected) {
+      throw new BadRequestError('Email address does not match this verification session', undefined, 'INVALID_OTP');
     }
   }
 
@@ -230,7 +233,7 @@ export async function verifyAndConsumeOtp(params: {
 
   const submittedHash = hashOtpCode(
     params.expectedPurpose,
-    challenge.phone,
+    challenge.email,
     params.otp.trim(),
     challenge.checkoutSessionId
   );

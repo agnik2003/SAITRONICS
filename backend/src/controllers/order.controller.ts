@@ -13,7 +13,7 @@ export async function requestConfirmationOtp(
     res,
     result,
     200,
-    `Order confirmation OTP sent to ${result.maskedPhone}`
+    `Order confirmation OTP sent to ${result.maskedEmail}`
   );
 }
 
@@ -29,7 +29,7 @@ export async function resendConfirmationOtp(
     res,
     result,
     200,
-    `Order confirmation OTP resent to ${result.maskedPhone}`
+    `Order confirmation OTP resent to ${result.maskedEmail}`
   );
 }
 

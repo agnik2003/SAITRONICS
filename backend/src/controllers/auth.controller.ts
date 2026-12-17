@@ -31,7 +31,7 @@ export async function register(req: Request, res: Response): Promise<void> {
     res,
     result,
     200,
-    `Verification OTP sent to ${result.maskedPhone}. Please verify within ${Math.round(
+    `Verification OTP sent to ${result.maskedEmail}. Please verify within ${Math.round(
       result.expiresInSeconds / 60
     )} minutes.`
   );
@@ -40,21 +40,21 @@ export async function register(req: Request, res: Response): Promise<void> {
 export async function verifyRegistrationOtp(req: Request, res: Response): Promise<void> {
   const { user, token } = await verifyCustomerRegistrationOtp({
     verificationId: req.body.verificationId,
-    phone: req.body.phone,
+    email: req.body.email,
     otp: req.body.otp,
   });
   setAuthCookie(res, token);
   issueCsrfToken(res);
-  sendSuccess(res, { user }, 201, 'Phone verified and account created successfully');
+  sendSuccess(res, { user }, 201, 'Email verified and account created successfully');
 }
 
 export async function requestLoginOtp(req: Request, res: Response): Promise<void> {
-  const result = await requestCustomerLoginOtp(req.body.phone);
+  const result = await requestCustomerLoginOtp(req.body.email);
   sendSuccess(
     res,
     result,
     200,
-    `Login OTP sent to ${result.maskedPhone}`
+    `Login OTP sent to ${result.maskedEmail}`
   );
 }
 
@@ -67,14 +67,14 @@ export async function login(req: Request, res: Response): Promise<void> {
     res,
     result,
     200,
-    `Password verified. Enter the SMS OTP sent to ${result.maskedPhone} to complete sign in.`
+    `Password verified. Enter the Email OTP sent to ${result.maskedEmail} to complete sign in.`
   );
 }
 
 export async function verifyLoginOtp(req: Request, res: Response): Promise<void> {
   const { user, token } = await verifyCustomerLoginOtp({
     verificationId: req.body.verificationId,
-    phone: req.body.phone,
+    email: req.body.email,
     otp: req.body.otp,
   });
   setAuthCookie(res, token);
@@ -85,10 +85,10 @@ export async function verifyLoginOtp(req: Request, res: Response): Promise<void>
 export async function resendOtp(req: Request, res: Response): Promise<void> {
   const result = await resendAuthOtp({
     verificationId: req.body.verificationId,
-    phone: req.body.phone,
+    email: req.body.email,
     purpose: req.body.purpose,
   });
-  sendSuccess(res, result, 200, `A new OTP has been sent to ${result.maskedPhone}`);
+  sendSuccess(res, result, 200, `A new OTP has been sent to ${result.maskedEmail}`);
 }
 
 export async function adminLogin(req: Request, res: Response): Promise<void> {
