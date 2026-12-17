@@ -7,6 +7,8 @@ import {
 } from '../models/NotificationLog';
 import {
   emailChannel,
+  isSmtpConfigured,
+  resolveActiveSmtpAuthMode,
   sendRegistrationWelcomeEmail,
   verifySmtpConnection,
 } from './mail.service';
@@ -117,7 +119,7 @@ class EmailNotificationDispatcher implements NotificationDispatcher {
   public readonly channel = 'email' as const;
 
   isConfigured(): boolean {
-    return Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS);
+    return isSmtpConfigured();
   }
 
   async dispatch(payload: NotificationPayload): Promise<ChannelDispatchResult> {
@@ -493,7 +495,8 @@ export async function getNotificationsHealthAndLogs() {
   return {
     smtp,
     email: {
-      configured: Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS),
+      configured: isSmtpConfigured(),
+      authMode: resolveActiveSmtpAuthMode(),
       from: env.SMTP_FROM,
       registeredChannels: notificationHub.getRegisteredChannels(),
     },

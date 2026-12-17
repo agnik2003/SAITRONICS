@@ -14,8 +14,8 @@ import { apiRequest, downloadApiFile } from '@/lib/api';
 import toast from 'react-hot-toast';
 
 interface NotificationStatusPayload {
-  smtp: { configured: boolean; verified?: boolean; error?: string };
-  email: { configured: boolean; from: string };
+  smtp: { configured: boolean; verified?: boolean; authMode?: string; error?: string };
+  email: { configured: boolean; authMode?: string; from: string };
   logs: Array<{
     id?: string;
     channel: string;
@@ -370,6 +370,11 @@ export default function SettingsTab() {
                 </div>
                 <p className="text-[11px] text-[#666666]">
                   Sender identity: <strong className="font-mono text-[#252525]">{notifStatus.email.from}</strong>
+                  {notifStatus.email.authMode && notifStatus.email.authMode !== 'none' && (
+                    <span className="ml-2 uppercase font-bold text-[#252525]">
+                      ({notifStatus.email.authMode})
+                    </span>
+                  )}
                 </p>
                 {notifStatus.smtp.error && (
                   <p className="text-[11px] text-[#C62828] font-medium">{notifStatus.smtp.error}</p>

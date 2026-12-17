@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import nodemailer from 'nodemailer';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,10 +13,13 @@ import { Review } from '../models/Review';
 import { User, UserRole } from '../models/User';
 import { hashPassword } from '../services/auth.service';
 import {
+  clearSmtpOAuthTokenCache,
   clearTestMailOutbox,
   emailChannel,
   getTestMailOutbox,
+  resolveActiveSmtpAuthMode,
   sendOtpEmail,
+  verifySmtpConnection,
 } from '../services/mail.service';
 import {
   notificationHub,
@@ -73,10 +77,19 @@ describe('Phase 9: Security Boundary, Email-Only OTP Auth, Order Confirmation OT
   const originalSmtpUser = env.SMTP_USER;
   const originalSmtpPass = env.SMTP_PASS;
   const originalSmtpFrom = env.SMTP_FROM;
+  const originalSmtpAuthMode = env.SMTP_AUTH_MODE;
+  const originalTenantId = env.SMTP_OAUTH_TENANT_ID;
+  const originalClientId = env.SMTP_OAUTH_CLIENT_ID;
+  const originalClientSecret = env.SMTP_OAUTH_CLIENT_SECRET;
+  const originalThumbprint = env.SMTP_OAUTH_CERT_THUMBPRINT;
+  const originalPrivateKey = env.SMTP_OAUTH_PRIVATE_KEY;
+  const originalRefreshToken = env.SMTP_OAUTH_REFRESH_TOKEN;
   const originalNodeEnv = env.NODE_ENV;
+  const originalFetch = globalThis.fetch;
 
   beforeEach(async () => {
     clearTestMailOutbox();
+    clearSmtpOAuthTokenCache();
     await Promise.all([
       User.deleteMany({}),
       Product.deleteMany({}),
@@ -93,7 +106,16 @@ describe('Phase 9: Security Boundary, Email-Only OTP Auth, Order Confirmation OT
     env.SMTP_USER = originalSmtpUser;
     env.SMTP_PASS = originalSmtpPass;
     env.SMTP_FROM = originalSmtpFrom;
+    env.SMTP_AUTH_MODE = originalSmtpAuthMode;
+    env.SMTP_OAUTH_TENANT_ID = originalTenantId;
+    env.SMTP_OAUTH_CLIENT_ID = originalClientId;
+    env.SMTP_OAUTH_CLIENT_SECRET = originalClientSecret;
+    env.SMTP_OAUTH_CERT_THUMBPRINT = originalThumbprint;
+    env.SMTP_OAUTH_PRIVATE_KEY = originalPrivateKey;
+    env.SMTP_OAUTH_REFRESH_TOKEN = originalRefreshToken;
     env.NODE_ENV = originalNodeEnv;
+    globalThis.fetch = originalFetch;
+    clearSmtpOAuthTokenCache();
     vi.restoreAllMocks();
   });
 
@@ -548,7 +570,7 @@ describe('Phase 9: Security Boundary, Email-Only OTP Auth, Order Confirmation OT
         purposeLabel: 'login verification',
         expiresInMinutes: 5,
       })
-    ).rejects.toThrow(/not configured/i);
+    ).rejects.toThrow(/missing in backend\/\.env/i);
 
     env.NODE_ENV = 'test';
 
@@ -654,5 +676,127 @@ describe('Phase 9: Security Boundary, Email-Only OTP Auth, Order Confirmation OT
     expect(healthRes.body.data.email.from).toBe('"Saitronics" <info@saitronics.in>');
     expect(healthRes.body.data.email.registeredChannels).toEqual(['email']);
     expect(Array.isArray(healthRes.body.data.logs)).toBe(true);
+  });
+
+  it('acquires Microsoft Entra ID OAuth2 SMTP tokens (client_secret & certificate assertion), caches/refreshes on EAUTH, and scrubs secrets', async () => {
+    env.SMTP_HOST = 'smtp.office365.com';
+    env.SMTP_PORT = 587;
+    env.SMTP_SECURE = false;
+    env.SMTP_USER = 'info@saitronics.in';
+    env.SMTP_PASS = '';
+    env.SMTP_AUTH_MODE = 'oauth2';
+    env.SMTP_OAUTH_TENANT_ID = '11111111-2222-3333-4444-555555555555';
+    env.SMTP_OAUTH_CLIENT_ID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+    env.SMTP_OAUTH_CLIENT_SECRET = 'entra-super-secret-value';
+
+    expect(resolveActiveSmtpAuthMode()).toBe('oauth2');
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        token_type: 'Bearer',
+        expires_in: 3600,
+        access_token: 'mock-entra-access-token-123456',
+      }),
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const createTransportSpy = vi.spyOn(nodemailer, 'createTransport').mockReturnValue({
+      verify: vi.fn().mockResolvedValue(true),
+      sendMail: vi.fn().mockResolvedValue({
+        messageId: '<oauth-msg-1@saitronics.in>',
+        accepted: ['buyer@example.com'],
+        rejected: [],
+      }),
+    } as unknown as nodemailer.Transporter);
+
+    // 1. Verify connection authenticates using XOAUTH2 bearer token
+    const verifyRes = await verifySmtpConnection();
+    expect(verifyRes).toEqual({
+      configured: true,
+      verified: true,
+      authMode: 'oauth2',
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [tokenUrl, fetchOpts] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(tokenUrl).toBe(
+      'https://login.microsoftonline.com/11111111-2222-3333-4444-555555555555/oauth2/v2.0/token'
+    );
+    expect(String(fetchOpts.body)).toContain('grant_type=client_credentials');
+    expect(String(fetchOpts.body)).toContain(
+      encodeURIComponent('https://outlook.office365.com/.default')
+    );
+
+    const transportConfig = createTransportSpy.mock.calls[0][0] as {
+      auth: { type: string; user: string; accessToken: string };
+    };
+    expect(transportConfig.auth).toEqual({
+      type: 'OAuth2',
+      user: 'info@saitronics.in',
+      accessToken: 'mock-entra-access-token-123456',
+    });
+
+    // 2. Subsequent send reuses cached token (still only 1 Entra request)
+    const sendRes = await sendOtpEmail({
+      to: 'buyer@example.com',
+      otp: '445566',
+      purposeLabel: 'login verification',
+      expiresInMinutes: 5,
+    });
+    expect(sendRes.delivered).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // 3. On EAUTH 535, invalidates cached token, fetches a fresh token, and scrubs tokens from errors
+    createTransportSpy.mockReturnValue({
+      verify: vi.fn().mockRejectedValue(
+        Object.assign(
+          new Error('EAUTH 535 Bearer mock-entra-access-token-999999 entra-super-secret-value'),
+          { code: 'EAUTH', responseCode: 535 }
+        )
+      ),
+      sendMail: vi.fn(),
+    } as unknown as nodemailer.Transporter);
+
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        token_type: 'Bearer',
+        expires_in: 3600,
+        access_token: 'mock-entra-access-token-999999',
+      }),
+    });
+
+    const failedVerify = await verifySmtpConnection();
+    expect(failedVerify.verified).toBe(false);
+    expect(failedVerify.error).not.toContain('mock-entra-access-token-999999');
+    expect(failedVerify.error).not.toContain('entra-super-secret-value');
+    expect(failedVerify.error).toContain('[REDACTED]');
+
+    // 4. Certificate assertion flow (RS256 client_assertion JWT)
+    clearSmtpOAuthTokenCache();
+    env.SMTP_OAUTH_CLIENT_SECRET = '';
+    const { privateKey } = crypto.generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+    });
+    env.SMTP_OAUTH_CERT_THUMBPRINT = 'A1B2C3D4E5F60708090A0B0C0D0E0F1011121314';
+    env.SMTP_OAUTH_PRIVATE_KEY = privateKey;
+
+    fetchMock.mockClear();
+    createTransportSpy.mockReturnValue({
+      verify: vi.fn().mockResolvedValue(true),
+      sendMail: vi.fn(),
+    } as unknown as nodemailer.Transporter);
+
+    const certVerify = await verifySmtpConnection();
+    expect(certVerify.verified).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const certBody = String((fetchMock.mock.calls[0][1] as RequestInit).body);
+    expect(certBody).toContain('client_assertion_type=');
+    expect(certBody).toContain('client_assertion=');
   });
 });
