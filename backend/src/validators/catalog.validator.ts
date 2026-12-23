@@ -2,9 +2,18 @@ import { z } from 'zod';
 
 const objectIdString = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid resource ID');
 
+const safeUrlString = z
+  .string()
+  .trim()
+  .refine((val) => {
+    if (!val) return true;
+    const lower = val.toLowerCase();
+    return !lower.startsWith('javascript:') && !lower.startsWith('vbscript:') && !lower.startsWith('data:');
+  }, 'Unsupported or unsafe URL scheme');
+
 const productImageSchema = z.object({
   id: z.string().min(1),
-  url: z.string().min(1),
+  url: safeUrlString.refine((val) => val.length > 0, 'Image URL is required'),
   publicId: z.string().optional(),
   alt: z.string().default('Product Image'),
   angle: z.enum(['front', 'back', 'side', 'camera', 'detail', 'lifestyle', 'box']).default('front'),
@@ -60,6 +69,7 @@ export const createProductSchema = z.object({
   newLaunchDate: z.string().optional(),
   isFeatured: z.boolean().default(false),
   isBestSeller: z.boolean().default(false),
+  isPremium: z.boolean().default(false),
   isPremiumAudio: z.boolean().default(false),
   showInHero: z.boolean().default(false),
   heroSlideOrder: z.number().int().optional(),
@@ -81,14 +91,14 @@ export const productSlugParamsSchema = z.object({
 });
 
 export const listProductsQuerySchema = z.object({
-  search: z.string().trim().optional(),
-  q: z.string().trim().optional(),
+  search: z.string().trim().max(100).optional(),
+  q: z.string().trim().max(100).optional(),
   category: z.string().trim().optional(),
   brand: z.string().trim().optional(),
   minPrice: z.coerce.number().min(0).optional(),
   maxPrice: z.coerce.number().min(0).optional(),
   inStock: z.enum(['true', 'false']).optional(),
-  filter: z.enum(['new', 'featured', 'bestseller', 'audio']).optional(),
+  filter: z.enum(['new', 'featured', 'bestseller', 'premium', 'audio']).optional(),
   collection: z.string().trim().optional(),
   status: z.enum(['all', 'published', 'draft', 'archived']).optional(),
   sort: z.enum(['featured', 'low-high', 'high-low', 'price_asc', 'price_desc', 'rating', 'newest', 'name_asc', 'stock_asc', 'stock_desc']).optional(),
@@ -99,6 +109,10 @@ export const listProductsQuerySchema = z.object({
 export const compareProductsQuerySchema = z.object({
   slugs: z.string().trim().optional(),
   ids: z.string().trim().optional(),
+});
+
+export const searchSuggestionsQuerySchema = z.object({
+  q: z.string().trim().max(100).default(''),
 });
 
 export const bulkProductStatusSchema = z.object({
@@ -117,11 +131,15 @@ export const adjustStockSchema = z.object({
   note: z.string().trim().max(500).optional(),
 });
 
+export const stockAdjustmentsQuerySchema = z.object({
+  productId: objectIdString.optional(),
+});
+
 export const createCategorySchema = z.object({
   name: z.string().trim().min(1).max(100),
   slug: z.string().trim().min(1).max(100).toLowerCase(),
   description: z.string().trim().max(500).optional(),
-  image: z.string().trim().optional(),
+  image: safeUrlString.optional(),
   icon: z.string().trim().optional(),
   order: z.number().int().min(0).optional(),
   isVisible: z.boolean().default(true),
@@ -132,7 +150,7 @@ export const updateCategorySchema = createCategorySchema.partial();
 export const createBrandSchema = z.object({
   name: z.string().trim().min(1).max(100),
   slug: z.string().trim().min(1).max(100).toLowerCase(),
-  logo: z.string().trim().optional(),
+  logo: safeUrlString.optional(),
   description: z.string().trim().max(500).optional(),
   country: z.string().trim().max(100).optional(),
   founded: z.number().int().min(1800).max(2100).optional(),

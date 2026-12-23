@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAdminSessionStore } from '@/store/adminSessionStore';
 import { useProductStore } from '@/store/productStore';
 import { useTaxonomyStore } from '@/store/taxonomyStore';
@@ -8,10 +9,13 @@ import { useOrderStore } from '@/store/orderStore';
 import { useCouponStore } from '@/store/couponStore';
 import { useCustomerStore } from '@/store/customerStore';
 import { useReviewStore } from '@/store/reviewStore';
+import { useInquiryStore } from '@/store/inquiryStore';
+import { subscribeRealtimeInvalidation } from '@/store/syncEngine';
 import { Product } from '@/types';
 
 import AdminLogin from '@/components/admin/AdminLogin';
-import AdminSidebar, { AdminTab } from '@/components/admin/AdminSidebar';
+import { PageLoader } from '@/components/ui/Loading';
+import AdminSidebar, { AdminTab, canAccessAdminTab } from '@/components/admin/AdminSidebar';
 import AdminTopBar from '@/components/admin/AdminTopBar';
 
 import DashboardTab from '@/components/admin/tabs/DashboardTab';
@@ -21,6 +25,7 @@ import CategoriesTab from '@/components/admin/tabs/CategoriesTab';
 import BrandsTab from '@/components/admin/tabs/BrandsTab';
 import InventoryTab from '@/components/admin/tabs/InventoryTab';
 import OrdersTab from '@/components/admin/tabs/OrdersTab';
+import InquiriesTab from '@/components/admin/tabs/InquiriesTab';
 import CustomersTab from '@/components/admin/tabs/CustomersTab';
 import CouponsTab from '@/components/admin/tabs/CouponsTab';
 import ReviewsTab from '@/components/admin/tabs/ReviewsTab';
@@ -43,32 +48,71 @@ export default function AdminPage() {
   const fetchAdminCoupons = useCouponStore((state) => state.fetchAdminCoupons);
   const fetchCustomers = useCustomerStore((state) => state.fetchCustomers);
   const fetchAdminReviews = useReviewStore((state) => state.fetchAdminReviews);
+  const fetchInquiryCounts = useInquiryStore((state) => state.fetchCounts);
 
-  const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState<AdminTab>(() => {
+    const tabParam = searchParams.get('tab');
+    return tabParam === 'inquiries' ? 'inquiries' : tabParam === 'orders' ? 'orders' : 'dashboard';
+  });
+  const [deepLinkedInquiryId, setDeepLinkedInquiryId] = useState<string | null>(() =>
+    searchParams.get('inquiryId')
+  );
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState('');
 
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [defaultEditorCategory, setDefaultEditorCategory] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     void fetchSession();
+    const handleAdminUnauthorized = () => {
+      void fetchSession();
+    };
+    const handleFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchSession();
+      }
+    };
+    window.addEventListener('saitronics:admin-unauthorized', handleAdminUnauthorized);
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleFocus);
+    return () => {
+      window.removeEventListener('saitronics:admin-unauthorized', handleAdminUnauthorized);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleFocus);
+    };
   }, [fetchSession]);
 
   useEffect(() => {
+    if (isAuthenticated && user && !canAccessAdminTab(activeTab, user.role)) {
+      setActiveTab('dashboard');
+      if (searchParams.has('tab')) {
+        const next = new URLSearchParams(searchParams);
+        next.delete('tab');
+        setSearchParams(next, { replace: true });
+      }
+    }
+  }, [isAuthenticated, user, activeTab, searchParams, setSearchParams]);
+
+  useEffect(() => {
     if (isAuthenticated) {
+      const canReadAdminSettings = canAccessAdminTab('settings', user?.role);
       void fetchAdminProducts().catch(() => {});
       void fetchAdminTaxonomy();
       void fetchLowStockAlerts().catch(() => {});
       void fetchSiteContent(true).catch(() => {});
-      void fetchStoreSettings(true).catch(() => {});
+      void fetchStoreSettings(canReadAdminSettings).catch(() => {});
       void fetchAdminOrders().catch(() => {});
       void fetchAdminCoupons().catch(() => {});
       void fetchCustomers().catch(() => {});
       void fetchAdminReviews().catch(() => {});
+      void fetchInquiryCounts().catch(() => {});
     }
   }, [
     isAuthenticated,
+    user?.role,
     fetchAdminProducts,
     fetchAdminTaxonomy,
     fetchLowStockAlerts,
@@ -78,13 +122,112 @@ export default function AdminPage() {
     fetchAdminCoupons,
     fetchCustomers,
     fetchAdminReviews,
+    fetchInquiryCounts,
+  ]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    const timers: Record<string, number> = {};
+    const schedule = (key: string, fn: () => void) => {
+      if (timers[key]) window.clearTimeout(timers[key]);
+      timers[key] = window.setTimeout(() => {
+        delete timers[key];
+        fn();
+      }, 150);
+    };
+
+    const unsubscribe = subscribeRealtimeInvalidation((event) => {
+      switch (event.domain) {
+        case 'products':
+          schedule('products', () => {
+            void fetchAdminProducts().catch(() => {});
+            void fetchLowStockAlerts().catch(() => {});
+          });
+          break;
+        case 'inventory':
+          schedule('inventory', () => {
+            void fetchAdminProducts().catch(() => {});
+            void fetchLowStockAlerts().catch(() => {});
+          });
+          break;
+        case 'categories':
+        case 'brands':
+          schedule('taxonomy', () => {
+            void fetchAdminTaxonomy();
+          });
+          break;
+        case 'cms':
+          schedule('cms', () => {
+            void fetchSiteContent(true).catch(() => {});
+          });
+          break;
+        case 'settings':
+          schedule('settings', () => {
+            void fetchStoreSettings(canAccessAdminTab('settings', user?.role)).catch(() => {});
+          });
+          break;
+        case 'orders':
+          schedule('orders', () => {
+            void fetchAdminOrders().catch(() => {});
+          });
+          break;
+        case 'coupons':
+          schedule('coupons', () => {
+            void fetchAdminCoupons().catch(() => {});
+          });
+          break;
+        case 'reviews':
+          schedule('reviews', () => {
+            void fetchAdminReviews().catch(() => {});
+          });
+          break;
+        case 'customers':
+          schedule('customers', () => {
+            void fetchCustomers().catch(() => {});
+          });
+          break;
+        case 'inquiries':
+          schedule('inquiries', () => {
+            void fetchInquiryCounts().catch(() => {});
+          });
+          break;
+        case 'staff':
+          schedule('staff', () => {
+            void fetchSession();
+          });
+          break;
+        default:
+          break;
+      }
+    });
+
+    return () => {
+      unsubscribe();
+      Object.values(timers).forEach((t) => window.clearTimeout(t));
+    };
+  }, [
+    isAuthenticated,
+    user?.role,
+    fetchSession,
+    fetchAdminProducts,
+    fetchLowStockAlerts,
+    fetchAdminTaxonomy,
+    fetchSiteContent,
+    fetchStoreSettings,
+    fetchAdminOrders,
+    fetchAdminCoupons,
+    fetchAdminReviews,
+    fetchCustomers,
+    fetchInquiryCounts,
   ]);
 
   if (!isInitialized) {
     return (
-      <div className="min-h-screen bg-[#F7F7F7] flex items-center justify-center text-xs text-[#666666]">
-        Verifying staff session...
-      </div>
+      <PageLoader
+        label="Verifying staff session..."
+        minHeightClass="min-h-screen"
+      />
     );
   }
 
@@ -92,8 +235,9 @@ export default function AdminPage() {
     return <AdminLogin />;
   }
 
-  const handleOpenEditor = (prod?: Product) => {
+  const handleOpenEditor = (prod?: Product, defaultCategory?: string) => {
     setEditingProduct(prod || null);
+    setDefaultEditorCategory(prod ? undefined : defaultCategory);
     setEditorOpen(true);
   };
 
@@ -106,7 +250,7 @@ export default function AdminPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F7F7] text-[#252525] flex">
+    <div className="min-h-screen bg-[#F7F7F7] text-[#252525] flex overflow-x-hidden">
       {/* 1. Admin Sidebar Navigation */}
       <AdminSidebar
         activeTab={activeTab}
@@ -130,7 +274,7 @@ export default function AdminPage() {
         />
 
         {/* Dynamic Tab Body Container */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-3 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto min-w-0">
           {activeTab === 'dashboard' && (
             <DashboardTab
               onNavigateTab={setActiveTab}
@@ -145,7 +289,11 @@ export default function AdminPage() {
             />
           )}
 
-          {activeTab === 'categories' && <CategoriesTab />}
+          {activeTab === 'categories' && (
+            <CategoriesTab
+              onAddProductForCategory={(categorySlug) => handleOpenEditor(undefined, categorySlug)}
+            />
+          )}
 
           {activeTab === 'brands' && <BrandsTab />}
 
@@ -153,6 +301,21 @@ export default function AdminPage() {
 
           {activeTab === 'orders' && (
             <OrdersTab searchTerm={globalSearch} />
+          )}
+
+          {activeTab === 'inquiries' && (
+            <InquiriesTab
+              searchTerm={globalSearch}
+              initialInquiryId={deepLinkedInquiryId}
+              onClearInitialInquiry={() => {
+                setDeepLinkedInquiryId(null);
+                if (searchParams.has('inquiryId')) {
+                  const next = new URLSearchParams(searchParams);
+                  next.delete('inquiryId');
+                  setSearchParams(next, { replace: true });
+                }
+              }}
+            />
           )}
 
           {activeTab === 'customers' && <CustomersTab />}
@@ -165,17 +328,18 @@ export default function AdminPage() {
 
           {activeTab === 'recommendations' && <RecommendationsTab />}
 
-          {activeTab === 'reports' && <ReportsTab />}
+          {activeTab === 'reports' && canAccessAdminTab('reports', user?.role) && <ReportsTab />}
 
-          {activeTab === 'staff' && user?.role === 'owner' && <StaffTab />}
+          {activeTab === 'staff' && canAccessAdminTab('staff', user?.role) && <StaffTab />}
 
-          {activeTab === 'settings' && <SettingsTab />}
+          {activeTab === 'settings' && canAccessAdminTab('settings', user?.role) && <SettingsTab />}
         </main>
       </div>
 
       {/* 3. Slide-out 9-Tab Product Editor Drawer */}
       <ProductEditorDrawer
         product={editingProduct}
+        defaultCategory={defaultEditorCategory}
         isOpen={editorOpen}
         onClose={() => setEditorOpen(false)}
         onSaved={handleSaveProduct}

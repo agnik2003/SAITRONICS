@@ -45,4 +45,6 @@ const reviewSchema = new Schema<IReview>(
   { timestamps: true }
 );
 
+reviewSchema.index({ productId: 1, status: 1, createdAt: -1 });
+
 export const Review = mongoose.model<IReview>('Review', reviewSchema);

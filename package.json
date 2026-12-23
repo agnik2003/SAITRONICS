@@ -1,0 +1,16 @@
+{
+  "name": "saitronics-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:ml": "npm --prefix ml-service run dev",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "train:ml": "npm --prefix ml-service run train",
+    "test:ml": "npm --prefix ml-service test",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "lint": "npm --prefix backend run lint && npm --prefix frontend run lint",
+    "typecheck": "npm --prefix backend run typecheck"
+  }
+}

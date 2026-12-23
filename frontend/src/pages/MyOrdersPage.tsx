@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Package, ArrowLeft, Phone, Truck, AlertTriangle, RotateCcw, XCircle, CreditCard, Printer } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -6,9 +6,21 @@ import { openPrintableApiDocument } from '@/lib/api';
 import { useOrderStore } from '@/store/orderStore';
 import { useAuthStore } from '@/store/authStore';
 import { useStoreSettingsStore } from '@/store/storeSettingsStore';
+import { subscribeRealtimeInvalidation } from '@/store/syncEngine';
+import { formatPhoneForRazorpay } from '@/utils/phone';
 import { getRazorpayConstructor, loadRazorpayCheckoutScript } from '@/lib/razorpay';
+import {
+  confirmRazorpayPaymentWithPolling,
+  pollOrderPaymentStatus,
+  VerificationOutcome,
+} from '@/lib/paymentVerification';
+import PaymentStatusOverlay, {
+  PaymentOverlayState,
+} from '@/components/checkout/PaymentStatusOverlay';
 import RazorpayPaymentModal from '@/components/checkout/RazorpayPaymentModal';
+import { OrderListSkeleton } from '@/components/ui/Loading';
 import { CartItem, Order } from '@/types';
+import { formatPaymentMethodLabel } from '@/utils/paymentMethod';
 
 const CANCELLABLE_STATUSES = new Set([
   'pending_payment',
@@ -20,6 +32,7 @@ const CANCELLABLE_STATUSES = new Set([
 
 export default function MyOrdersPage() {
   const authUser = useAuthStore((state) => state.user);
+  const fetchMe = useAuthStore((state) => state.fetchMe);
   const {
     orders,
     isLoading,
@@ -34,6 +47,9 @@ export default function MyOrdersPage() {
 
   const [returnTargetId, setReturnTargetId] = useState<string | null>(null);
   const [returnReason, setReturnReason] = useState('');
+  const verifyingRef = useRef(false);
+  const [paymentOverlay, setPaymentOverlay] = useState<PaymentOverlayState | null>(null);
+  const [activeRetryOrder, setActiveRetryOrder] = useState<Order | null>(null);
   const [payModalState, setPayModalState] = useState<{
     order: Order;
     razorpayOrderId: string;
@@ -41,10 +57,27 @@ export default function MyOrdersPage() {
   } | null>(null);
 
   useEffect(() => {
-    if (authUser) {
-      void fetchMyOrders().catch(() => {});
-    }
-  }, [authUser, fetchMyOrders]);
+    if (!authUser) return;
+    void fetchMyOrders().catch(() => {});
+    const unsub = subscribeRealtimeInvalidation((event) => {
+      if (event.domain === 'orders') {
+        void fetchMyOrders().catch(() => {});
+      }
+    });
+    const handleFocusRefresh = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchMe();
+        void fetchMyOrders().catch(() => {});
+      }
+    };
+    window.addEventListener('focus', handleFocusRefresh);
+    document.addEventListener('visibilitychange', handleFocusRefresh);
+    return () => {
+      unsub();
+      window.removeEventListener('focus', handleFocusRefresh);
+      document.removeEventListener('visibilitychange', handleFocusRefresh);
+    };
+  }, [authUser, fetchMe, fetchMyOrders]);
 
   const handleCancel = async (orderId: string) => {
     if (!confirm('Cancel this order and restore reserved stock?')) return;
@@ -56,14 +89,87 @@ export default function MyOrdersPage() {
     }
   };
 
+  const handleVerificationOutcome = (outcome: VerificationOutcome, targetOrder: Order) => {
+    verifyingRef.current = false;
+    if (outcome.status === 'paid') {
+      setPaymentOverlay(null);
+      toast.success('Payment verified and order confirmed!');
+      void fetchMyOrders().catch(() => {});
+      return;
+    }
+    if (outcome.status === 'failed') {
+      setPaymentOverlay({
+        phase: 'failed',
+        orderId: outcome.order?.id || targetOrder.id,
+        orderNumber: outcome.order?.orderNumber || targetOrder.orderNumber,
+        message: outcome.message,
+        canRetry: false,
+      });
+      void fetchMyOrders().catch(() => {});
+      return;
+    }
+    if (outcome.status === 'timeout') {
+      setPaymentOverlay({
+        phase: 'timeout',
+        orderId: outcome.order?.id || targetOrder.id,
+        orderNumber: outcome.order?.orderNumber || targetOrder.orderNumber,
+      });
+      return;
+    }
+    if (outcome.status === 'duplicate') {
+      setPaymentOverlay({
+        phase: 'duplicate',
+        orderId: outcome.order?.id || targetOrder.id,
+        orderNumber: outcome.order?.orderNumber || targetOrder.orderNumber,
+        message: outcome.message,
+      });
+      return;
+    }
+    setPaymentOverlay({
+      phase: 'network_error',
+      orderId: outcome.order?.id || targetOrder.id,
+      orderNumber: outcome.order?.orderNumber || targetOrder.orderNumber,
+      message: outcome.message,
+    });
+  };
+
+  const recheckOrderStatus = async () => {
+    const orderId = paymentOverlay?.orderId || activeRetryOrder?.id;
+    if (!orderId || verifyingRef.current) return;
+    verifyingRef.current = true;
+    setPaymentOverlay({
+      phase: 'confirming',
+      orderId,
+      orderNumber: paymentOverlay?.orderNumber || activeRetryOrder?.orderNumber,
+    });
+    const outcome = await pollOrderPaymentStatus(orderId, {
+      onSlow: () => setPaymentOverlay((prev) => (prev ? { ...prev, phase: 'slow' } : prev)),
+      slowAfterMs: 8000,
+      maxDurationMs: 20000,
+      pollIntervalMs: 2500,
+    });
+    handleVerificationOutcome(
+      outcome,
+      activeRetryOrder || ({ id: orderId, orderNumber: paymentOverlay?.orderNumber || orderId } as Order)
+    );
+  };
+
   const handlePayNow = async (order: Order) => {
+    if (verifyingRef.current) return;
+    setActiveRetryOrder(order);
     try {
       const init = await createRazorpayOrder(order.id);
       if (init.mode === 'razorpay') {
         const loaded = await loadRazorpayCheckoutScript();
         const RazorpayCtor = getRazorpayConstructor();
         if (!loaded || !RazorpayCtor) {
-          toast.error('Razorpay Checkout failed to load');
+          setPaymentOverlay({
+            phase: 'network_error',
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+            message: 'Razorpay Checkout failed to load. Check your connection and try again.',
+            canRetry: true,
+          });
           return;
         }
         const rzp = new RazorpayCtor({
@@ -76,21 +182,58 @@ export default function MyOrdersPage() {
           prefill: {
             name: order.customerName,
             email: order.customerEmail,
-            contact: order.customerPhone,
+            ...(formatPhoneForRazorpay(order.customerPhone)
+              ? { contact: formatPhoneForRazorpay(order.customerPhone) }
+              : {}),
           },
           theme: { color: '#B5122A' },
           handler: async (rsp) => {
-            await verifyRazorpayPayment({
+            if (verifyingRef.current) return;
+            verifyingRef.current = true;
+            setPaymentOverlay({
+              phase: 'confirming',
+              orderId: order.id,
+              orderNumber: order.orderNumber,
+            });
+            const outcome = await confirmRazorpayPaymentWithPolling({
               orderId: order.id,
               razorpayOrderId: rsp.razorpay_order_id,
               razorpayPaymentId: rsp.razorpay_payment_id,
               razorpaySignature: rsp.razorpay_signature,
+              verifyFn: verifyRazorpayPayment,
+              onSlow: () =>
+                setPaymentOverlay((prev) =>
+                  prev && (prev.phase === 'confirming' || prev.phase === 'slow')
+                    ? { ...prev, phase: 'slow' }
+                    : prev
+                ),
             });
-            toast.success('Payment verified cleanly!');
+            handleVerificationOutcome(outcome, order);
+          },
+          modal: {
+            ondismiss: () => {
+              if (verifyingRef.current) return;
+              setPaymentOverlay({
+                phase: 'cancelled',
+                orderId: order.id,
+                orderNumber: order.orderNumber,
+                canRetry: true,
+              });
+            },
           },
         });
         rzp.on('payment.failed', (evt) => {
-          void failPayment(order.id, evt.error?.description);
+          if (verifyingRef.current) return;
+          const reason = evt.error?.description || 'Payment failed';
+          void failPayment(order.id, reason).catch(() => {});
+          setPaymentOverlay({
+            phase: 'failed',
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+            message: `${reason}. Reserved stock has been released.`,
+            canRetry: false,
+          });
+          void fetchMyOrders().catch(() => {});
         });
         rzp.open();
         return;
@@ -141,8 +284,22 @@ export default function MyOrdersPage() {
           </div>
         </div>
 
+        {authUser && authUser.role !== 'customer' && (
+          <div className="p-4 rounded-[10px] bg-[#FFF8E6] border border-[#F3D89B] text-xs text-[#6B4E00] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <span>
+              You are currently viewing Customer Orders under staff session (<strong>{authUser.email}</strong>). To see your customer orders (e.g. <strong>agnik.m03@gmail.com</strong>), sign in once on the customer storefront — Admin and Customer sessions are now kept separate automatically.
+            </span>
+            <Link
+              to="/account"
+              className="px-3 py-1.5 rounded-[6px] bg-white border border-[#E9E9E9] font-bold text-[#252525] hover:text-[#B5122A] shrink-0 self-start sm:self-auto"
+            >
+              Switch Account
+            </Link>
+          </div>
+        )}
+
         {isLoading ? (
-          <div className="py-16 text-center text-xs text-[#666666]">Loading your orders...</div>
+          <OrderListSkeleton count={3} />
         ) : displayedOrders.length === 0 ? (
           <div className="bg-[#F7F7F7] border border-[#E9E9E9] rounded-[10px] p-12 text-center">
             <Package className="w-12 h-12 text-[#B5122A] mx-auto mb-4 opacity-70" />
@@ -158,9 +315,9 @@ export default function MyOrdersPage() {
           <div className="space-y-6">
             {displayedOrders.map((order) => {
               const statusStep =
-                order.status === 'placed' || order.status === 'ready_for_pickup'
+                order.status === 'placed'
                   ? 1
-                  : order.status === 'processing'
+                  : order.status === 'processing' || order.status === 'ready_for_pickup'
                   ? 2
                   : order.status === 'shipped'
                   ? 3
@@ -197,7 +354,7 @@ export default function MyOrdersPage() {
                         </span>
                       </div>
                       <p className="text-xs text-[#666666] mt-1.5 font-sans">
-                        Placed on {order.date} • Payment: {order.paymentMethod?.replace(/_/g, ' ').toUpperCase()}
+                        Placed on {order.date} • Payment: {formatPaymentMethodLabel(order.paymentMethod, order.paymentMethodDetail)}
                         {order.paymentStatus && (
                           <span className="ml-2 font-bold uppercase text-[#252525]">
                             ({order.paymentStatus})
@@ -260,19 +417,51 @@ export default function MyOrdersPage() {
 
                   {/* Progress / Status Callout */}
                   {isTerminalIssue ? (
-                    <div className="p-3 bg-[#FDECEC] border border-[#C62828]/20 rounded-[6px] text-xs text-[#C62828] flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 shrink-0" />
-                      <span>
-                        {order.status === 'delivery_rejected'
-                          ? 'Out-of-radius delivery request could not be fulfilled; reserved stock was released.'
-                          : 'This order was cancelled and inventory was returned to stock.'}
-                      </span>
+                    <div className="p-3.5 bg-[#FDECEC] border border-[#C62828]/20 rounded-[6px] text-xs text-[#C62828] flex items-start gap-2.5">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <div className="space-y-1">
+                        <p className="font-semibold">
+                          {order.status === 'delivery_rejected'
+                            ? 'Out-of-radius delivery request could not be fulfilled; reserved stock was released.'
+                            : order.paymentStatus === 'paid'
+                            ? 'Order cancelled by showroom even though payment was completed.'
+                            : 'This order was cancelled and inventory was returned to stock.'}
+                        </p>
+                        {order.cancellationReason && (
+                          <p className="text-[11px] text-[#252525]">
+                            <strong>Reason:</strong> {order.cancellationReason}
+                          </p>
+                        )}
+                        {order.paymentStatus === 'paid' && (
+                          <p className="text-[11px] text-[#666666]">
+                            For immediate refund assistance, call Showroom Support directly at{' '}
+                            <a href={`tel:${settings.phone}`} className="font-bold text-[#B5122A] underline">
+                              {settings.phone}
+                            </a>
+                            .
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  ) : order.status === 'return_requested' ||
+                    order.status === 'returned' ||
+                    order.status === 'refunded' ? (
+                    <div className="p-3 bg-[#EAF3FA] border border-[#2874A6]/25 rounded-[6px] text-xs text-[#2874A6] font-semibold">
+                      {order.status === 'return_requested'
+                        ? 'Return request submitted — showroom team is reviewing your request.'
+                        : order.status === 'returned'
+                        ? 'Returned hardware received by showroom.'
+                        : 'Refund processed for this order.'}
                     </div>
                   ) : (
                     <div className="pt-2">
                       <div className="grid grid-cols-4 text-center text-[10px] font-semibold uppercase tracking-wider mb-2">
                         <span className={statusStep >= 1 ? 'text-[#B5122A]' : 'text-[#858585]'}>1. Confirmed</span>
-                        <span className={statusStep >= 2 ? 'text-[#B5122A]' : 'text-[#858585]'}>2. Processing</span>
+                        <span className={statusStep >= 2 ? 'text-[#B5122A]' : 'text-[#858585]'}>
+                          {order.status === 'ready_for_pickup' || order.fulfillmentType === 'pickup'
+                            ? '2. Pickup Ready'
+                            : '2. Processing'}
+                        </span>
                         <span className={statusStep >= 3 ? 'text-[#B5122A]' : 'text-[#858585]'}>3. Dispatched</span>
                         <span className={statusStep >= 4 ? 'text-[#198754]' : 'text-[#858585]'}>4. Delivered</span>
                       </div>
@@ -402,11 +591,44 @@ export default function MyOrdersPage() {
           order={payModalState.order}
           razorpayOrderId={payModalState.razorpayOrderId}
           amountPaise={payModalState.amountPaise}
-          onSuccess={() => setPayModalState(null)}
-          onFailed={() => setPayModalState(null)}
-          onDefer={() => setPayModalState(null)}
+          onSuccess={() => {
+            setPayModalState(null);
+            void fetchMyOrders().catch(() => {});
+          }}
+          onFailed={(failedOrder) => {
+            setPayModalState(null);
+            setPaymentOverlay({
+              phase: 'failed',
+              orderId: failedOrder.id,
+              orderNumber: failedOrder.orderNumber,
+              message: failedOrder.cancellationReason || 'Payment failed.',
+              canRetry: false,
+            });
+            void fetchMyOrders().catch(() => {});
+          }}
+          onDefer={() => {
+            const ord = payModalState.order;
+            setPayModalState(null);
+            setPaymentOverlay({
+              phase: 'cancelled',
+              orderId: ord.id,
+              orderNumber: ord.orderNumber,
+              canRetry: true,
+            });
+          }}
         />
       )}
+
+      <PaymentStatusOverlay
+        state={paymentOverlay}
+        onCheckStatus={() => void recheckOrderStatus()}
+        onRetry={() => {
+          const target = activeRetryOrder;
+          setPaymentOverlay(null);
+          if (target) void handlePayNow(target);
+        }}
+        onClose={() => setPaymentOverlay(null)}
+      />
     </div>
   );
 }

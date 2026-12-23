@@ -13,6 +13,7 @@ import {
   requestLoginOtp,
   resendOtp,
   resetPassword,
+  updateMe,
   verifyLoginOtp,
   verifyRegistrationOtp,
 } from '../controllers/auth.controller';
@@ -32,6 +33,7 @@ import {
   requestLoginOtpSchema,
   resendAuthOtpSchema,
   resetPasswordSchema,
+  updateProfileSchema,
   updateUserAddressSchema,
   userAddressSchema,
   verifyLoginOtpSchema,
@@ -52,6 +54,12 @@ export function createAuthRouter(options: AuthRouterOptions = {}): Router {
 
   router.get('/csrf-token', asyncHandler(getCsrfToken));
   router.get('/me', requireAuth, asyncHandler(getMe));
+  router.patch(
+    '/me',
+    requireAuth,
+    validate({ body: updateProfileSchema }),
+    asyncHandler(updateMe)
+  );
 
   // Registration + Phone OTP Verification
   router.post(

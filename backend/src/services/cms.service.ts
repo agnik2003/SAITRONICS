@@ -1,11 +1,19 @@
-import { ISiteContent, SiteContent } from '../models/SiteContent';
+import { Category } from '../models/Category';
+import { INavbarItem, ISiteContent, SiteContent } from '../models/SiteContent';
 import { IStoreSettings, StoreSettings } from '../models/StoreSettings';
-import { DEFAULT_SITE_CONTENT, DEFAULT_STORE_SETTINGS } from '../seed/cmsSeedData';
+import { broadcastRealtimeEvent } from '../realtime/wsServer';
+import {
+  DEFAULT_NAVBAR_ITEMS,
+  DEFAULT_SITE_CONTENT,
+  DEFAULT_STORE_SETTINGS,
+} from '../seed/cmsSeedData';
 import { BadRequestError, NotFoundError } from '../utils/appError';
+import { expandCategoryAliases } from '../utils/categoryAlias';
 
 function toSiteContentDto(doc: ISiteContent) {
   const obj = doc.toObject();
   return {
+    navbar: [...(obj.navbar || DEFAULT_NAVBAR_ITEMS)].sort((a, b) => a.order - b.order),
     announcementBar: obj.announcementBar,
     heroSlides: [...(obj.heroSlides || [])].sort((a, b) => a.order - b.order),
     sectionsVisibility: obj.sectionsVisibility,
@@ -44,10 +52,79 @@ function toStoreSettingsDto(doc: IStoreSettings) {
   };
 }
 
+async function buildInitialNavbarItems(): Promise<INavbarItem[]> {
+  const categories = await Category.find().select('name slug isVisible');
+  if (categories.length === 0) {
+    return DEFAULT_NAVBAR_ITEMS.map((item) => ({
+      ...item,
+      children: (item.children || []).map((c) => ({ ...c })),
+    }));
+  }
+
+  const findCat = (slugOrName: string) => {
+    const aliases = new Set(expandCategoryAliases(slugOrName));
+    return categories.find(
+      (c) => aliases.has(c.slug.toLowerCase()) || aliases.has(c.name.toLowerCase())
+    );
+  };
+
+  const resolved: INavbarItem[] = [];
+  for (const item of DEFAULT_NAVBAR_ITEMS) {
+    if (item.kind === 'category') {
+      const matched = findCat(item.categorySlug || item.label);
+      if (!matched) continue;
+      resolved.push({
+        ...item,
+        categorySlug: matched.slug,
+        href: `/category/${matched.slug}${item.href.includes('?') ? `?${item.href.split('?')[1]}` : ''}`,
+        isVisible: matched.isVisible !== false,
+        children: (item.children || [])
+          .map((child) => {
+            if (!child.categorySlug) return { ...child };
+            const subCat = findCat(child.categorySlug);
+            if (!subCat) return null;
+            const querySuffix = child.href.includes('?') ? `?${child.href.split('?')[1]}` : '';
+            return {
+              ...child,
+              categorySlug: subCat.slug,
+              href: `/category/${subCat.slug}${querySuffix}`,
+            };
+          })
+          .filter((c): c is NonNullable<typeof c> => Boolean(c)),
+      });
+    } else {
+      resolved.push({
+        ...item,
+        children: (item.children || []).map((c) => ({ ...c })),
+      });
+    }
+  }
+  return resolved.map((item, idx) => ({ ...item, order: idx + 1 }));
+}
+
 async function ensureSiteContentDoc(): Promise<ISiteContent> {
   let doc = await SiteContent.findOne({ singletonKey: 'default' });
   if (!doc) {
-    doc = await SiteContent.create(DEFAULT_SITE_CONTENT);
+    const navbar = await buildInitialNavbarItems();
+    doc = await SiteContent.create({ ...DEFAULT_SITE_CONTENT, navbar });
+  } else if (!Array.isArray(doc.navbar)) {
+    doc.navbar = await buildInitialNavbarItems();
+    await doc.save();
+  } else {
+    const smartNav = doc.navbar.find((n) => n.id === 'nav-smartphones');
+    const hasLegacyChildren = Boolean(
+      smartNav?.children?.some(
+        (c) => c.href === '/category/iphones' || c.label === 'Apple iPhones'
+      )
+    );
+    if (smartNav && hasLegacyChildren) {
+      const freshNav = await buildInitialNavbarItems();
+      const freshSmart = freshNav.find((n) => n.id === 'nav-smartphones');
+      if (freshSmart?.children) {
+        smartNav.children = freshSmart.children;
+        await doc.save();
+      }
+    }
   }
   return doc;
 }
@@ -75,6 +152,7 @@ export async function updateAnnouncementBar(patch: {
   if (patch.link !== undefined) doc.announcementBar.link = patch.link || undefined;
   if (patch.isVisible !== undefined) doc.announcementBar.isVisible = patch.isVisible;
   await doc.save();
+  broadcastRealtimeEvent({ domain: 'cms', action: 'announcement_updated', scope: 'public' });
   return toSiteContentDto(doc);
 }
 
@@ -86,6 +164,7 @@ export async function updateSectionsVisibility(patch: Record<string, boolean | u
     }
   });
   await doc.save();
+  broadcastRealtimeEvent({ domain: 'cms', action: 'visibility_updated', scope: 'public' });
   return toSiteContentDto(doc);
 }
 
@@ -120,6 +199,7 @@ export async function addHeroSlide(slideInput: Record<string, unknown>) {
   };
   doc.heroSlides.push(newSlide);
   await doc.save();
+  broadcastRealtimeEvent({ domain: 'cms', action: 'hero_slide_added', scope: 'public' });
   return toSiteContentDto(doc);
 }
 
@@ -131,6 +211,7 @@ export async function updateHeroSlide(slideId: string, updates: Record<string, u
   }
   Object.assign(target, updates);
   await doc.save();
+  broadcastRealtimeEvent({ domain: 'cms', action: 'hero_slide_updated', scope: 'public', entityId: slideId });
   return toSiteContentDto(doc);
 }
 
@@ -147,6 +228,7 @@ export async function deleteHeroSlide(slideId: string) {
     .filter((s) => s.id !== slideId)
     .map((s, idx) => ({ ...s, order: idx + 1 }));
   await doc.save();
+  broadcastRealtimeEvent({ domain: 'cms', action: 'hero_slide_deleted', scope: 'public', entityId: slideId });
   return toSiteContentDto(doc);
 }
 
@@ -169,6 +251,7 @@ export async function reorderHeroSlides(slideIds: string[]) {
 
   doc.heroSlides = reordered;
   await doc.save();
+  broadcastRealtimeEvent({ domain: 'cms', action: 'hero_slides_reordered', scope: 'public' });
   return toSiteContentDto(doc);
 }
 
@@ -183,12 +266,19 @@ export async function updateFeaturedCollection(
   }
   Object.assign(target, updates);
   await doc.save();
+  broadcastRealtimeEvent({ domain: 'cms', action: 'collection_updated', scope: 'public', entityId: collectionId });
   return toSiteContentDto(doc);
 }
 
 export async function updateSiteContent(patch: Record<string, unknown>) {
   const doc = await ensureSiteContentDoc();
 
+  if (Array.isArray(patch.navbar)) {
+    doc.navbar = (patch.navbar as INavbarItem[]).map((item, idx) => ({
+      ...item,
+      order: typeof item.order === 'number' ? item.order : idx + 1,
+    }));
+  }
   if (patch.announcementBar && typeof patch.announcementBar === 'object') {
     Object.assign(doc.announcementBar, patch.announcementBar);
   }
@@ -218,11 +308,12 @@ export async function updateSiteContent(patch: Record<string, unknown>) {
   }
 
   await doc.save();
+  broadcastRealtimeEvent({ domain: 'cms', action: 'content_updated', scope: 'public' });
   return toSiteContentDto(doc);
 }
 
 export async function resetSiteContent(
-  section: 'hero' | 'announcement' | 'launches' | 'featured' | 'collections' | 'bestsellers' | 'all'
+  section: 'hero' | 'announcement' | 'launches' | 'featured' | 'collections' | 'bestsellers' | 'navbar' | 'all'
 ) {
   const doc = await ensureSiteContentDoc();
 
@@ -238,12 +329,114 @@ export async function resetSiteContent(
     doc.featuredCollections = DEFAULT_SITE_CONTENT.featuredCollections;
   } else if (section === 'bestsellers') {
     doc.bestsellersHeading = { ...DEFAULT_SITE_CONTENT.bestsellersHeading };
+  } else if (section === 'navbar') {
+    doc.navbar = await buildInitialNavbarItems();
   } else {
-    Object.assign(doc, DEFAULT_SITE_CONTENT);
+    Object.assign(doc, DEFAULT_SITE_CONTENT, { navbar: await buildInitialNavbarItems() });
   }
 
   await doc.save();
+  broadcastRealtimeEvent({ domain: 'cms', action: 'content_reset', scope: 'public' });
   return toSiteContentDto(doc);
+}
+
+export async function syncNavbarWithDeletedCategory(slug: string, name?: string): Promise<void> {
+  const doc = await SiteContent.findOne({ singletonKey: 'default' });
+  if (!doc || !Array.isArray(doc.navbar)) return;
+
+  const aliases = new Set([
+    ...expandCategoryAliases(slug),
+    ...(name ? expandCategoryAliases(name) : []),
+  ]);
+
+  let changed = false;
+  const nextNavbar: INavbarItem[] = [];
+
+  for (const item of doc.navbar) {
+    const itemSlug = item.categorySlug?.toLowerCase();
+    const hrefSlug = item.href.startsWith('/category/')
+      ? item.href.replace('/category/', '').toLowerCase()
+      : '';
+    const isDeletedCat =
+      (item.kind === 'category' && itemSlug && aliases.has(itemSlug)) ||
+      (item.kind === 'category' && hrefSlug && aliases.has(hrefSlug));
+
+    if (isDeletedCat) {
+      changed = true;
+      continue;
+    }
+
+    const filteredChildren = (item.children || []).filter((child) => {
+      const cSlug = child.categorySlug?.toLowerCase();
+      const cHrefSlug = child.href.startsWith('/category/')
+        ? child.href.replace('/category/', '').toLowerCase()
+        : '';
+      const drop = (cSlug && aliases.has(cSlug)) || (cHrefSlug && aliases.has(cHrefSlug));
+      if (drop) changed = true;
+      return !drop;
+    });
+
+    nextNavbar.push({
+      ...item,
+      children: filteredChildren,
+    });
+  }
+
+  if (changed) {
+    doc.navbar = nextNavbar.map((item, idx) => ({ ...item, order: idx + 1 }));
+    await doc.save();
+    broadcastRealtimeEvent({ domain: 'cms', action: 'navbar_category_removed', scope: 'public' });
+  }
+}
+
+export async function syncNavbarWithUpdatedCategorySlug(
+  oldSlug: string,
+  newSlug: string
+): Promise<void> {
+  const doc = await SiteContent.findOne({ singletonKey: 'default' });
+  if (!doc || !Array.isArray(doc.navbar)) return;
+
+  const oldLower = oldSlug.toLowerCase();
+  let changed = false;
+
+  doc.navbar = doc.navbar.map((item) => {
+    const nextItem = { ...item };
+    const itemBaseHref = nextItem.href.split('?')[0].toLowerCase();
+    const itemQuery = nextItem.href.includes('?') ? `?${nextItem.href.split('?')[1]}` : '';
+    if (
+      nextItem.kind === 'category' &&
+      (nextItem.categorySlug?.toLowerCase() === oldLower ||
+        itemBaseHref === `/category/${oldLower}`)
+    ) {
+      nextItem.categorySlug = newSlug;
+      nextItem.href = `/category/${newSlug}${itemQuery}`;
+      changed = true;
+    }
+    if (nextItem.children && nextItem.children.length > 0) {
+      nextItem.children = nextItem.children.map((child) => {
+        const cBaseHref = child.href.split('?')[0].toLowerCase();
+        const cQuery = child.href.includes('?') ? `?${child.href.split('?')[1]}` : '';
+        if (
+          child.categorySlug?.toLowerCase() === oldLower ||
+          cBaseHref === `/category/${oldLower}`
+        ) {
+          changed = true;
+          return {
+            ...child,
+            categorySlug: newSlug,
+            href: `/category/${newSlug}${cQuery}`,
+          };
+        }
+        return child;
+      });
+    }
+    return nextItem;
+  });
+
+  if (changed) {
+    await doc.save();
+    broadcastRealtimeEvent({ domain: 'cms', action: 'navbar_category_updated', scope: 'public' });
+  }
 }
 
 export async function getStoreSettings() {
@@ -264,5 +457,6 @@ export async function updateStoreSettings(patch: Record<string, unknown>) {
   delete rest.socialLinks;
   Object.assign(doc, rest);
   await doc.save();
+  broadcastRealtimeEvent({ domain: 'settings', action: 'updated', scope: 'public' });
   return toStoreSettingsDto(doc);
 }

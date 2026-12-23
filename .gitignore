@@ -27,6 +27,10 @@ dist/
 **/dist/
 .turbo/
 **/.turbo/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
 
 # 4. Environment & Secrets
 .env

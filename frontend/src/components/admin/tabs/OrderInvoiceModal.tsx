@@ -3,6 +3,7 @@ import { X, Printer, PackageCheck } from 'lucide-react';
 import { Order } from '@/types';
 import { useStoreSettingsStore } from '@/store/storeSettingsStore';
 import { openPrintableApiDocument } from '@/lib/api';
+import { formatPaymentMethodLabel } from '@/utils/paymentMethod';
 import toast from 'react-hot-toast';
 
 interface OrderInvoiceModalProps {
@@ -17,7 +18,10 @@ export default function OrderInvoiceModal({ order, isOpen, onClose }: OrderInvoi
   if (!isOpen || !order) return null;
 
   const handlePrint = () => {
-    window.print();
+    void openPrintableApiDocument(`/orders/${order.id}/invoice`).catch((err) => {
+      toast.error(err instanceof Error ? err.message : 'Unable to open printable GST invoice');
+      window.print();
+    });
   };
 
   const handleOpenPackingSlip = () => {
@@ -106,7 +110,7 @@ export default function OrderInvoiceModal({ order, isOpen, onClose }: OrderInvoi
                 Date: {order.date}
               </span>
               <span className="text-[10px] text-gray-500 block">
-                Payment: {order.paymentMethod?.toUpperCase()}
+                Payment: {formatPaymentMethodLabel(order.paymentMethod, order.paymentMethodDetail)}
               </span>
             </div>
           </div>

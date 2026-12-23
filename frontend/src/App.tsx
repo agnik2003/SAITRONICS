@@ -1,37 +1,48 @@
-import { useEffect } from 'react';
-import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
+import { Routes, Route, Navigate, useLocation, useNavigationType, useParams } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
+import HelpMeChooseChatbot from '@/components/chat/HelpMeChooseChatbot';
 import SyncProvider from '@/components/providers/SyncProvider';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
+import { PageLoader } from '@/components/ui/Loading';
 
 import HomePage from '@/pages/HomePage';
 import ProductsPage from '@/pages/ProductsPage';
-import ProductDetailPage from '@/pages/ProductDetailPage';
-import CategoryPage from '@/pages/CategoryPage';
-import ComparePage from '@/pages/ComparePage';
-import HelpMeChoosePage from '@/pages/HelpMeChoosePage';
-import CartPage from '@/pages/CartPage';
-import CheckoutPage from '@/pages/CheckoutPage';
-import AccountPage from '@/pages/AccountPage';
 import LoginPage from '@/pages/LoginPage';
 import RegisterPage from '@/pages/RegisterPage';
-import ForgotPasswordPage from '@/pages/ForgotPasswordPage';
-import ResetPasswordPage from '@/pages/ResetPasswordPage';
-import MyOrdersPage from '@/pages/MyOrdersPage';
-import OrderSuccessPage from '@/pages/OrderSuccessPage';
-import WishlistPage from '@/pages/WishlistPage';
-import ContactPage from '@/pages/ContactPage';
-import AdminPage from '@/pages/AdminPage';
 import NotFoundPage from '@/pages/NotFoundPage';
+
+const ProductDetailPage = lazy(() => import('@/pages/ProductDetailPage'));
+const CategoryPage = lazy(() => import('@/pages/CategoryPage'));
+const ComparePage = lazy(() => import('@/pages/ComparePage'));
+const HelpMeChoosePage = lazy(() => import('@/pages/HelpMeChoosePage'));
+const CartPage = lazy(() => import('@/pages/CartPage'));
+const CheckoutPage = lazy(() => import('@/pages/CheckoutPage'));
+const AccountPage = lazy(() => import('@/pages/AccountPage'));
+const ForgotPasswordPage = lazy(() => import('@/pages/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('@/pages/ResetPasswordPage'));
+const MyOrdersPage = lazy(() => import('@/pages/MyOrdersPage'));
+const OrderSuccessPage = lazy(() => import('@/pages/OrderSuccessPage'));
+const WishlistPage = lazy(() => import('@/pages/WishlistPage'));
+const ContactPage = lazy(() => import('@/pages/ContactPage'));
+const AboutPage = lazy(() => import('@/pages/AboutPage'));
+const TermsPage = lazy(() => import('@/pages/TermsPage'));
+const PrivacyPolicyPage = lazy(() => import('@/pages/PrivacyPolicyPage'));
+const RefundPolicyPage = lazy(() => import('@/pages/RefundPolicyPage'));
+const ShippingPolicyPage = lazy(() => import('@/pages/ShippingPolicyPage'));
+const AdminPage = lazy(() => import('@/pages/AdminPage'));
 
 function ScrollToTop() {
   const { pathname, search } = useLocation();
+  const navigationType = useNavigationType();
 
   useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [pathname, search]);
+    if (navigationType !== 'POP') {
+      window.scrollTo(0, 0);
+    }
+  }, [pathname, search, navigationType]);
 
   return null;
 }
@@ -48,7 +59,10 @@ export default function App() {
       <SyncProvider>
         <Header />
         <main className="flex-1 min-w-0 w-full">
-          <Routes>
+          <Suspense
+            fallback={<PageLoader label="Loading Saitronics experience..." />}
+          >
+            <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/products" element={<ProductsPage />} />
             <Route path="/products/:slug" element={<ProductDetailPage />} />
@@ -109,11 +123,21 @@ export default function App() {
               }
             />
             <Route path="/contact" element={<ContactPage />} />
+            <Route path="/about" element={<AboutPage />} />
+            <Route path="/terms" element={<TermsPage />} />
+            <Route path="/terms-and-conditions" element={<Navigate to="/terms" replace />} />
+            <Route path="/privacy" element={<PrivacyPolicyPage />} />
+            <Route path="/privacy-policy" element={<Navigate to="/privacy" replace />} />
+            <Route path="/refund-policy" element={<RefundPolicyPage />} />
+            <Route path="/cancellation-refund-policy" element={<Navigate to="/refund-policy" replace />} />
+            <Route path="/shipping-policy" element={<ShippingPolicyPage />} />
             <Route path="/admin" element={<AdminPage />} />
             <Route path="*" element={<NotFoundPage />} />
-          </Routes>
+            </Routes>
+          </Suspense>
         </main>
         <Footer />
+        <HelpMeChooseChatbot />
       </SyncProvider>
       <Toaster
         position="bottom-right"

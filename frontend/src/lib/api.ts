@@ -1,5 +1,12 @@
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) || '/api/v1';
 
+const BACKEND_OFFLINE_CODES = new Set(['BACKEND_UNAVAILABLE', 'BAD_GATEWAY']);
+const GATEWAY_ERROR_STATUSES = new Set([502, 503, 504]);
+const DEFAULT_OFFLINE_MESSAGE =
+  'Backend server is not reachable. Start the backend server and try again.';
+
+export type BackendConnectionState = 'online' | 'backend_offline' | 'database_offline';
+
 export class ApiClientError extends Error {
   public readonly status: number;
   public readonly code: string;
@@ -21,6 +28,123 @@ interface ApiEnvelope<T> {
     message?: string;
     details?: Array<{ field?: string; message: string }>;
   };
+}
+
+let connectionState: BackendConnectionState = 'online';
+const availabilityListeners = new Set<(state: BackendConnectionState) => void>();
+
+function setConnectionState(nextState: BackendConnectionState): void {
+  if (connectionState === nextState) return;
+  connectionState = nextState;
+  availabilityListeners.forEach((listener) => {
+    try {
+      listener(nextState);
+    } catch {
+      // ignore subscriber errors
+    }
+  });
+}
+
+export function getBackendConnectionState(): BackendConnectionState {
+  return connectionState;
+}
+
+export function isBackendAvailable(): boolean {
+  return connectionState === 'online';
+}
+
+export function subscribeBackendConnection(
+  listener: (state: BackendConnectionState) => void
+): () => void {
+  availabilityListeners.add(listener);
+  return () => {
+    availabilityListeners.delete(listener);
+  };
+}
+
+function isGatewayUnavailableResponse(status: number, code?: string): boolean {
+  if (code && BACKEND_OFFLINE_CODES.has(code)) return true;
+  return GATEWAY_ERROR_STATUSES.has(status) && !code;
+}
+
+async function parseJsonSafe<T>(response: Response): Promise<T | null> {
+  try {
+    return (await response.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+async function safeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, init);
+  } catch {
+    setConnectionState('backend_offline');
+    throw new ApiClientError(DEFAULT_OFFLINE_MESSAGE, 503, 'BACKEND_UNAVAILABLE');
+  }
+}
+
+function buildErrorFromResponse(
+  status: number,
+  payload: ApiEnvelope<unknown> | null,
+  fallbackMessage: string
+): ApiClientError {
+  const code = payload?.error?.code;
+  if (code === 'DATABASE_UNAVAILABLE') {
+    setConnectionState('database_offline');
+    return new ApiClientError(
+      payload?.error?.message ||
+        'Backend is running, waiting for MongoDB to connect. Try again shortly.',
+      status,
+      code
+    );
+  }
+
+  if (isGatewayUnavailableResponse(status, code)) {
+    setConnectionState('backend_offline');
+    return new ApiClientError(
+      payload?.error?.message || DEFAULT_OFFLINE_MESSAGE,
+      status,
+      code || 'BACKEND_UNAVAILABLE'
+    );
+  }
+
+  setConnectionState('online');
+  const firstDetail = payload?.error?.details?.[0]?.message;
+  const msg = firstDetail || payload?.error?.message || fallbackMessage;
+  return new ApiClientError(msg, status, code || 'API_ERROR');
+}
+
+/**
+ * Checks whether the backend API and MongoDB are reachable via the lightweight health endpoint.
+ */
+export async function probeBackendHealth(): Promise<boolean> {
+  try {
+    const response = await fetch(`${API_BASE}/health`, {
+      method: 'GET',
+      credentials: 'include',
+    });
+    const payload = await parseJsonSafe<ApiEnvelope<{ status?: string; database?: string }>>(
+      response
+    );
+    if (response.ok && payload?.success) {
+      if (payload.data?.database && payload.data.database !== 'connected') {
+        setConnectionState('database_offline');
+        return false;
+      }
+      setConnectionState('online');
+      return true;
+    }
+    if (isGatewayUnavailableResponse(response.status, payload?.error?.code)) {
+      setConnectionState('backend_offline');
+      return false;
+    }
+    setConnectionState('online');
+    return true;
+  } catch {
+    setConnectionState('backend_offline');
+    return false;
+  }
 }
 
 function getCookie(name: string): string | null {
@@ -45,14 +169,18 @@ export async function ensureCsrfToken(): Promise<string> {
   if (existing) return existing;
 
   if (!csrfPromise) {
-    csrfPromise = fetch(`${API_BASE}/auth/csrf-token`, {
+    csrfPromise = safeFetch(`${API_BASE}/auth/csrf-token`, {
       method: 'GET',
       credentials: 'include',
     })
       .then(async (res) => {
-        const json = (await res.json()) as ApiEnvelope<{ csrfToken: string }>;
-        if (!res.ok || !json.data?.csrfToken) {
-          throw new ApiClientError('Failed to initialize CSRF protection', res.status);
+        const json = await parseJsonSafe<ApiEnvelope<{ csrfToken: string }>>(res);
+        if (!res.ok || !json?.data?.csrfToken) {
+          throw buildErrorFromResponse(
+            res.status,
+            json,
+            'Failed to initialize CSRF protection'
+          );
         }
         return json.data.csrfToken;
       })
@@ -85,21 +213,28 @@ export async function apiRequest<T>(
     headers.set('X-CSRF-Token', csrfToken);
   }
 
-  const response = await fetch(`${API_BASE}${path}`, {
+  const response = await safeFetch(`${API_BASE}${path}`, {
     ...options,
     method,
     headers,
     credentials: 'include',
   });
 
-  const payload = (await response.json().catch(() => null)) as ApiEnvelope<T> | null;
+  const payload = await parseJsonSafe<ApiEnvelope<T>>(response);
 
   if (!response.ok || !payload?.success) {
-    const firstDetail = payload?.error?.details?.[0]?.message;
-    const msg = firstDetail || payload?.error?.message || `Request failed (${response.status})`;
-    throw new ApiClientError(msg, response.status, payload?.error?.code || 'API_ERROR');
+    if (
+      typeof window !== 'undefined' &&
+      response.status === 401 &&
+      path.startsWith('/admin/') &&
+      !path.startsWith('/admin/auth/')
+    ) {
+      window.dispatchEvent(new CustomEvent('saitronics:admin-unauthorized'));
+    }
+    throw buildErrorFromResponse(response.status, payload, `Request failed (${response.status})`);
   }
 
+  setConnectionState('online');
   return {
     data: payload.data as T,
     message: payload.message,
@@ -114,18 +249,18 @@ export async function downloadApiFile(
   filename: string,
   headers?: HeadersInit
 ): Promise<void> {
-  const response = await fetch(`${API_BASE}${path}`, {
+  const response = await safeFetch(`${API_BASE}${path}`, {
     method: 'GET',
     headers,
     credentials: 'include',
   });
 
   if (!response.ok) {
-    const payload = (await response.json().catch(() => null)) as ApiEnvelope<unknown> | null;
-    const msg = payload?.error?.message || `Download failed (${response.status})`;
-    throw new ApiClientError(msg, response.status, payload?.error?.code || 'API_ERROR');
+    const payload = await parseJsonSafe<ApiEnvelope<unknown>>(response);
+    throw buildErrorFromResponse(response.status, payload, `Download failed (${response.status})`);
   }
 
+  setConnectionState('online');
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -144,18 +279,22 @@ export async function openPrintableApiDocument(
   path: string,
   headers?: HeadersInit
 ): Promise<void> {
-  const response = await fetch(`${API_BASE}${path}`, {
+  const response = await safeFetch(`${API_BASE}${path}`, {
     method: 'GET',
     headers,
     credentials: 'include',
   });
 
   if (!response.ok) {
-    const payload = (await response.json().catch(() => null)) as ApiEnvelope<unknown> | null;
-    const msg = payload?.error?.message || `Unable to load printable document (${response.status})`;
-    throw new ApiClientError(msg, response.status, payload?.error?.code || 'API_ERROR');
+    const payload = await parseJsonSafe<ApiEnvelope<unknown>>(response);
+    throw buildErrorFromResponse(
+      response.status,
+      payload,
+      `Unable to load printable document (${response.status})`
+    );
   }
 
+  setConnectionState('online');
   const html = await response.text();
   const printWindow = window.open('', '_blank');
   if (printWindow) {

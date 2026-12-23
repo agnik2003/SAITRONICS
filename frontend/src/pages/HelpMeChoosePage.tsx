@@ -21,6 +21,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useCartStore } from '@/store/cartStore';
 import { useCompareStore } from '@/store/compareStore';
 import { Product } from '@/types';
+import { SectionLoader } from '@/components/ui/Loading';
 
 export type StepKey = 'budget' | 'useCase' | 'camera' | 'gaming' | 'battery';
 
@@ -63,7 +64,11 @@ interface RecommendedDevice {
 interface RecommendationResponse {
   engine: 'rule-based' | 'ml-service';
   mlConfigured: boolean;
+  aiConfigured?: boolean;
   fallbackUsed: boolean;
+  budgetFallbackUsed?: boolean;
+  withinBudgetCount?: number;
+  assistantSummary?: string;
   fallbackReason?: string;
   totalInStockEvaluated: number;
   appliedBudgetRange: { min: number; max?: number };
@@ -209,7 +214,7 @@ export default function HelpMeChoosePage() {
         variantId: defaultVariant?.id,
         returnTo: '/help-me-choose',
       });
-      toast('Please sign in with your mobile number to add items to your bag');
+      toast('Please sign in with your email OTP to add items to your bag');
       navigate('/login?redirect=%2Fhelp-me-choose');
       return;
     }
@@ -306,6 +311,7 @@ export default function HelpMeChoosePage() {
                   <button
                     key={q.id}
                     type="button"
+                    aria-current={isCurr ? 'step' : undefined}
                     onClick={() => setStepIndex(idx)}
                     className={`py-2 px-2 rounded-[6px] text-[10px] sm:text-xs font-bold uppercase tracking-wider border text-center truncate transition-colors cursor-pointer ${
                       isCurr
@@ -324,8 +330,8 @@ export default function HelpMeChoosePage() {
         </div>
 
         {configLoading ? (
-          <div className="p-12 rounded-[12px] bg-[#F7F7F7] border border-[#E9E9E9] text-center text-xs text-[#666666]">
-            Initializing Saitronics recommendation advisor...
+          <div className="p-8 rounded-[12px] bg-[#F7F7F7] border border-[#E9E9E9]">
+            <SectionLoader label="Initializing Saitronics recommendation advisor..." />
           </div>
         ) : result ? (
           /* RESULTS VIEW */
@@ -340,6 +346,11 @@ export default function HelpMeChoosePage() {
                     Evaluated {result.totalInStockEvaluated} in-stock devices
                   </span>
                 </div>
+                {result.assistantSummary && (
+                  <p className="text-xs text-[#252525] font-medium pt-0.5">
+                    {result.assistantSummary}
+                  </p>
+                )}
                 {result.fallbackUsed && (
                   <p className="text-[11px] text-[#666666]">
                     External ML service unavailable; served verified in-stock rule-based matches.
@@ -618,7 +629,7 @@ export default function HelpMeChoosePage() {
             )}
 
             {/* Wizard Navigation */}
-            <div className="pt-4 border-t border-[#EEEEEE] flex items-center justify-between gap-4">
+            <div className="pt-4 border-t border-[#EEEEEE] flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
                 disabled={stepIndex === 0}
@@ -628,12 +639,23 @@ export default function HelpMeChoosePage() {
                 <ArrowLeft className="w-4 h-4" /> Previous
               </button>
 
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={handleNext}
-                className="px-6 py-3 rounded-[8px] bg-[#B5122A] hover:bg-[#8F1024] disabled:opacity-60 text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 shadow-sm cursor-pointer"
-              >
+              <div className="flex items-center gap-2.5">
+                {currentQuestion.stepKey !== 'budget' && stepIndex < questions.length - 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setStepIndex((i) => Math.min(questions.length - 1, i + 1))}
+                    className="px-3.5 py-2.5 rounded-[8px] text-xs font-semibold text-[#666666] hover:text-[#252525] hover:bg-[#F7F7F7] transition-colors cursor-pointer"
+                  >
+                    Skip
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={handleNext}
+                  className="px-6 py-3 rounded-[8px] bg-[#B5122A] hover:bg-[#8F1024] disabled:opacity-60 text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 shadow-sm cursor-pointer"
+                >
                 {submitting ? (
                   <>
                     <Cpu className="w-4 h-4 animate-spin" /> Scoring Hardware...
@@ -648,6 +670,7 @@ export default function HelpMeChoosePage() {
                   </>
                 )}
               </button>
+              </div>
             </div>
           </div>
         ) : null}

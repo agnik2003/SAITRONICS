@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   cancelOrder,
   confirmOrder,
+  createDirectOnlineOrder,
   createOrder,
   getMyOrders,
   getOrderById,
@@ -11,7 +12,7 @@ import {
   returnOrder,
 } from '../controllers/order.controller';
 import { requireAuth } from '../middleware/auth';
-import { createOtpRateLimiter } from '../middleware/rateLimiter';
+import { createDirectOrderRateLimiter, createOtpRateLimiter } from '../middleware/rateLimiter';
 import { validate } from '../middleware/validate';
 import { asyncHandler } from '../utils/asyncHandler';
 import {
@@ -24,9 +25,12 @@ import {
   returnOrderSchema,
 } from '../validators/shopping.validator';
 
-export function createOrderRouter(options: { otpMax?: number } = {}): Router {
+export function createOrderRouter(
+  options: { otpMax?: number; directOrderMax?: number } = {}
+): Router {
   const router = Router();
   const otpLimiter = createOtpRateLimiter(options.otpMax);
+  const directOrderLimiter = createDirectOrderRateLimiter(options.directOrderMax);
 
   router.post(
     '/orders/request-confirmation-otp',
@@ -48,6 +52,13 @@ export function createOrderRouter(options: { otpMax?: number } = {}): Router {
     otpLimiter,
     validate({ body: confirmOrderOtpSchema }),
     asyncHandler(confirmOrder)
+  );
+  router.post(
+    '/orders/direct',
+    requireAuth,
+    directOrderLimiter,
+    validate({ body: requestOrderConfirmationSchema }),
+    asyncHandler(createDirectOnlineOrder)
   );
   router.post(
     '/orders',

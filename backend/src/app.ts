@@ -8,7 +8,7 @@ import { createApiRateLimiter } from './middleware/rateLimiter';
 import { sanitizeRequest } from './middleware/sanitize';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { ApiRouterOptions, createApiRouter } from './routes';
-import { LOCAL_UPLOADS_DIR } from './services/upload.service';
+import { LEGACY_BACKEND_UPLOADS_DIR, LOCAL_UPLOADS_DIR } from './services/upload.service';
 
 export interface RequestWithRawBody extends Request {
   rawBody?: Buffer;
@@ -57,6 +57,9 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use(cookieParser());
 
   app.use('/uploads', express.static(LOCAL_UPLOADS_DIR));
+  if (LEGACY_BACKEND_UPLOADS_DIR !== LOCAL_UPLOADS_DIR) {
+    app.use('/uploads', express.static(LEGACY_BACKEND_UPLOADS_DIR));
+  }
 
   app.use(sanitizeRequest);
   app.use('/api', createApiRateLimiter(options.apiMax));
@@ -66,6 +69,9 @@ export function createApp(options: CreateAppOptions = {}): Express {
     loginMax: options.loginMax,
     resetMax: options.resetMax,
     otpMax: options.otpMax,
+    directOrderMax: options.directOrderMax,
+    paymentMax: options.paymentMax,
+    inquiryMax: options.inquiryMax,
   });
   app.use('/api/v1', apiRoutes);
   app.use('/api', apiRoutes);

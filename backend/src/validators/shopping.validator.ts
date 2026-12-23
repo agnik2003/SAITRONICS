@@ -38,20 +38,44 @@ export const validateCouponSchema = z.object({
   subtotal: z.number().min(0),
 });
 
-export const createCouponSchema = z.object({
+const isoDateString = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD');
+
+const couponFieldsSchema = z.object({
   code: z.string().trim().min(2).max(40).toUpperCase(),
   type: z.enum(['percentage', 'flat']),
   value: z.number().min(1),
   minOrder: z.number().min(0).default(0),
   maxDiscount: z.number().min(0).optional(),
-  startDate: z.string().trim().min(8),
-  endDate: z.string().trim().min(8),
+  startDate: isoDateString,
+  endDate: isoDateString,
   usageLimit: z.number().int().min(1).default(100),
   isActive: z.boolean().default(true),
   description: z.string().trim().max(300).optional(),
 });
 
-export const updateCouponSchema = createCouponSchema.partial();
+export const createCouponSchema = couponFieldsSchema
+  .refine((d) => d.type !== 'percentage' || d.value <= 100, {
+    message: 'Percentage discount cannot exceed 100%',
+    path: ['value'],
+  })
+  .refine((d) => d.startDate <= d.endDate, {
+    message: 'End date must be on or after start date',
+    path: ['endDate'],
+  });
+
+export const updateCouponSchema = couponFieldsSchema
+  .partial()
+  .refine((d) => d.type !== 'percentage' || d.value === undefined || d.value <= 100, {
+    message: 'Percentage discount cannot exceed 100%',
+    path: ['value'],
+  })
+  .refine((d) => !d.startDate || !d.endDate || d.startDate <= d.endDate, {
+    message: 'End date must be on or after start date',
+    path: ['endDate'],
+  });
 
 export const requestOrderConfirmationSchema = z.object({
   customerName: z.string().trim().min(2).max(120).optional(),
@@ -65,7 +89,7 @@ export const requestOrderConfirmationSchema = z.object({
   lat: z.number().min(-90).max(90).optional(),
   lng: z.number().min(-180).max(180).optional(),
   requestDeliveryApproval: z.boolean().optional(),
-  paymentMethod: z.enum(['cod', 'pay_at_store', 'upi', 'card', 'netbanking', 'wallet']),
+  paymentMethod: z.enum(['online', 'cod', 'pay_at_store', 'upi', 'card', 'netbanking', 'wallet']),
   couponCode: z.string().trim().optional(),
   items: z.array(quoteItemSchema).min(1),
 });
@@ -114,6 +138,23 @@ export const adminUpdateOrderStatusSchema = z.object({
     'refunded',
   ]),
   note: z.string().trim().max(500).optional(),
+  cancellationReason: z.string().trim().max(500).optional(),
+});
+
+export const adminOrdersQuerySchema = z.object({
+  status: z.string().trim().max(40).optional(),
+  search: z.string().trim().max(100).optional(),
+});
+
+export const adminCustomersQuerySchema = z.object({
+  search: z.string().trim().max(100).optional(),
+});
+
+export const adminCustomerIdParamsSchema = z.object({
+  id: z
+    .string()
+    .trim()
+    .regex(/^(?:[a-f\d]{24}|guest_[A-Za-z0-9_-]{3,200})$/i, 'Invalid customer identifier'),
 });
 
 export const adminUpdateOrderMetaSchema = z.object({

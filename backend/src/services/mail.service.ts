@@ -9,6 +9,7 @@ export interface EmailMessage {
   subject: string;
   text: string;
   html: string;
+  replyTo?: string;
 }
 
 export interface EmailSendResult {
@@ -56,14 +57,40 @@ function scrubSmtpSecrets(rawMessage: string): string {
   return cleaned;
 }
 
-function buildSmtpTransporter(): Transporter {
-  return nodemailer.createTransport({
+let cachedPoolKey = '';
+let cachedPoolTransporter: Transporter | null = null;
+
+function getSmtpConfigKey(): string {
+  return [
+    env.SMTP_HOST,
+    env.SMTP_PORT,
+    env.SMTP_SECURE,
+    env.SMTP_AUTH_METHOD || 'LOGIN',
+    env.SMTP_USER,
+    env.SMTP_PASS,
+  ].join('|');
+}
+
+function resetPooledTransporter(): void {
+  if (cachedPoolTransporter) {
+    try {
+      cachedPoolTransporter.close();
+    } catch {
+      // ignore close errors
+    }
+    cachedPoolTransporter = null;
+    cachedPoolKey = '';
+  }
+}
+
+function buildSmtpTransporter(pooled = true): Transporter {
+  const baseOptions = {
     host: env.SMTP_HOST,
     port: env.SMTP_PORT,
     secure: env.SMTP_SECURE,
     requireTLS: !env.SMTP_SECURE,
     authMethod: env.SMTP_AUTH_METHOD || 'LOGIN',
-    tls: { minVersion: 'TLSv1.2' },
+    tls: { minVersion: 'TLSv1.2' as const },
     auth: {
       user: env.SMTP_USER,
       pass: env.SMTP_PASS,
@@ -71,7 +98,39 @@ function buildSmtpTransporter(): Transporter {
     connectionTimeout: 8000,
     greetingTimeout: 8000,
     socketTimeout: 12000,
+  };
+
+  if (!pooled) {
+    return nodemailer.createTransport(baseOptions);
+  }
+
+  const key = getSmtpConfigKey();
+  if (cachedPoolTransporter && cachedPoolKey === key) {
+    return cachedPoolTransporter;
+  }
+
+  resetPooledTransporter();
+  cachedPoolKey = key;
+  cachedPoolTransporter = nodemailer.createTransport({
+    ...baseOptions,
+    pool: true,
+    maxConnections: 3,
+    maxMessages: 50,
   });
+  return cachedPoolTransporter;
+}
+
+/**
+ * Pre-warms the pooled SMTP connection in the background at startup so first OTP sends fast.
+ */
+export async function warmSmtpPool(): Promise<void> {
+  if (!isSmtpConfigured() || env.NODE_ENV === 'test') return;
+  try {
+    const transporter = buildSmtpTransporter(true);
+    await transporter.verify();
+  } catch {
+    resetPooledTransporter();
+  }
 }
 
 function isTransientSmtpError(error: unknown): boolean {
@@ -91,16 +150,17 @@ class EmailServiceChannel implements NotificationChannel {
 
   async send(message: EmailMessage): Promise<EmailSendResult> {
     if (isSmtpConfigured()) {
-      const transporter = buildSmtpTransporter();
       let attempts = 0;
       let lastError = 'Unknown SMTP error';
 
       while (attempts < 2) {
         attempts += 1;
+        const transporter = buildSmtpTransporter(true);
         try {
           const info = await transporter.sendMail({
             from: env.SMTP_FROM,
             to: message.to,
+            replyTo: message.replyTo,
             subject: message.subject,
             text: message.text,
             html: message.html,
@@ -125,9 +185,12 @@ class EmailServiceChannel implements NotificationChannel {
         } catch (err) {
           const rawMsg = err instanceof Error ? err.message : 'SMTP delivery failed';
           lastError = scrubSmtpSecrets(rawMsg);
-          if (attempts < 2 && isTransientSmtpError(err)) {
-            await sleep(250);
-            continue;
+          if (isTransientSmtpError(err)) {
+            resetPooledTransporter();
+            if (attempts < 2) {
+              await sleep(250);
+              continue;
+            }
           }
           break;
         }
@@ -189,7 +252,7 @@ export async function verifySmtpConnection(): Promise<{
     };
   }
   try {
-    const transporter = buildSmtpTransporter();
+    const transporter = buildSmtpTransporter(false);
     await transporter.verify();
     return { configured: true, verified: true, authMode };
   } catch (err) {
@@ -203,6 +266,15 @@ export async function verifySmtpConnection(): Promise<{
   }
 }
 
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export async function sendPasswordResetEmail(params: {
   to: string;
   name: string;
@@ -210,6 +282,8 @@ export async function sendPasswordResetEmail(params: {
   expiresInMinutes: number;
 }): Promise<EmailSendResult> {
   const { to, name, resetUrl, expiresInMinutes } = params;
+  const safeName = escapeHtml(name);
+  const safeResetUrl = escapeHtml(resetUrl);
 
   return emailChannel.send({
     to,
@@ -218,10 +292,10 @@ export async function sendPasswordResetEmail(params: {
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #252525; border: 1px solid #E9E9E9; border-radius: 8px; padding: 24px;">
         <h2 style="color: #B5122A; margin-top: 0;">Saitronics Password Reset</h2>
-        <p>Hello ${name},</p>
+        <p>Hello ${safeName},</p>
         <p>We received a request to reset your password. This link is valid for <strong>${expiresInMinutes} minutes</strong> and can be used only once:</p>
         <p style="margin: 24px 0;">
-          <a href="${resetUrl}" style="background: #B5122A; color: #FFFFFF; padding: 12px 20px; border-radius: 6px; text-decoration: none; font-weight: bold;">
+          <a href="${safeResetUrl}" style="background: #B5122A; color: #FFFFFF; padding: 12px 20px; border-radius: 6px; text-decoration: none; font-weight: bold;">
             Reset Password
           </a>
         </p>
@@ -239,8 +313,8 @@ export async function sendOtpEmail(params: {
   expiresInMinutes: number;
 }): Promise<EmailSendResult> {
   const greeting = params.recipientName ? `Hello ${params.recipientName},` : 'Hello,';
-  const safeGreeting = greeting.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const safePurpose = params.purposeLabel.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const safeGreeting = escapeHtml(greeting);
+  const safePurpose = escapeHtml(params.purposeLabel);
 
   const result = await emailChannel.send({
     to: params.to,
@@ -293,7 +367,8 @@ export async function sendRegistrationWelcomeEmail(params: {
   name: string;
 }): Promise<EmailSendResult> {
   const { to, name } = params;
-  const safeName = name.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const safeName = escapeHtml(name);
+  const safeTo = escapeHtml(to);
   return emailChannel.send({
     to,
     subject: 'Welcome to Saitronics — Your Verified Account Is Ready',
@@ -302,7 +377,7 @@ export async function sendRegistrationWelcomeEmail(params: {
       <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #252525; border: 1px solid #E9E9E9; border-radius: 8px; padding: 24px;">
         <h2 style="color: #B5122A; margin-top: 0;">Welcome to Saitronics</h2>
         <p>Hello <strong>${safeName}</strong>,</p>
-        <p>Your account has been verified via Email OTP for <strong>${to}</strong>.</p>
+        <p>Your account has been verified via Email OTP for <strong>${safeTo}</strong>.</p>
         <p>You now have full access to your saved cart, wishlist, delivery addresses, and order tracking.</p>
       </div>
     `,

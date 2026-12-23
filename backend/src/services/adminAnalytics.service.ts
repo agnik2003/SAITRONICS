@@ -143,25 +143,95 @@ export async function listCustomerDirectory(search?: string): Promise<CustomerDi
 
 export async function getCustomerDetail(id: string) {
   const guestEmail = decodeGuestCustomerId(id);
-  const allCustomers = await listCustomerDirectory();
-  const matched = allCustomers.find(
-    (c) =>
-      c.id === id ||
-      (guestEmail && c.email.toLowerCase() === guestEmail.toLowerCase())
-  );
 
-  if (!matched) {
+  if (guestEmail) {
+    const orders = await Order.find({ customerEmail: guestEmail.toLowerCase() })
+      .sort({ createdAt: -1 })
+      .limit(100);
+    if (orders.length === 0) {
+      throw new NotFoundError('Customer profile not found');
+    }
+    const validOrders = orders.filter(
+      (o) => !['cancelled', 'delivery_rejected'].includes(o.status)
+    );
+    const totalSpend = validOrders.reduce((sum, o) => sum + o.grandTotal, 0);
+    const latest = orders[0];
+    const formattedLastDate = latest.createdAt.toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+
+    const customer: CustomerDirectoryDto = {
+      id,
+      name: latest.customerName,
+      email: latest.customerEmail,
+      phone: latest.customerPhone || '—',
+      address: latest.shippingAddress,
+      isRegistered: false,
+      isActive: true,
+      totalOrders: validOrders.length,
+      totalSpend,
+      lastOrderDate: formattedLastDate,
+      lastOrderAt: latest.createdAt.toISOString(),
+      createdAt: formattedLastDate,
+    };
+
+    return {
+      customer,
+      orders: orders.map(toOrderDto),
+    };
+  }
+
+  if (!mongoose.Types.ObjectId.isValid(id)) {
     throw new NotFoundError('Customer profile not found');
   }
 
-  const orderFilter: Record<string, unknown>[] = [{ customerEmail: matched.email.toLowerCase() }];
-  if (mongoose.Types.ObjectId.isValid(id)) {
-    orderFilter.push({ userId: new mongoose.Types.ObjectId(id) });
+  const user = await User.findOne({ _id: id, role: 'customer' }).select(
+    'name email phone isActive createdAt'
+  );
+  if (!user) {
+    throw new NotFoundError('Customer profile not found');
   }
 
-  const orders = await Order.find({ $or: orderFilter }).sort({ createdAt: -1 }).limit(100);
+  const orders = await Order.find({
+    $or: [{ userId: user._id }, { customerEmail: user.email.toLowerCase() }],
+  })
+    .sort({ createdAt: -1 })
+    .limit(100);
+
+  const validOrders = orders.filter(
+    (o) => !['cancelled', 'delivery_rejected'].includes(o.status)
+  );
+  const latestValid = validOrders[0];
+
+  const customer: CustomerDirectoryDto = {
+    id: user._id.toString(),
+    name: user.name,
+    email: user.email,
+    phone: user.phone || latestValid?.customerPhone || '—',
+    address: latestValid?.shippingAddress,
+    isRegistered: true,
+    isActive: user.isActive,
+    totalOrders: validOrders.length,
+    totalSpend: validOrders.reduce((sum, o) => sum + o.grandTotal, 0),
+    lastOrderDate: latestValid
+      ? latestValid.createdAt.toLocaleDateString('en-IN', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        })
+      : undefined,
+    lastOrderAt: latestValid ? latestValid.createdAt.toISOString() : undefined,
+    createdAt: user.createdAt.toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    }),
+  };
+
   return {
-    customer: matched,
+    customer,
     orders: orders.map(toOrderDto),
   };
 }

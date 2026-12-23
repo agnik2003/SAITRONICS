@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { INDIAN_PHONE_ERROR_MESSAGE, normalizeIndianPhone } from '../utils/phone';
 
 const passwordSchema = z
   .string()
@@ -85,6 +86,36 @@ export const updateUserAddressSchema = userAddressSchema.partial();
 export const addressIdParamsSchema = z.object({
   addressId: z.string().trim().min(3).max(60),
 });
+
+export const updateProfileSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(2, 'Full name must be at least 2 characters')
+      .max(100, 'Full name cannot exceed 100 characters')
+      .optional(),
+    phone: z
+      .string()
+      .trim()
+      .optional()
+      .or(z.literal(''))
+      .superRefine((val, ctx) => {
+        if (!val) return;
+        const parsed = normalizeIndianPhone(val);
+        if (!parsed.valid) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: parsed.error || INDIAN_PHONE_ERROR_MESSAGE,
+          });
+        }
+      })
+      .transform((val) => {
+        if (!val) return '';
+        return normalizeIndianPhone(val).digits10 || val;
+      }),
+  })
+  .strict();
 
 export const createStaffSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),

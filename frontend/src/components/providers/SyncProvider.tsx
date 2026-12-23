@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { initLiveSync } from '@/store/syncEngine';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { initLiveSync, subscribeRealtimeInvalidation } from '@/store/syncEngine';
 import { useCartStore } from '@/store/cartStore';
 import { useProductStore } from '@/store/productStore';
 import { useTaxonomyStore } from '@/store/taxonomyStore';
@@ -7,6 +7,14 @@ import { useSiteContentStore } from '@/store/siteContentStore';
 import { useStoreSettingsStore } from '@/store/storeSettingsStore';
 import { useWishlistStore } from '@/store/wishlistStore';
 import { useAuthStore } from '@/store/authStore';
+import {
+  BackendConnectionState,
+  getBackendConnectionState,
+  probeBackendHealth,
+  subscribeBackendConnection,
+} from '@/lib/api';
+
+let activeBootstrap: Promise<void> | null = null;
 
 export default function SyncProvider({ children }: { children: React.ReactNode }) {
   const products = useProductStore((state) => state.products);
@@ -21,6 +29,29 @@ export default function SyncProvider({ children }: { children: React.ReactNode }
   const resetLocalWishlist = useWishlistStore((state) => state.resetLocalWishlist);
   const authUser = useAuthStore((state) => state.user);
   const fetchMe = useAuthStore((state) => state.fetchMe);
+
+  const [connectionState, setConnectionState] = useState<BackendConnectionState>(() =>
+    getBackendConnectionState()
+  );
+  const wasOfflineRef = useRef<boolean>(getBackendConnectionState() !== 'online');
+
+  const runBootstrap = useCallback(() => {
+    if (activeBootstrap) return activeBootstrap;
+
+    activeBootstrap = Promise.allSettled([
+      fetchMe(),
+      fetchProducts({ limit: 60 }).catch(() => {}),
+      fetchPublicTaxonomy(),
+      fetchSiteContent().catch(() => {}),
+      fetchStoreSettings().catch(() => {}),
+    ])
+      .then(() => undefined)
+      .finally(() => {
+        activeBootstrap = null;
+      });
+
+    return activeBootstrap;
+  }, [fetchMe, fetchProducts, fetchPublicTaxonomy, fetchSiteContent, fetchStoreSettings]);
 
   useEffect(() => {
     try {
@@ -40,12 +71,71 @@ export default function SyncProvider({ children }: { children: React.ReactNode }
       // ignore storage cleanup errors
     }
     initLiveSync();
-    void fetchMe();
-    void fetchProducts({ limit: 60 }).catch(() => {});
-    void fetchPublicTaxonomy();
-    void fetchSiteContent().catch(() => {});
-    void fetchStoreSettings().catch(() => {});
-  }, [fetchMe, fetchProducts, fetchPublicTaxonomy, fetchSiteContent, fetchStoreSettings]);
+    void runBootstrap();
+  }, [runBootstrap]);
+
+  useEffect(() => {
+    const timers: Record<string, number> = {};
+    const schedule = (key: string, fn: () => void) => {
+      if (timers[key]) window.clearTimeout(timers[key]);
+      timers[key] = window.setTimeout(() => {
+        delete timers[key];
+        fn();
+      }, 150);
+    };
+
+    const unsubscribe = subscribeRealtimeInvalidation((event) => {
+      if (window.location.pathname.startsWith('/admin')) return;
+
+      if (event.domain === 'products') {
+        schedule('products', () => {
+          void fetchProducts({ limit: 60 }).catch(() => {});
+        });
+      } else if (event.domain === 'categories' || event.domain === 'brands') {
+        schedule('taxonomy', () => {
+          void fetchPublicTaxonomy();
+        });
+      } else if (event.domain === 'cms') {
+        schedule('cms', () => {
+          void fetchSiteContent(false).catch(() => {});
+        });
+      } else if (event.domain === 'settings') {
+        schedule('settings', () => {
+          void fetchStoreSettings(false).catch(() => {});
+        });
+      }
+    });
+
+    return () => {
+      unsubscribe();
+      Object.values(timers).forEach((t) => window.clearTimeout(t));
+    };
+  }, [fetchProducts, fetchPublicTaxonomy, fetchSiteContent, fetchStoreSettings]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeBackendConnection((nextState) => {
+      setConnectionState(nextState);
+      if (nextState !== 'online') {
+        wasOfflineRef.current = true;
+      } else if (wasOfflineRef.current) {
+        wasOfflineRef.current = false;
+        void runBootstrap();
+      }
+    });
+    return unsubscribe;
+  }, [runBootstrap]);
+
+  useEffect(() => {
+    if (connectionState === 'online') return;
+
+    const timer = window.setInterval(() => {
+      void probeBackendHealth();
+    }, 3000);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [connectionState]);
 
   useEffect(() => {
     if (authUser && authUser.role === 'customer') {
@@ -68,5 +158,29 @@ export default function SyncProvider({ children }: { children: React.ReactNode }
     syncCartWithStock(products);
   }, [products, syncCartWithStock]);
 
-  return <>{children}</>;
+  const offlineMessage =
+    connectionState === 'database_offline'
+      ? 'Backend API is running, waiting for MongoDB to connect (auto-reconnecting)...'
+      : 'Backend API is currently offline — waiting for backend server to start (auto-reconnecting)...';
+
+  return (
+    <>
+      {connectionState !== 'online' && (
+        <div
+          role="status"
+          className="bg-[#FFF8E6] border-b border-[#F3D89B] text-[#6B4E00] text-xs font-medium px-4 py-2 flex items-center justify-center gap-3 text-center"
+        >
+          <span>{offlineMessage}</span>
+          <button
+            type="button"
+            onClick={() => void probeBackendHealth()}
+            className="underline font-semibold hover:text-[#3D2B00] shrink-0"
+          >
+            Retry now
+          </button>
+        </div>
+      )}
+      {children}
+    </>
+  );
 }

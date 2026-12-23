@@ -107,23 +107,23 @@ export default function CouponsTab() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-[10px] bg-white border border-[#E9E9E9] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-6 rounded-[12px] bg-white border border-[#E9E9E9] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
         <div>
-          <h2 className="text-base font-bold text-[#252525] tracking-tight">
-            Promotional Engine & Coupons
+          <h2 className="text-lg font-extrabold text-[#252525] tracking-tight">
+            Discount Coupons
           </h2>
-          <p className="text-xs text-[#666666]">
-            Create instant discount incentives validated live during checkout
+          <p className="text-sm text-[#666666] mt-0.5">
+            Create simple discount codes that customers can apply on checkout.
           </p>
         </div>
 
         <button
           type="button"
           onClick={handleOpenAdd}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[6px] bg-[#B5122A] hover:bg-[#8F1024] text-white text-xs font-semibold tracking-wide transition-all shadow-sm self-start sm:self-auto cursor-pointer"
+          className="inline-flex items-center gap-2 px-5 py-3 rounded-[8px] bg-[#B5122A] hover:bg-[#8F1024] text-white text-sm font-extrabold transition-all shadow-sm self-start sm:self-auto cursor-pointer"
         >
-          <Plus className="w-4 h-4" />
-          <span>Create Coupon</span>
+          <Plus className="w-5 h-5" />
+          <span>+ Create Discount Code</span>
         </button>
       </div>
 
@@ -283,7 +283,7 @@ export default function CouponsTab() {
                     className="w-full bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] px-3 py-2 text-xs text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
                   >
                     <option value="percentage">Percentage (%)</option>
-                    <option value="flat">Flat Amount (â‚¹)</option>
+                    <option value="flat">Flat Amount (₹)</option>
                   </select>
                 </div>
 
@@ -304,7 +304,7 @@ export default function CouponsTab() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#666666] uppercase mb-1.5">
-                    Min Order Spend (â‚¹)
+                    Min Order Spend (₹)
                   </label>
                   <input
                     type="number"
@@ -316,7 +316,7 @@ export default function CouponsTab() {
 
                 <div>
                   <label className="block text-xs font-semibold text-[#666666] uppercase mb-1.5">
-                    Max Discount Cap (â‚¹)
+                    Max Discount Cap (₹)
                   </label>
                   <input
                     type="number"

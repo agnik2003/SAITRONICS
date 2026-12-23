@@ -7,16 +7,19 @@ import { PendingOrderConfirmation } from '../models/PendingOrderConfirmation';
 import { Product } from '../models/Product';
 import { StockAdjustment } from '../models/StockAdjustment';
 import { AuthUser } from '../middleware/auth';
+import { broadcastRealtimeEvent } from '../realtime/wsServer';
 import { getStoreSettings } from './cms.service';
 import { checkDeliveryRadius } from './delivery.service';
 import { calculateOrderQuote, PricedLineItem } from './pricing.service';
 import {
+  notifyAdminOrderConfirmed,
   notifyOrderCreated,
   notifyOrderStatusUpdated,
   OrderNotificationContext,
 } from './notification.service';
 import { issueOtpChallenge, verifyAndConsumeOtp } from './otp.service';
 import { normalizeEmailAddress } from '../utils/email';
+import { INDIAN_PHONE_ERROR_MESSAGE, normalizeIndianPhone } from '../utils/phone';
 import {
   BadRequestError,
   ConflictError,
@@ -55,21 +58,37 @@ export function toNotificationContext(doc: IOrder): OrderNotificationContext {
     orderId: doc._id.toString(),
     userId: doc.userId ? doc.userId.toString() : undefined,
     orderNumber: doc.orderNumber,
+    createdAt: doc.createdAt,
     customerName: doc.customerName,
     customerEmail: doc.customerEmail,
     customerPhone: doc.customerPhone,
     status: doc.status,
     paymentMethod: doc.paymentMethod,
+    paymentMethodDetail: doc.paymentMethodDetail,
     paymentStatus: doc.paymentStatus,
+    razorpayPaymentId: doc.razorpayPaymentId,
     fulfillmentType: doc.fulfillmentType,
     shippingAddress: doc.shippingAddress,
+    city: doc.city,
+    state: doc.state,
+    pincode: doc.pincode,
+    lat: doc.deliveryCheck?.lat,
+    lng: doc.deliveryCheck?.lng,
     subtotal: doc.subtotal,
+    taxableAmount: doc.taxableAmount,
+    gstAmount: doc.gstAmount,
+    gstRatePercent: doc.gstRatePercent,
+    gstInclusive: doc.gstInclusive,
     discount: doc.discount,
+    couponCode: doc.couponCode,
     shipping: doc.shipping,
     grandTotal: doc.grandTotal,
     courierName: doc.courierName,
     trackingNumber: doc.trackingNumber,
+    cancellationReason: doc.cancellationReason,
     items: (doc.items || []).map((it) => ({
+      productId: it.productId.toString(),
+      sku: it.sku,
       name: it.name,
       quantity: it.quantity,
       selectedColor: it.selectedColor,
@@ -167,7 +186,9 @@ export async function releaseExpiredReservations(now = new Date()): Promise<numb
     stockReserved: true,
     stockReleased: false,
     reservationExpiresAt: { $lte: now },
-  }).select('_id orderNumber');
+  })
+    .select('_id orderNumber')
+    .limit(50);
 
   let releasedCount = 0;
   for (const ord of expiredOrders) {
@@ -192,14 +213,20 @@ export async function releaseExpiredReservations(now = new Date()): Promise<numb
         { new: true }
       );
       if (updatedExpired) {
-        await notifyOrderStatusUpdated(
+        // Dispatch expiration notification non-blocking so SMTP timeouts never stall read/checkout requests
+        void notifyOrderStatusUpdated(
           toNotificationContext(updatedExpired),
           'Payment Reservation Expired',
           '15-minute online payment window elapsed; reserved stock has been released.'
-        );
+        ).catch(() => {});
       }
       releasedCount += 1;
     }
+  }
+  if (releasedCount > 0) {
+    broadcastRealtimeEvent({ domain: 'orders', action: 'reservations_expired', scope: 'admin' });
+    broadcastRealtimeEvent({ domain: 'products', action: 'stock_released', scope: 'public' });
+    broadcastRealtimeEvent({ domain: 'inventory', action: 'stock_released', scope: 'admin' });
   }
   return releasedCount;
 }
@@ -218,11 +245,13 @@ async function reserveOrderStock(
 
   try {
     for (const item of pricedItems) {
+      let resultingStockCount = 0;
       if (item.variantId) {
         const updated = await Product.findOneAndUpdate(
           {
             _id: item.productId,
             status: 'published',
+            stockCount: { $gte: item.quantity },
             variants: {
               $elemMatch: {
                 id: item.variantId,
@@ -252,9 +281,12 @@ async function reserveOrderStock(
           );
         }
 
+        resultingStockCount = updated.stockCount;
         if (updated.stockCount <= 0 && updated.inStock) {
-          updated.inStock = false;
-          await updated.save();
+          await Product.updateOne(
+            { _id: item.productId, stockCount: { $lte: 0 } },
+            { $set: { inStock: false } }
+          );
         }
       } else {
         const updated = await Product.findOneAndUpdate(
@@ -279,9 +311,12 @@ async function reserveOrderStock(
           );
         }
 
+        resultingStockCount = updated.stockCount;
         if (updated.stockCount <= 0 && updated.inStock) {
-          updated.inStock = false;
-          await updated.save();
+          await Product.updateOne(
+            { _id: item.productId, stockCount: { $lte: 0 } },
+            { $set: { inStock: false } }
+          );
         }
       }
 
@@ -291,7 +326,6 @@ async function reserveOrderStock(
         qty: item.quantity,
       });
 
-      const currentProd = await Product.findById(item.productId).select('stockCount name');
       await StockAdjustment.create({
         productId: item.productId,
         productName: item.name,
@@ -299,7 +333,7 @@ async function reserveOrderStock(
         sku: item.sku,
         change: -item.quantity,
         reason: isOnlineReservation ? 'Online Payment Reservation' : 'Order Placed',
-        resultingQuantity: currentProd?.stockCount ?? 0,
+        resultingQuantity: resultingStockCount,
         note: `Order #${orderNumber}`,
         actorId: actor ? new mongoose.Types.ObjectId(actor.id) : undefined,
         actorName: actor?.name || 'Customer Checkout',
@@ -347,11 +381,19 @@ async function restoreSingleProductStock(params: {
       { new: true }
     );
     if (updated) {
-      updated.reservedCount = Math.max(0, updated.reservedCount || 0);
       const targetVar = updated.variants.find((v) => v.id === variantId);
-      if (targetVar) targetVar.reservedCount = Math.max(0, targetVar.reservedCount || 0);
-      updated.inStock = updated.stockCount > 0;
-      await updated.save();
+      if (updated.reservedCount < 0) {
+        await Product.updateOne({ _id: productId, reservedCount: { $lt: 0 } }, { $set: { reservedCount: 0 } });
+      }
+      if (targetVar && (targetVar.reservedCount ?? 0) < 0) {
+        await Product.updateOne(
+          { _id: productId, 'variants.id': variantId, 'variants.reservedCount': { $lt: 0 } },
+          { $set: { 'variants.$.reservedCount': 0 } }
+        );
+      }
+      if (updated.stockCount > 0 && !updated.inStock) {
+        await Product.updateOne({ _id: productId, stockCount: { $gt: 0 } }, { $set: { inStock: true } });
+      }
 
       await StockAdjustment.create({
         productId: updated._id,
@@ -380,9 +422,12 @@ async function restoreSingleProductStock(params: {
     { new: true }
   );
   if (updated) {
-    updated.reservedCount = Math.max(0, updated.reservedCount || 0);
-    updated.inStock = updated.stockCount > 0;
-    await updated.save();
+    if (updated.reservedCount < 0) {
+      await Product.updateOne({ _id: productId, reservedCount: { $lt: 0 } }, { $set: { reservedCount: 0 } });
+    }
+    if (updated.stockCount > 0 && !updated.inStock) {
+      await Product.updateOne({ _id: productId, stockCount: { $gt: 0 } }, { $set: { inStock: true } });
+    }
 
     await StockAdjustment.create({
       productId: updated._id,
@@ -431,17 +476,34 @@ export async function releaseOrderStock(
     });
   }
 
+  if (claimed.couponCode && claimed.paymentStatus !== 'paid') {
+    await Coupon.updateOne(
+      { code: claimed.couponCode, usageCount: { $gt: 0 } },
+      { $inc: { usageCount: -1 } }
+    );
+  }
+
   return true;
 }
 
 export async function getCheckoutConfig() {
   const settings = await getStoreSettings();
+  const isProd = env.NODE_ENV === 'production';
+  const razorpayConfigured = env.integrations.razorpayConfigured;
   return {
     enableCod: env.ENABLE_COD,
     enablePayAtStore: env.ENABLE_PAY_AT_STORE,
-    razorpayConfigured: env.integrations.razorpayConfigured,
-    razorpayMode: env.integrations.razorpayConfigured ? ('razorpay' as const) : ('mock' as const),
-    razorpayKeyId: env.integrations.razorpayConfigured ? env.RAZORPAY_KEY_ID : 'rzp_test_mock_key',
+    razorpayConfigured,
+    razorpayMode: razorpayConfigured
+      ? ('razorpay' as const)
+      : isProd
+      ? ('unconfigured' as const)
+      : ('mock' as const),
+    razorpayKeyId: razorpayConfigured
+      ? env.RAZORPAY_KEY_ID
+      : isProd
+      ? ''
+      : 'rzp_test_mock_key',
     reservationTtlMinutes: 15,
     deliveryRadiusKm: settings.deliveryRadiusKm,
     gst: settings.gst,
@@ -709,10 +771,177 @@ export async function createOrder(
   return executeOrderCreation(input, user, otpMeta);
 }
 
+function buildItemSignature(
+  items: Array<{
+    productId: string | mongoose.Types.ObjectId;
+    variantId?: string;
+    selectedColor?: string;
+    selectedStorage?: string;
+    quantity: number;
+  }>
+): string {
+  return items
+    .map((it) =>
+      [
+        it.productId.toString(),
+        (it.variantId || '').trim(),
+        (it.selectedColor || '').trim().toLowerCase(),
+        (it.selectedStorage || '').trim().toLowerCase(),
+        Math.floor(Number(it.quantity)),
+      ].join('|')
+    )
+    .sort()
+    .join(';;');
+}
+
+function roundCoord(val?: number): string {
+  return typeof val === 'number' && Number.isFinite(val) ? val.toFixed(5) : '';
+}
+
+async function findReusablePendingOnlineOrder(params: {
+  userId: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  fulfillmentType: 'delivery' | 'pickup';
+  shippingAddress: string;
+  city: string;
+  state: string;
+  pincode: string;
+  lat?: number;
+  lng?: number;
+  couponCode?: string;
+  subtotal: number;
+  discount: number;
+  shipping: number;
+  grandTotal: number;
+  itemSignature: string;
+}): Promise<IOrder | null> {
+  const candidates = await Order.find({
+    userId: new mongoose.Types.ObjectId(params.userId),
+    status: 'pending_payment',
+    paymentStatus: 'pending',
+    stockReserved: true,
+    stockReleased: false,
+    reservationExpiresAt: { $gt: new Date() },
+    paymentMethod: { $nin: ['cod', 'pay_at_store'] },
+  })
+    .sort({ createdAt: -1 })
+    .limit(5);
+
+  for (const ord of candidates) {
+    const matchesCustomer =
+      ord.customerName.trim() === params.customerName.trim() &&
+      ord.customerEmail.trim().toLowerCase() === params.customerEmail.trim().toLowerCase() &&
+      ord.customerPhone.trim() === params.customerPhone.trim();
+
+    if (!matchesCustomer) continue;
+
+    const matchesAddress =
+      ord.fulfillmentType === params.fulfillmentType &&
+      ord.shippingAddress.trim() === params.shippingAddress.trim() &&
+      (ord.city || '').trim().toLowerCase() === params.city.trim().toLowerCase() &&
+      (ord.state || '').trim().toLowerCase() === params.state.trim().toLowerCase() &&
+      (ord.pincode || '').trim() === params.pincode.trim();
+
+    if (!matchesAddress) continue;
+
+    if (params.fulfillmentType === 'delivery') {
+      const ordLat = roundCoord(ord.deliveryCheck?.lat);
+      const ordLng = roundCoord(ord.deliveryCheck?.lng);
+      const inLat = roundCoord(params.lat);
+      const inLng = roundCoord(params.lng);
+      if (inLat && inLng && (ordLat !== inLat || ordLng !== inLng)) {
+        continue;
+      }
+    }
+
+    const matchesTotals =
+      (ord.couponCode || '').trim().toUpperCase() === (params.couponCode || '').trim().toUpperCase() &&
+      ord.subtotal === params.subtotal &&
+      ord.discount === params.discount &&
+      ord.shipping === params.shipping &&
+      ord.grandTotal === params.grandTotal;
+
+    if (!matchesTotals) continue;
+
+    if (buildItemSignature(ord.items) !== params.itemSignature) continue;
+
+    return ord;
+  }
+
+  return null;
+}
+
+/**
+ * Releases reserved stock and cancels a newly created pending_payment order
+ * if initial Razorpay order creation fails.
+ */
+export async function rollbackFailedRazorpayOrderInit(
+  orderId: string,
+  reason: string
+): Promise<boolean> {
+  const claimed = await Order.findOneAndUpdate(
+    {
+      _id: orderId,
+      status: 'pending_payment',
+      paymentStatus: 'pending',
+      razorpayOrderId: { $exists: false },
+    },
+    {
+      $set: {
+        status: 'cancelled',
+        paymentStatus: 'failed',
+        cancellationReason: reason.slice(0, 300),
+      },
+      $unset: { reservationExpiresAt: '' },
+      $push: {
+        timeline: makeTimelineEvent(
+          'cancelled',
+          'Payment Initialization Failed',
+          'Could not initialize Razorpay payment order; reserved stock released.'
+        ),
+      },
+    },
+    { new: true }
+  );
+
+  if (!claimed) {
+    return false;
+  }
+
+  await releaseOrderStock(
+    claimed._id.toString(),
+    'Payment Init Failed',
+    reason.slice(0, 200)
+  );
+  return true;
+}
+
+/**
+ * Direct checkout for online Razorpay payments (customer is already email-verified at login/registration;
+ * payment authentication happens directly inside Razorpay Checkout).
+ */
+export async function createDirectOnlineOrder(input: CreateOrderInput, user: AuthUser) {
+  if (input.paymentMethod === 'cod' || input.paymentMethod === 'pay_at_store') {
+    throw new BadRequestError(
+      'Cash on Delivery and Pay at Store require Email OTP confirmation',
+      undefined,
+      'PAYMENT_METHOD_MISMATCH'
+    );
+  }
+
+  return executeOrderCreation(input, user, undefined, {
+    skipOrderCreatedEmail: true,
+    allowPendingOrderReuse: true,
+  });
+}
+
 async function executeOrderCreation(
   input: CreateOrderInput,
   user: AuthUser,
-  otpMeta?: { otpVerificationId: string; otpVerifiedAt: Date }
+  otpMeta?: { otpVerificationId: string; otpVerifiedAt: Date },
+  options: { skipOrderCreatedEmail?: boolean; allowPendingOrderReuse?: boolean } = {}
 ) {
   await releaseExpiredReservations();
 
@@ -774,10 +1003,59 @@ async function executeOrderCreation(
 
   const settings = await getStoreSettings();
   const prefix = (settings.orderIdPrefix || 'ST-').trim();
-  const orderNumber = `${prefix}${crypto.randomInt(100000, 999999)}`;
-
+  const resolvedCustomerName = input.customerName?.trim() || user.name;
+  const resolvedCustomerEmail = input.customerEmail?.trim().toLowerCase() || user.email;
+  const rawCustomerPhone = (input.customerPhone || user.phone || '').trim();
+  const parsedPhone = normalizeIndianPhone(rawCustomerPhone);
   const isOnlinePayment =
     input.paymentMethod !== 'cod' && input.paymentMethod !== 'pay_at_store';
+  if (isOnlinePayment && (!parsedPhone.valid || !parsedPhone.digits10)) {
+    throw new BadRequestError(
+      parsedPhone.error || INDIAN_PHONE_ERROR_MESSAGE,
+      undefined,
+      'INVALID_INDIAN_PHONE'
+    );
+  }
+  const resolvedCustomerPhone = parsedPhone.digits10 || rawCustomerPhone;
+  const resolvedShippingAddress =
+    fulfillmentType === 'pickup'
+      ? `Showroom Pickup — ${settings.address}, ${settings.city}`
+      : input.shippingAddress;
+  const resolvedCity = input.city || settings.city;
+  const resolvedState = input.state || settings.state;
+  const resolvedPincode = input.pincode || settings.pincode;
+
+  if (options.allowPendingOrderReuse && isOnlinePayment && !requiresDeliveryApproval) {
+    const reusable = await findReusablePendingOnlineOrder({
+      userId: user.id,
+      customerName: resolvedCustomerName,
+      customerEmail: resolvedCustomerEmail,
+      customerPhone: resolvedCustomerPhone,
+      fulfillmentType,
+      shippingAddress: resolvedShippingAddress,
+      city: resolvedCity,
+      state: resolvedState,
+      pincode: resolvedPincode,
+      lat: input.lat ?? deliveryCheckData?.lat,
+      lng: input.lng ?? deliveryCheckData?.lng,
+      couponCode: quote.couponCode,
+      subtotal: quote.subtotal,
+      discount: quote.discount,
+      shipping: quote.shipping,
+      grandTotal: quote.grandTotal,
+      itemSignature: buildItemSignature(quote.items),
+    });
+
+    if (reusable) {
+      return {
+        order: toOrderDto(reusable),
+        reused: true,
+        guestAccessToken: undefined,
+      };
+    }
+  }
+
+  const orderNumber = `${prefix}${crypto.randomInt(100000, 999999)}`;
 
   await reserveOrderStock(
     quote.items,
@@ -786,11 +1064,30 @@ async function executeOrderCreation(
     user ? { id: user.id, name: user.name } : undefined
   );
 
+  let couponClaimed = false;
   if (quote.couponCode) {
-    await Coupon.findOneAndUpdate(
+    const claimedCoupon = await Coupon.findOneAndUpdate(
       { code: quote.couponCode, $expr: { $lt: ['$usageCount', '$usageLimit'] } },
-      { $inc: { usageCount: 1 } }
+      { $inc: { usageCount: 1 } },
+      { new: true }
     );
+    if (!claimedCoupon) {
+      for (const item of quote.items) {
+        await restoreSingleProductStock({
+          productId: item.productId,
+          variantId: item.variantId,
+          qty: item.quantity,
+          releaseReservationCount: isOnlinePayment,
+          reason: 'Correction',
+          note: `Rollback coupon overrun #${orderNumber}`,
+        });
+      }
+      throw new ConflictError(
+        `Coupon "${quote.couponCode}" has reached its maximum usage limit`,
+        'COUPON_USAGE_EXCEEDED'
+      );
+    }
+    couponClaimed = true;
   }
 
   let initialStatus: OrderStatus = 'placed';
@@ -837,61 +1134,101 @@ async function executeOrderCreation(
       ? 'Devices reserved at Saitronics Uttarpara Showroom for Pay at Store pickup.'
       : `Confirmed via ${input.paymentMethod.toUpperCase()}.`;
 
-  const created = await Order.create({
-    orderNumber,
-    userId: new mongoose.Types.ObjectId(user.id),
-    guestAccessTokenHash,
-    customerName: input.customerName?.trim() || user.name,
-    customerEmail: input.customerEmail?.trim().toLowerCase() || user.email,
-    customerPhone: input.customerPhone || user.phone || '',
-    fulfillmentType,
-    shippingAddress:
-      fulfillmentType === 'pickup'
-        ? `Showroom Pickup — ${settings.address}, ${settings.city}`
-        : input.shippingAddress,
-    city: input.city || settings.city,
-    state: input.state || settings.state,
-    pincode: input.pincode || settings.pincode,
-    deliveryCheck: deliveryCheckData,
-    items: quote.items.map((it) => ({
-      productId: new mongoose.Types.ObjectId(it.productId),
-      slug: it.slug,
-      name: it.name,
-      brand: it.brand,
-      sku: it.sku,
-      image: it.image,
-      variantId: it.variantId,
-      selectedColor: it.selectedColor,
-      selectedStorage: it.selectedStorage,
-      unitPrice: it.unitPrice,
-      quantity: it.quantity,
-      lineTotal: it.lineTotal,
-    })),
-    subtotal: quote.subtotal,
-    taxableAmount: quote.taxableAmount,
-    gstAmount: quote.gstAmount,
-    gstRatePercent: quote.gstRatePercent,
-    gstInclusive: quote.gstInclusive,
-    discount: quote.discount,
-    couponCode: quote.couponCode,
-    shipping: quote.shipping,
-    grandTotal: quote.grandTotal,
-    status: initialStatus,
-    paymentMethod: input.paymentMethod,
-    paymentStatus: 'pending',
-    otpVerifiedAt: otpMeta?.otpVerifiedAt,
-    otpVerificationId: otpMeta?.otpVerificationId,
-    reservationExpiresAt,
-    stockReserved: true,
-    stockReleased: false,
-    isNewOrder: true,
-    timeline: [makeTimelineEvent(initialStatus, initialEventTitle[initialStatus], initialDesc)],
-  });
+  let created: IOrder;
+  try {
+    created = await Order.create({
+      orderNumber,
+      userId: new mongoose.Types.ObjectId(user.id),
+      guestAccessTokenHash,
+      customerName: input.customerName?.trim() || user.name,
+      customerEmail: input.customerEmail?.trim().toLowerCase() || user.email,
+      customerPhone: input.customerPhone || user.phone || '',
+      fulfillmentType,
+      shippingAddress:
+        fulfillmentType === 'pickup'
+          ? `Showroom Pickup — ${settings.address}, ${settings.city}`
+          : input.shippingAddress,
+      city: input.city || settings.city,
+      state: input.state || settings.state,
+      pincode: input.pincode || settings.pincode,
+      deliveryCheck: deliveryCheckData,
+      items: quote.items.map((it) => ({
+        productId: new mongoose.Types.ObjectId(it.productId),
+        slug: it.slug,
+        name: it.name,
+        brand: it.brand,
+        sku: it.sku,
+        image: it.image,
+        variantId: it.variantId,
+        selectedColor: it.selectedColor,
+        selectedStorage: it.selectedStorage,
+        unitPrice: it.unitPrice,
+        quantity: it.quantity,
+        lineTotal: it.lineTotal,
+      })),
+      subtotal: quote.subtotal,
+      taxableAmount: quote.taxableAmount,
+      gstAmount: quote.gstAmount,
+      gstRatePercent: quote.gstRatePercent,
+      gstInclusive: quote.gstInclusive,
+      discount: quote.discount,
+      couponCode: quote.couponCode,
+      shipping: quote.shipping,
+      grandTotal: quote.grandTotal,
+      status: initialStatus,
+      paymentMethod: input.paymentMethod,
+      paymentStatus: 'pending',
+      otpVerifiedAt: otpMeta?.otpVerifiedAt,
+      otpVerificationId: otpMeta?.otpVerificationId,
+      reservationExpiresAt,
+      stockReserved: true,
+      stockReleased: false,
+      isNewOrder: true,
+      timeline: [makeTimelineEvent(initialStatus, initialEventTitle[initialStatus], initialDesc)],
+    });
+  } catch (createErr) {
+    for (const item of quote.items) {
+      await restoreSingleProductStock({
+        productId: item.productId,
+        variantId: item.variantId,
+        qty: item.quantity,
+        releaseReservationCount: isOnlinePayment,
+        reason: 'Correction',
+        note: `Rollback failed Order.create #${orderNumber}`,
+      });
+    }
+    if (couponClaimed && quote.couponCode) {
+      await Coupon.updateOne(
+        { code: quote.couponCode, usageCount: { $gt: 0 } },
+        { $inc: { usageCount: -1 } }
+      );
+    }
+    throw createErr;
+  }
 
-  await notifyOrderCreated(toNotificationContext(created));
+  if (!options.skipOrderCreatedEmail || initialStatus !== 'pending_payment') {
+    await notifyOrderCreated(toNotificationContext(created));
+  }
+
+  // Trigger admin alert only for confirmed COD / Pay at Store orders (after OTP verification)
+  if (
+    !isOnlinePayment &&
+    (initialStatus === 'placed' || initialStatus === 'ready_for_pickup')
+  ) {
+    await notifyAdminOrderConfirmed(toNotificationContext(created)).catch(() => {});
+  }
+
+  broadcastRealtimeEvent({ domain: 'orders', action: 'created', scope: 'admin', entityId: created._id.toString() });
+  broadcastRealtimeEvent({ domain: 'customers', action: 'updated', scope: 'admin' });
+  broadcastRealtimeEvent({ domain: 'products', action: 'stock_reserved', scope: 'public' });
+  broadcastRealtimeEvent({ domain: 'inventory', action: 'stock_reserved', scope: 'admin' });
+  if (couponClaimed) {
+    broadcastRealtimeEvent({ domain: 'coupons', action: 'usage_updated', scope: 'admin' });
+  }
 
   return {
     order: toOrderDto(created),
+    reused: false,
     guestAccessToken: rawGuestToken,
   };
 }
@@ -986,19 +1323,22 @@ export async function cancelCustomerOrder(params: {
 
   order.status = 'cancelled';
   order.cancellationReason = params.reason || 'Cancelled by customer';
-  order.timeline.push(
-    makeTimelineEvent(
-      'cancelled',
-      'Order Cancelled',
-      order.cancellationReason
-    )
+  const cancelEv = makeTimelineEvent(
+    'cancelled',
+    'Order Cancelled',
+    order.cancellationReason
   );
+  order.timeline.push(cancelEv);
   await order.save();
   await notifyOrderStatusUpdated(
     toNotificationContext(order),
     'Order Cancelled',
-    order.cancellationReason
+    order.cancellationReason,
+    cancelEv.id
   );
+  broadcastRealtimeEvent({ domain: 'orders', action: 'cancelled', scope: 'public', entityId: order._id.toString() });
+  broadcastRealtimeEvent({ domain: 'products', action: 'stock_released', scope: 'public' });
+  broadcastRealtimeEvent({ domain: 'inventory', action: 'stock_released', scope: 'admin' });
   return toOrderDto(order);
 }
 
@@ -1019,15 +1359,16 @@ export async function requestOrderReturn(params: {
 
   order.status = 'return_requested';
   order.returnReason = params.reason;
-  order.timeline.push(
-    makeTimelineEvent('return_requested', 'Return Requested', params.reason)
-  );
+  const retEv = makeTimelineEvent('return_requested', 'Return Requested', params.reason);
+  order.timeline.push(retEv);
   await order.save();
   await notifyOrderStatusUpdated(
     toNotificationContext(order),
     'Return Request Received',
-    params.reason
+    params.reason,
+    retEv.id
   );
+  broadcastRealtimeEvent({ domain: 'orders', action: 'return_requested', scope: 'public', entityId: order._id.toString() });
   return toOrderDto(order);
 }
 
@@ -1120,8 +1461,14 @@ export async function decideDeliveryApproval(params: {
     params.decision === 'approved'
       ? 'Out-of-Radius Delivery Approved'
       : 'Out-of-Radius Delivery Declined',
-    params.note
+    params.note,
+    `decision-${params.decision}-${Date.now()}`
   );
+  broadcastRealtimeEvent({ domain: 'orders', action: 'delivery_decision', scope: 'public', entityId: order._id.toString() });
+  if (params.decision === 'rejected') {
+    broadcastRealtimeEvent({ domain: 'products', action: 'stock_released', scope: 'public' });
+    broadcastRealtimeEvent({ domain: 'inventory', action: 'stock_released', scope: 'admin' });
+  }
   return toOrderDto(order);
 }
 
@@ -1129,6 +1476,7 @@ export async function adminUpdateOrderStatus(params: {
   orderId: string;
   status: OrderStatus;
   note?: string;
+  cancellationReason?: string;
   actor: AuthUser;
 }) {
   await releaseExpiredReservations();
@@ -1145,8 +1493,49 @@ export async function adminUpdateOrderStatus(params: {
     );
   }
 
-  if (order.status === 'cancelled' || order.status === 'delivery_rejected') {
+  const canRefundCancelledPaidOrder =
+    order.status === 'cancelled' &&
+    order.paymentStatus === 'paid' &&
+    params.status === 'refunded';
+
+  if (
+    (order.status === 'cancelled' && !canRefundCancelledPaidOrder) ||
+    order.status === 'delivery_rejected'
+  ) {
     throw new BadRequestError('Cancelled or rejected orders cannot transition further');
+  }
+
+  if (params.status === 'refunded' && !['owner', 'manager'].includes(params.actor.role)) {
+    throw new ForbiddenError('Only Showroom Owner or Manager can mark an order refunded');
+  }
+
+  const reasonText = (params.cancellationReason || params.note || '').trim();
+  if (order.status === params.status && !reasonText) {
+    if (order.isNewOrder) {
+      order.isNewOrder = false;
+      await order.save();
+    }
+    return toOrderDto(order);
+  }
+
+  if (params.status === 'cancelled' && order.paymentStatus === 'paid' && reasonText.length < 3) {
+    throw new BadRequestError(
+      'Payment is already received for this order. Please enter a cancellation reason (at least 3 characters) to email the customer.',
+      undefined,
+      'PAID_ORDER_CANCELLATION_REASON_REQUIRED'
+    );
+  }
+
+  const forbiddenTransitions: Record<string, string[]> = {
+    placed: ['pending_payment'],
+    processing: ['pending_payment', 'placed'],
+    shipped: ['pending_payment', 'placed', 'processing', 'ready_for_pickup'],
+    return_requested: ['pending_payment', 'placed', 'processing', 'shipped'],
+    returned: ['pending_payment', 'placed', 'processing', 'shipped', 'delivered', 'return_requested'],
+    refunded: ['pending_payment', 'placed', 'processing', 'shipped', 'delivered'],
+  };
+  if (forbiddenTransitions[order.status]?.includes(params.status)) {
+    throw new BadRequestError(`Cannot move order backward from "${order.status}" to "${params.status}"`);
   }
 
   if (
@@ -1164,7 +1553,7 @@ export async function adminUpdateOrderStatus(params: {
     await releaseOrderStock(
       order._id.toString(),
       params.status === 'cancelled' ? 'Order Cancelled' : 'Returned',
-      params.note || `Admin marked order as ${params.status}`,
+      reasonText || `Admin marked order as ${params.status}`,
       { id: params.actor.id, name: params.actor.name }
     );
   }
@@ -1175,21 +1564,55 @@ export async function adminUpdateOrderStatus(params: {
     order.paymentStatus = 'paid';
   }
 
+  if (params.status === 'cancelled') {
+    order.cancellationReason =
+      reasonText || `Cancelled by showroom (${params.actor.name})`;
+  } else if (params.status === 'returned' && reasonText) {
+    order.returnReason = reasonText;
+  }
+
+  const eventDesc =
+    params.status === 'cancelled'
+      ? order.paymentStatus === 'paid'
+        ? `Cancelled despite completed payment — Reason: ${order.cancellationReason}`
+        : `Cancelled — ${order.cancellationReason}`
+      : reasonText || `Updated by ${params.actor.name}`;
+
+  const timelineEvent = makeTimelineEvent(
+    params.status,
+    `Status Updated: ${params.status.replace(/_/g, ' ').toUpperCase()}`,
+    eventDesc
+  );
+
   order.status = params.status;
   order.isNewOrder = false;
-  order.timeline.push(
-    makeTimelineEvent(
-      params.status,
-      `Status Updated: ${params.status.replace(/_/g, ' ').toUpperCase()}`,
-      params.note || `Updated by ${params.actor.name}`
-    )
-  );
+  order.timeline.push(timelineEvent);
   await order.save();
+
   await notifyOrderStatusUpdated(
     toNotificationContext(order),
-    `Order ${params.status.replace(/_/g, ' ')}`,
-    params.note
+    params.status === 'cancelled' && order.paymentStatus === 'paid'
+      ? 'Order Cancelled (Payment Received — Refund & Support Notice)'
+      : `Order ${params.status.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}`,
+    reasonText || undefined,
+    timelineEvent.id
   );
+
+  broadcastRealtimeEvent({
+    domain: 'orders',
+    action: 'status_updated',
+    scope: 'public',
+    entityId: order._id.toString(),
+  });
+  broadcastRealtimeEvent({ domain: 'customers', action: 'updated', scope: 'admin' });
+  if (
+    params.status === 'cancelled' ||
+    params.status === 'returned' ||
+    params.status === 'refunded'
+  ) {
+    broadcastRealtimeEvent({ domain: 'products', action: 'stock_released', scope: 'public' });
+    broadcastRealtimeEvent({ domain: 'inventory', action: 'stock_released', scope: 'admin' });
+  }
   return toOrderDto(order);
 }
 
@@ -1214,5 +1637,10 @@ export async function adminUpdateOrderMeta(params: {
   if (!updated) {
     throw new NotFoundError('Order not found');
   }
+  const scope =
+    params.courierName !== undefined || params.trackingNumber !== undefined
+      ? 'public'
+      : 'admin';
+  broadcastRealtimeEvent({ domain: 'orders', action: 'meta_updated', scope, entityId: updated._id.toString() });
   return toOrderDto(updated);
 }

@@ -1,29 +1,10 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { MapPin, Phone, Mail, Clock, ShieldCheck, ArrowLeft, Send, CheckCircle2 } from 'lucide-react';
-import toast from 'react-hot-toast';
+import { MapPin, Phone, Mail, Clock, ArrowLeft } from 'lucide-react';
 import { useStoreSettingsStore } from '@/store/storeSettingsStore';
+import InquiryForm from '@/components/inquiry/InquiryForm';
 
 export default function ContactPage() {
   const settings = useStoreSettingsStore((state) => state.settings);
-  const [formData, setFormData] = useState({
-    name: '',
-    phone: '',
-    email: '',
-    productInterest: 'Smartphones & Flagships',
-    message: ''
-  });
-  const [submitted, setSubmitted] = useState(false);
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formData.name || !formData.phone) {
-      toast.error('Please provide your name and phone number');
-      return;
-    }
-    setSubmitted(true);
-    toast.success('Inquiry submitted! Our showroom team will call you shortly.');
-  };
 
   const fullAddress = [settings.address, settings.city, settings.state, settings.pincode]
     .filter(Boolean)
@@ -176,96 +157,11 @@ export default function ContactPage() {
                 </p>
               </div>
 
-              {submitted ? (
-                <div className="p-6 bg-white border border-[#198754]/30 rounded-[8px] text-center space-y-3">
-                  <CheckCircle2 className="w-10 h-10 text-[#198754] mx-auto" />
-                  <h3 className="font-heading font-bold text-base text-[#252525]">Inquiry Received</h3>
-                  <p className="text-xs text-[#666666] font-sans">
-                    Thank you, <span className="text-[#252525] font-semibold">{formData.name}</span>. Our store manager will call you at <span className="text-[#252525] font-semibold">{formData.phone}</span> with stock reservation details.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setSubmitted(false)}
-                    className="text-xs text-[#B5122A] hover:underline font-bold pt-2 block mx-auto cursor-pointer"
-                  >
-                    Send Another Inquiry
-                  </button>
-                </div>
-              ) : (
-                <form onSubmit={handleSubmit} className="space-y-4">
-                  <div>
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-[#666666] block mb-1">
-                      Full Name *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. Rahul Sen"
-                      value={formData.name}
-                      onChange={e => setFormData({ ...formData, name: e.target.value })}
-                      className="w-full px-3.5 py-2.5 bg-white border border-[#E9E9E9] rounded-[6px] text-xs text-[#252525] placeholder-[#858585] focus:outline-none focus:border-[#B5122A]"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-[#666666] block mb-1">
-                      Phone Number *
-                    </label>
-                    <input
-                      type="tel"
-                      required
-                      placeholder="e.g. 09831250575"
-                      value={formData.phone}
-                      onChange={e => setFormData({ ...formData, phone: e.target.value })}
-                      className="w-full px-3.5 py-2.5 bg-white border border-[#E9E9E9] rounded-[6px] text-xs text-[#252525] placeholder-[#858585] focus:outline-none focus:border-[#B5122A] tabular-nums"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-[#666666] block mb-1">
-                      Product of Interest
-                    </label>
-                    <select
-                      value={formData.productInterest}
-                      onChange={e => setFormData({ ...formData, productInterest: e.target.value })}
-                      className="w-full px-3.5 py-2.5 bg-white border border-[#E9E9E9] rounded-[6px] text-xs text-[#252525] focus:outline-none focus:border-[#B5122A]"
-                    >
-                      <option>Smartphones & Flagships</option>
-                      <option>Huawei Mate 70 RS Ultimate Design</option>
-                      <option>Apple iPhone 15 Pro Max</option>
-                      <option>Samsung Galaxy S24 Ultra</option>
-                      <option>MacBooks & OLED Laptops</option>
-                      <option>Audiophile Headphones & Marshall Speakers</option>
-                      <option>Smartwatches & GaN Fast Chargers</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-[#666666] block mb-1">
-                      Message / Special Request
-                    </label>
-                    <textarea
-                      rows={3}
-                      placeholder="Specify color variant, storage, or estimated visit timing..."
-                      value={formData.message}
-                      onChange={e => setFormData({ ...formData, message: e.target.value })}
-                      className="w-full px-3.5 py-2.5 bg-white border border-[#E9E9E9] rounded-[6px] text-xs text-[#252525] placeholder-[#858585] focus:outline-none focus:border-[#B5122A]"
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="w-full btn-primary py-3.5 text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2"
-                  >
-                    <Send className="w-3.5 h-3.5" /> Submit Showroom Inquiry
-                  </button>
-                </form>
-              )}
-
-              <div className="pt-2 border-t border-[#E9E9E9] text-[11px] text-[#666666] flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-[#B5122A] flex-shrink-0" />
-                <span>Authorized retail warranty & factory sealed inventory guaranteed.</span>
-              </div>
+              <InquiryForm
+                defaultType="demo_request"
+                sourcePage="/contact"
+                submitLabel="Submit Showroom Inquiry"
+              />
             </div>
           </div>
 

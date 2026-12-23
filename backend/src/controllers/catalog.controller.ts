@@ -8,6 +8,12 @@ export async function getProducts(req: Request, res: Response): Promise<void> {
   sendSuccess(res, result);
 }
 
+export async function getSearchSuggestions(req: Request, res: Response): Promise<void> {
+  const q = typeof req.query.q === 'string' ? req.query.q : '';
+  const result = await catalogService.getSearchSuggestions(q);
+  sendSuccess(res, result);
+}
+
 export async function getProductBySlug(req: Request, res: Response): Promise<void> {
   const result = await catalogService.getProductBySlug(req.params.slug, false);
   sendSuccess(res, result);

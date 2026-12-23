@@ -3,6 +3,7 @@ import { Sparkles, Save, RotateCcw, Sliders, HelpCircle, Cpu } from 'lucide-reac
 import toast from 'react-hot-toast';
 import { apiRequest } from '@/lib/api';
 import { useAdminSessionStore } from '@/store/adminSessionStore';
+import { subscribeRealtimeInvalidation } from '@/store/syncEngine';
 
 type StepKey = 'budget' | 'useCase' | 'camera' | 'gaming' | 'battery';
 
@@ -73,26 +74,36 @@ export default function RecommendationsTab() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    void apiRequest<AdminRecommendationConfigResponse>('/admin/recommendations/config')
-      .then((res) => {
-        if (!active) return;
-        setWeights(res.data.weights);
-        setQuestions(res.data.questions);
-        setMaxResults(res.data.maxResults);
-        setMlTimeoutMs(res.data.mlTimeoutMs);
-        setMlConfigured(res.data.mlConfigured);
-      })
-      .catch((err) => {
-        if (active) {
-          toast.error(err instanceof Error ? err.message : 'Unable to load recommendation config');
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    const loadConfig = (showLoader = true) => {
+      if (showLoader) setLoading(true);
+      void apiRequest<AdminRecommendationConfigResponse>('/admin/recommendations/config')
+        .then((res) => {
+          if (!active) return;
+          setWeights(res.data.weights);
+          setQuestions(res.data.questions);
+          setMaxResults(res.data.maxResults);
+          setMlTimeoutMs(res.data.mlTimeoutMs);
+          setMlConfigured(res.data.mlConfigured);
+        })
+        .catch((err) => {
+          if (active) {
+            toast.error(err instanceof Error ? err.message : 'Unable to load recommendation config');
+          }
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    };
+
+    loadConfig(true);
+    const unsub = subscribeRealtimeInvalidation((event) => {
+      if (event.domain === 'recommendations') {
+        loadConfig(false);
+      }
+    });
     return () => {
       active = false;
+      unsub();
     };
   }, []);
 

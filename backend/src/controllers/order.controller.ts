@@ -1,7 +1,9 @@
+import crypto from 'crypto';
 import { Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth';
 import * as invoiceService from '../services/invoice.service';
 import * as orderService from '../services/order.service';
+import * as paymentService from '../services/payment.service';
 import { sendSuccess } from '../utils/apiResponse';
 
 export async function requestConfirmationOtp(
@@ -54,6 +56,42 @@ export async function createOrder(req: AuthenticatedRequest, res: Response): Pro
   sendSuccess(res, result, 201, 'Order created successfully');
 }
 
+export async function createDirectOnlineOrder(
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> {
+  const result = await orderService.createDirectOnlineOrder(req.body, req.user!);
+  let razorpay: Awaited<ReturnType<typeof paymentService.createRazorpayOrder>> | null = null;
+
+  if (result.order.status === 'pending_payment') {
+    try {
+      razorpay = await paymentService.createRazorpayOrder({
+        orderId: result.order.id,
+        user: req.user!,
+      });
+    } catch (err) {
+      if (!result.reused || !result.order.razorpayOrderId) {
+        const message =
+          err instanceof Error ? err.message : 'Failed to initialize Razorpay order';
+        await orderService.rollbackFailedRazorpayOrderInit(result.order.id, message).catch(() => {});
+      }
+      throw err;
+    }
+  }
+
+  sendSuccess(
+    res,
+    {
+      ...result,
+      razorpay,
+    },
+    result.reused ? 200 : 201,
+    result.reused
+      ? 'Resumed existing pending order for Razorpay payment'
+      : 'Order initialized for Razorpay payment'
+  );
+}
+
 export async function getMyOrders(req: AuthenticatedRequest, res: Response): Promise<void> {
   const orders = await orderService.listCustomerOrders(req.user!.id);
   sendSuccess(res, { orders });
@@ -65,10 +103,16 @@ export async function getOrderById(req: AuthenticatedRequest, res: Response): Pr
 }
 
 export async function getOrderInvoice(req: AuthenticatedRequest, res: Response): Promise<void> {
+  const scriptNonce = crypto.randomBytes(16).toString('base64');
   const html = await invoiceService.generateOrderInvoiceHtml({
     orderId: req.params.id,
     user: req.user,
+    scriptNonce,
   });
+  res.setHeader(
+    'Content-Security-Policy',
+    `default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: https:; script-src 'nonce-${scriptNonce}'`
+  );
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.status(200).send(html);
 }
@@ -109,6 +153,7 @@ export async function updateAdminOrderStatus(
     orderId: req.params.id,
     status: req.body.status,
     note: req.body.note,
+    cancellationReason: req.body.cancellationReason,
     actor: req.user!,
   });
   sendSuccess(res, { order }, 200, `Order updated to ${order.status}`);
@@ -129,10 +174,16 @@ export async function getAdminOrderPackingSlip(
   req: AuthenticatedRequest,
   res: Response
 ): Promise<void> {
+  const scriptNonce = crypto.randomBytes(16).toString('base64');
   const html = await invoiceService.generateOrderPackingSlipHtml({
     orderId: req.params.id,
     user: req.user!,
+    scriptNonce,
   });
+  res.setHeader(
+    'Content-Security-Policy',
+    `default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: https:; script-src 'nonce-${scriptNonce}'`
+  );
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.status(200).send(html);
 }

@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import mongoose from 'mongoose';
+import multer from 'multer';
 import { ZodError } from 'zod';
 import { env } from '../config/env';
 import { AppError, ErrorDetail } from '../utils/appError';
@@ -59,6 +60,13 @@ export function errorHandler(
 
   if (err instanceof SyntaxError && 'status' in err && (err as { status?: number }).status === 400) {
     return sendError(res, 400, 'INVALID_JSON', 'Malformed JSON request payload');
+  }
+
+  if (err instanceof multer.MulterError) {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return sendError(res, 413, 'FILE_TOO_LARGE', 'Uploaded image exceeds the 5 MB limit');
+    }
+    return sendError(res, 400, 'UPLOAD_ERROR', err.message);
   }
 
   if (err instanceof Error && err.message === 'CORS_ORIGIN_DENIED') {

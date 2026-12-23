@@ -91,11 +91,30 @@ export default function HomePage() {
     showroom: true,
   };
 
-  const brandNames = ['All', ...brandsList.filter((b) => b.isActive).map((b) => b.name).slice(0, 7)];
+  const availablePhoneBrands = new Set(
+    allSmartphones.map((p) => p.brand.toLowerCase())
+  );
+  const brandNames = [
+    'All',
+    ...brandsList
+      .filter((b) => b.isActive && availablePhoneBrands.has(b.name.toLowerCase()))
+      .map((b) => b.name)
+      .slice(0, 7),
+  ];
 
-  const filteredPhones = selectedBrandFilter === 'All'
-    ? (featuredProducts.length > 0 ? featuredProducts : allSmartphones)
-    : allSmartphones.filter((p) => p.brand.toLowerCase() === selectedBrandFilter.toLowerCase());
+  const baseShowcasePhones =
+    featuredProducts.filter((p) => p.category === 'smartphones').length > 0
+      ? featuredProducts.filter((p) => p.category === 'smartphones')
+      : allSmartphones;
+
+  const filteredPhones =
+    selectedBrandFilter === 'All'
+      ? baseShowcasePhones.length > 0
+        ? baseShowcasePhones
+        : featuredProducts
+      : allSmartphones.filter(
+          (p) => p.brand.toLowerCase() === selectedBrandFilter.toLowerCase()
+        );
 
   const visibleCategories = categories.filter((c) => c.isVisible).slice(0, 5);
 
@@ -183,17 +202,17 @@ export default function HomePage() {
             <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-12 gap-4">
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#B5122A] mb-2">
-                  {siteContent?.newLaunchesHeading?.label || 'New Arrivals'}
+                  {siteContent?.newLaunchesHeading?.label || 'Newly Launched'}
                 </p>
                 <h2 className="font-heading text-3xl sm:text-5xl font-black text-[#252525] tracking-tight">
-                  {siteContent?.newLaunchesHeading?.title || 'New Flagship Launches'}
+                  {siteContent?.newLaunchesHeading?.title || 'Newly Launched Models'}
                 </h2>
               </div>
               <Link
-                to="/products?filter=new"
+                to="/category/smartphones?filter=new"
                 className="text-sm font-bold text-[#B5122A] hover:text-[#8F1024] inline-flex items-center gap-1.5"
               >
-                All New Launches <ChevronRight className="w-4 h-4" />
+                All Newly Launched <ChevronRight className="w-4 h-4" />
               </Link>
             </div>
 
@@ -279,11 +298,37 @@ export default function HomePage() {
             <div className="flex flex-col lg:flex-row lg:items-end justify-between mb-12 gap-6">
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#B5122A] mb-2">
-                  {siteContent?.featuredHeading?.label || 'Smartphone Collection'}
+                  {siteContent?.featuredHeading?.label || 'Flagship Collection'}
                 </p>
                 <h2 className="font-heading text-3xl sm:text-5xl font-black text-[#252525] tracking-tight">
-                  {siteContent?.featuredHeading?.title || 'Flagship Devices'}
+                  {siteContent?.featuredHeading?.title || 'Flagship Models'}
                 </h2>
+                <div className="flex flex-wrap items-center gap-2 mt-4">
+                  <Link
+                    to="/category/smartphones?filter=featured"
+                    className="px-3 py-1 rounded-full bg-[#FFF1F2] text-[#B5122A] text-xs font-bold border border-[#B5122A]/20 hover:bg-[#B5122A] hover:text-white transition-colors"
+                  >
+                    Flagship Models
+                  </Link>
+                  <Link
+                    to="/category/smartphones?filter=bestseller"
+                    className="px-3 py-1 rounded-full bg-[#F7F7F7] text-[#252525] text-xs font-bold border border-[#E9E9E9] hover:border-[#B5122A] hover:text-[#B5122A] transition-colors"
+                  >
+                    Most Selling Models
+                  </Link>
+                  <Link
+                    to="/category/smartphones?filter=new"
+                    className="px-3 py-1 rounded-full bg-[#F7F7F7] text-[#252525] text-xs font-bold border border-[#E9E9E9] hover:border-[#B5122A] hover:text-[#B5122A] transition-colors"
+                  >
+                    Newly Launched Models
+                  </Link>
+                  <Link
+                    to="/category/smartphones?filter=premium"
+                    className="px-3 py-1 rounded-full bg-[#F7F7F7] text-[#252525] text-xs font-bold border border-[#E9E9E9] hover:border-[#B5122A] hover:text-[#B5122A] transition-colors"
+                  >
+                    Premium Models
+                  </Link>
+                </div>
               </div>
 
               {/* Clean Underlined Tab Filter */}
@@ -309,11 +354,26 @@ export default function HomePage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-              {filteredPhones.slice(0, 8).map((product) => (
-                <ProductCard key={product.id} product={product} theme="light" />
-              ))}
-            </div>
+            {filteredPhones.length === 0 ? (
+              <div className="text-center py-14 rounded-[14px] bg-[#F7F7F7] border border-[#E9E9E9]">
+                <p className="text-sm text-[#666666]">
+                  No smartphones found for {selectedBrandFilter}.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSelectedBrandFilter('All')}
+                  className="mt-3 btn-primary text-xs font-bold cursor-pointer"
+                >
+                  Show All Brands
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+                {filteredPhones.slice(0, 8).map((product) => (
+                  <ProductCard key={product.id} product={product} theme="light" />
+                ))}
+              </div>
+            )}
           </div>
         </section>
       )}
@@ -403,17 +463,17 @@ export default function HomePage() {
             <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-12 gap-4">
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#B5122A] mb-2">
-                  Client Favourites
+                  In High Demand
                 </p>
                 <h2 className="font-heading text-3xl sm:text-5xl font-black text-[#252525] tracking-tight">
-                  {siteContent?.bestsellersHeading?.title || 'Best Sellers at Saitronics'}
+                  {siteContent?.bestsellersHeading?.title || 'Most Selling Models'}
                 </h2>
               </div>
               <Link
-                to="/products"
+                to="/products?filter=bestseller"
                 className="text-sm font-bold text-[#B5122A] hover:text-[#8F1024] inline-flex items-center gap-1.5"
               >
-                View Full Catalog <ChevronRight className="w-4 h-4" />
+                All Most Selling <ChevronRight className="w-4 h-4" />
               </Link>
             </div>
 
@@ -441,12 +501,13 @@ export default function HomePage() {
                 Answer 5 quick questions on budget, camera optics, gaming power, and battery endurance. We score only verified in-stock hardware with transparent reasons.
               </p>
             </div>
-            <Link
-              to="/help-me-choose"
-              className="btn-primary px-6 py-3.5 text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 shrink-0"
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('saitronics:open-advisor'))}
+              className="btn-primary px-6 py-3.5 text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer"
             >
-              Launch Help Me Choose <ArrowRight className="w-4 h-4" />
-            </Link>
+              Ask AI Device Advisor <ArrowRight className="w-4 h-4" />
+            </button>
           </div>
         </div>
       </section>

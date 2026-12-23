@@ -73,6 +73,7 @@ export interface Product {
   newLaunchDate?: string;
   isFeatured?: boolean;
   isBestSeller?: boolean;
+  isPremium?: boolean;
   isPremiumAudio?: boolean;
   showInHero?: boolean;
   heroSlideOrder?: number;
@@ -154,7 +155,7 @@ export interface Order {
   shipping: number;
   grandTotal: number;
   status: OrderStatus;
-  paymentMethod: 'cod' | 'pay_at_store' | 'upi' | 'card' | 'netbanking' | 'wallet';
+  paymentMethod: 'online' | 'cod' | 'pay_at_store' | 'upi' | 'card' | 'netbanking' | 'wallet';
   paymentStatus?: 'pending' | 'paid' | 'failed' | 'refunded';
   paymentMethodDetail?: string;
   razorpayOrderId?: string;
@@ -275,7 +276,27 @@ export interface FeaturedCollection {
   isVisible: boolean;
 }
 
+export interface NavbarChildItem {
+  id: string;
+  label: string;
+  href: string;
+  desc?: string;
+  categorySlug?: string;
+}
+
+export interface NavbarItem {
+  id: string;
+  label: string;
+  href: string;
+  kind: 'link' | 'category';
+  categorySlug?: string;
+  isVisible: boolean;
+  order: number;
+  children?: NavbarChildItem[];
+}
+
 export interface SiteContent {
+  navbar?: NavbarItem[];
   announcementBar: {
     text: string;
     link?: string;

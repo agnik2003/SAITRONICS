@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { memo, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { HeroSlide } from '@/types';
 import { HeroTiltState } from '@/hooks/useHeroTilt';
@@ -16,7 +16,7 @@ interface HeroStage3DProps {
 const EASE_OUT_EXPO = [0.22, 1, 0.36, 1] as const;
 const EASE_IN_EXPO = [0.55, 0, 0.1, 1] as const;
 
-export default function HeroStage3D({
+function HeroStage3D({
   slide,
   slideIndex,
   tilt,
@@ -91,7 +91,7 @@ export default function HeroStage3D({
                 background:
                   'radial-gradient(ellipse 56% 54% at 50% 50%, rgba(135, 16, 35, 0.13) 0%, rgba(154, 22, 42, 0.065) 34%, rgba(175, 30, 52, 0.02) 58%, transparent 78%)',
                 transform: `translate3d(${-tilt.parallaxX * 0.35}px, ${-tilt.parallaxY * 0.35}px, -110px)`,
-                willChange: 'transform',
+                willChange: tilt.reducedMotion ? 'auto' : 'transform',
               }}
             />
 
@@ -131,7 +131,7 @@ export default function HeroStage3D({
               style={{
                 transformStyle: 'preserve-3d',
                 transform: `rotateX(${tilt.tiltX * 0.65}deg) rotateY(${tilt.tiltY * 0.65}deg) translate3d(${tilt.parallaxX * 0.5}px, ${tilt.parallaxY * 0.5}px, 20px)`,
-                willChange: 'transform',
+                willChange: tilt.reducedMotion ? 'auto' : 'transform',
               }}
             >
               <AnimatePresence initial={false}>
@@ -169,6 +169,8 @@ export default function HeroStage3D({
                     <img
                       src={currentImageUrl}
                       alt={slide.subtitle || slide.title}
+                      decoding="async"
+                      fetchPriority={slideIndex === 0 ? 'high' : 'auto'}
                       className="absolute inset-0 w-full h-full object-contain p-2 sm:p-4 select-none pointer-events-none"
                       onError={() => setImageError(true)}
                     />
@@ -210,3 +212,5 @@ export default function HeroStage3D({
     </div>
   );
 }
+
+export default memo(HeroStage3D);

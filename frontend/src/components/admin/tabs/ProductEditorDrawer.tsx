@@ -8,10 +8,13 @@ import {
 import { Product, ProductImage, ProductVariant, ColorVariant } from '@/types';
 import { useProductStore } from '@/store/productStore';
 import { useTaxonomyStore } from '@/store/taxonomyStore';
+import { findMatchingCategory } from '@/utils/category';
+import MediaPickerModal from '../MediaPickerModal';
 import toast from 'react-hot-toast';
 
 interface ProductEditorDrawerProps {
   product: Product | null; // null if creating a new product
+  defaultCategory?: string;
   isOpen: boolean;
   onClose: () => void;
   onSaved: (savedProduct: Product) => Promise<void> | void;
@@ -19,6 +22,7 @@ interface ProductEditorDrawerProps {
 
 export default function ProductEditorDrawer({
   product,
+  defaultCategory,
   isOpen,
   onClose,
   onSaved,
@@ -61,6 +65,7 @@ export default function ProductEditorDrawer({
   const [urlAlt, setUrlAlt] = useState('');
   const [urlPreviewSuccess, setUrlPreviewSuccess] = useState<boolean | null>(null);
   const [isCompressing, setIsCompressing] = useState(false);
+  const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
 
   // Specs & Highlights
   const [specs, setSpecs] = useState<{ key: string; value: string }[]>([]);
@@ -72,6 +77,7 @@ export default function ProductEditorDrawer({
   const [newLaunchDate, setNewLaunchDate] = useState('');
   const [isFeatured, setIsFeatured] = useState(false);
   const [isBestSeller, setIsBestSeller] = useState(false);
+  const [isPremium, setIsPremium] = useState(false);
   const [isPremiumAudio, setIsPremiumAudio] = useState(false);
   const [showInHero, setShowInHero] = useState(false);
   const [heroSlideOrder, setHeroSlideOrder] = useState<number | undefined>(undefined);
@@ -92,7 +98,8 @@ export default function ProductEditorDrawer({
       setName(product.name || '');
       setSlug(product.slug || '');
       setBrand(product.brand || '');
-      setCategory(product.category || (categories[0]?.slug || 'smartphones'));
+      const matchedCat = findMatchingCategory(categories, product.category || '');
+      setCategory(matchedCat ? matchedCat.slug : product.category || (categories[0]?.slug || 'smartphones'));
       setSubCategory(product.subCategory || '');
       setShortDescription(product.shortDescription || '');
       setDescription(product.description || '');
@@ -114,6 +121,7 @@ export default function ProductEditorDrawer({
       setNewLaunchDate(product.newLaunchDate || '');
       setIsFeatured(!!product.isFeatured);
       setIsBestSeller(!!product.isBestSeller);
+      setIsPremium(!!product.isPremium);
       setIsPremiumAudio(!!product.isPremiumAudio);
       setShowInHero(!!product.showInHero);
       setHeroSlideOrder(product.heroSlideOrder);
@@ -127,7 +135,10 @@ export default function ProductEditorDrawer({
       setName('');
       setSlug('');
       setBrand(brands[0]?.name || 'Apple');
-      setCategory(categories[0]?.slug || 'smartphones');
+      const matchedDefault = defaultCategory
+        ? findMatchingCategory(categories, defaultCategory)
+        : undefined;
+      setCategory(matchedDefault?.slug || defaultCategory || categories[0]?.slug || 'smartphones');
       setSubCategory('Flagship');
       setShortDescription('');
       setDescription('');
@@ -169,6 +180,7 @@ export default function ProductEditorDrawer({
       setNewLaunchDate(new Date().toISOString().split('T')[0]);
       setIsFeatured(true);
       setIsBestSeller(false);
+      setIsPremium(false);
       setIsPremiumAudio(false);
       setShowInHero(false);
       setCollection('flagship');
@@ -177,7 +189,9 @@ export default function ProductEditorDrawer({
     }
     setErrors({});
     setIsDirty(false);
-  }, [product, isOpen, categories, brands]);
+  }, [product, defaultCategory, isOpen]);
+
+  const isSmartphoneCategory = /smartphone|iphone|android-phone/i.test(category);
 
   // Auto-generate slug when name changes (if slug wasn't manually customized or is empty)
   const handleNameChange = (val: string) => {
@@ -224,42 +238,55 @@ export default function ProductEditorDrawer({
     toast.success('Image added to gallery');
   };
 
-  // Upload image to backend (Cloudinary when configured, local test store otherwise)
+  // Upload image(s) to backend `uploads/products` folder (or Cloudinary when configured)
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
 
     const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
-    if (!allowedTypes.includes(file.type)) {
-      toast.error('Only JPEG, PNG, and WebP images are allowed.');
-      e.target.value = '';
-      return;
+    const validFiles: File[] = [];
+    for (const file of files) {
+      if (!allowedTypes.includes(file.type)) {
+        toast.error(`${file.name}: Only JPEG, PNG, and WebP images are allowed.`);
+        continue;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        toast.error(`${file.name}: Exceeds the 5 MB upload limit.`);
+        continue;
+      }
+      validFiles.push(file);
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Image exceeds the 5 MB upload limit.');
+    if (validFiles.length === 0) {
       e.target.value = '';
       return;
     }
 
     setIsCompressing(true);
     try {
-      const uploaded = await uploadImage(file);
-      const newImg: ProductImage = {
-        id: `img-${Date.now()}`,
-        url: uploaded.url,
-        publicId: uploaded.publicId,
-        alt: file.name.replace(/\.[^/.]+$/, ''),
-        angle: 'front',
-        isPrimary: images.length === 0,
-      };
+      const uploadedItems: ProductImage[] = [];
+      let usedCloud = false;
 
-      setImages((prev) => [...prev, newImg]);
+      for (let i = 0; i < validFiles.length; i += 1) {
+        const file = validFiles[i];
+        const uploaded = await uploadImage(file, 'products');
+        if (uploaded.mode === 'cloudinary') usedCloud = true;
+        uploadedItems.push({
+          id: `img-${Date.now()}-${i}`,
+          url: uploaded.url,
+          publicId: uploaded.publicId,
+          alt: file.name.replace(/\.[^/.]+$/, ''),
+          angle: 'front',
+          isPrimary: images.length === 0 && i === 0,
+        });
+      }
+
+      setImages((prev) => [...prev, ...uploadedItems]);
       setIsDirty(true);
       toast.success(
-        uploaded.mode === 'cloudinary'
-          ? 'Image uploaded to Cloudinary.'
-          : 'Image uploaded to local test storage.'
+        usedCloud
+          ? `${uploadedItems.length} image(s) uploaded to Cloudinary.`
+          : `${uploadedItems.length} image(s) saved to uploads/products.`
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Image upload failed');
@@ -358,11 +385,15 @@ export default function ProductEditorDrawer({
       newErrors.images = 'At least 1 verified device image is required before publishing.';
     }
 
+    if (isSmartphoneCategory && !isFeatured && !isBestSeller && !isNewLaunch && !isPremium) {
+      newErrors.smartphoneTier = 'Select at least one Smartphone display section (Flagship, Most Selling, Newly Launched, or Premium).';
+    }
+
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
       toast.error('Please resolve configuration validation errors.');
       // Auto switch to tab with error
-      if (newErrors.name || newErrors.slug) setActiveTab('basics');
+      if (newErrors.name || newErrors.slug || newErrors.smartphoneTier) setActiveTab('basics');
       else if (newErrors.price || newErrors.originalPrice) setActiveTab('pricing');
       else if (newErrors.images) setActiveTab('images');
       return;
@@ -392,8 +423,8 @@ export default function ProductEditorDrawer({
       lowStockThreshold,
       status,
       taxNote,
-      shortDescription: shortDescription.trim() || `${name} flagship hardware.`,
-      description: description.trim() || shortDescription.trim(),
+      shortDescription: shortDescription.trim() || `${name.trim()} flagship hardware.`,
+      description: description.trim() || shortDescription.trim() || `${name.trim()} showroom edition.`,
       features: highlights,
       highlights,
       specifications: specsRecord,
@@ -401,11 +432,18 @@ export default function ProductEditorDrawer({
       colorVariants,
       variants,
       storageVariants: variants.map((v) => v.name),
-      badge: isNewLaunch ? 'new' : isBestSeller ? 'bestseller' : undefined,
+      badge: isNewLaunch
+        ? 'new'
+        : isBestSeller
+        ? 'bestseller'
+        : product?.badge === 'sale' || product?.badge === 'hot'
+        ? product.badge
+        : undefined,
       isNewLaunch,
       newLaunchDate: isNewLaunch ? newLaunchDate || new Date().toISOString().split('T')[0] : undefined,
       isFeatured,
       isBestSeller,
+      isPremium,
       isPremiumAudio,
       showInHero,
       heroSlideOrder,
@@ -617,6 +655,11 @@ export default function ProductEditorDrawer({
                     {categories.map((c) => (
                       <option key={c.id} value={c.slug} className="bg-white text-[#252525]">{c.name}</option>
                     ))}
+                    {category && !categories.some((c) => c.slug.toLowerCase() === category.toLowerCase()) && (
+                      <option value={category} className="bg-white text-[#252525]">
+                        {category}
+                      </option>
+                    )}
                   </select>
                 </div>
 
@@ -638,6 +681,88 @@ export default function ProductEditorDrawer({
                   </select>
                 </div>
               </div>
+
+              {isSmartphoneCategory && (
+                <div className="p-4 rounded-[10px] bg-white border border-[#B5122A]/25 space-y-3">
+                  <div>
+                    <span className="block text-[11px] font-bold text-[#B5122A] uppercase tracking-[0.08em]">
+                      Smartphone Display Section(s) *
+                    </span>
+                    <p className="text-[11px] text-[#666666] mt-0.5">
+                      Choose which section(s) under Smartphones this device will appear in (you can select one or multiple and edit anytime).
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    {[
+                      {
+                        key: 'featured',
+                        label: 'Flagship Models',
+                        desc: 'Smartphones → Flagship',
+                        checked: isFeatured,
+                        toggle: () => setIsFeatured((v) => !v),
+                      },
+                      {
+                        key: 'bestseller',
+                        label: 'Most Selling Models',
+                        desc: 'Smartphones → Most Selling',
+                        checked: isBestSeller,
+                        toggle: () => setIsBestSeller((v) => !v),
+                      },
+                      {
+                        key: 'new',
+                        label: 'Newly Launched Models',
+                        desc: 'Smartphones → Newly Launched',
+                        checked: isNewLaunch,
+                        toggle: () => setIsNewLaunch((v) => !v),
+                      },
+                      {
+                        key: 'premium',
+                        label: 'Premium Models',
+                        desc: 'Smartphones → Premium',
+                        checked: isPremium,
+                        toggle: () => setIsPremium((v) => !v),
+                      },
+                    ].map((tier) => (
+                      <button
+                        key={tier.key}
+                        type="button"
+                        onClick={() => {
+                          tier.toggle();
+                          setIsDirty(true);
+                          setErrors((prev) => {
+                            const copy = { ...prev };
+                            delete copy.smartphoneTier;
+                            return copy;
+                          });
+                        }}
+                        className={`text-left p-3 rounded-[8px] border transition-all cursor-pointer ${
+                          tier.checked
+                            ? 'bg-[#FFF1F2] border-[#B5122A] text-[#B5122A] ring-1 ring-[#B5122A]/20'
+                            : 'bg-[#FAFAFA] border-[#E9E9E9] text-[#252525] hover:border-[#B5122A]/40'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold">{tier.label}</span>
+                          <span
+                            className={`w-4 h-4 rounded flex items-center justify-center border ${
+                              tier.checked
+                                ? 'bg-[#B5122A] border-[#B5122A] text-white'
+                                : 'bg-white border-[#D0D0D0]'
+                            }`}
+                          >
+                            {tier.checked && <Check className="w-3 h-3" />}
+                          </span>
+                        </div>
+                        <span className="text-[10px] text-[#666666] block mt-1">{tier.desc}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {errors.smartphoneTier && (
+                    <p className="text-[11px] font-semibold text-[#C62828]">{errors.smartphoneTier}</p>
+                  )}
+                </div>
+              )}
 
               <div>
                 <label className="block text-[11px] font-semibold text-[#666666] uppercase tracking-[0.08em] mb-1.5">
@@ -715,9 +840,9 @@ export default function ProductEditorDrawer({
                   <label className="block text-[11px] font-semibold text-[#666666] uppercase tracking-[0.08em] mb-1.5">
                     Calculated Discount
                   </label>
-                  <div className="w-full bg-emerald-500/10 border border-emerald-500/20 rounded-lg px-4 py-2.5 text-sm text-emerald-400 font-bold flex items-center justify-between">
+                  <div className="w-full bg-emerald-500/10 border border-emerald-500/20 rounded-lg px-4 py-2.5 text-sm text-emerald-700 font-bold flex items-center justify-between">
                     <span>{discountPercent > 0 ? `${discountPercent}% OFF MRP` : 'No Discount'}</span>
-                    {discountPercent > 0 && <span className="text-[10px] uppercase font-mono tracking-wider text-emerald-400/70">Automatic</span>}
+                    {discountPercent > 0 && <span className="text-[10px] uppercase font-mono tracking-wider text-emerald-700/80">Automatic</span>}
                   </div>
                 </div>
               </div>
@@ -1022,17 +1147,26 @@ export default function ProductEditorDrawer({
 
                 {/* Server Image Upload */}
                 <div className="pt-2 border-t border-[#E9E9E9] flex items-center justify-between flex-wrap gap-3">
-                  <div>
+                  <div className="flex flex-wrap items-center gap-2">
                     <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-[#F7F7F7] border border-[#E9E9E9] text-xs font-semibold text-[#252525] cursor-pointer transition-colors">
                       <Upload className="w-3.5 h-3.5 text-[#B5122A]" />
-                      <span>{isCompressing ? 'Uploading Image...' : 'Upload Device Image'}</span>
+                      <span>{isCompressing ? 'Uploading Image...' : 'Upload Device Photos'}</span>
                       <input
                         type="file"
+                        multiple
                         accept="image/jpeg,image/png,image/webp"
                         onChange={handleFileUpload}
                         className="hidden"
                       />
                     </label>
+                    <button
+                      type="button"
+                      onClick={() => setMediaPickerOpen(true)}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-[#FFF1F2] border border-[#E9E9E9] hover:border-[#B5122A] text-xs font-semibold text-[#252525] hover:text-[#B5122A] cursor-pointer transition-colors"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      <span>Choose from uploads/</span>
+                    </button>
                   </div>
                   <div className="text-[11px] text-[#858585]">
                     JPEG, PNG or WebP &bull; Max 5 MB
@@ -1236,8 +1370,8 @@ export default function ProductEditorDrawer({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <label className="p-4 rounded-xl bg-white border border-[#E9E9E9] hover:border-[#B5122A]/40 flex items-center justify-between cursor-pointer transition-colors">
                   <div>
-                    <span className="text-xs font-bold text-[#252525] block">New Launch Flag</span>
-                    <span className="text-[11px] text-[#666666]">Displays in the New Launches section</span>
+                    <span className="text-xs font-bold text-[#252525] block">Newly Launched Model</span>
+                    <span className="text-[11px] text-[#666666]">Displays under Newly Launched Models</span>
                   </div>
                   <input
                     type="checkbox"
@@ -1252,24 +1386,8 @@ export default function ProductEditorDrawer({
 
                 <label className="p-4 rounded-xl bg-white border border-[#E9E9E9] hover:border-[#B5122A]/40 flex items-center justify-between cursor-pointer transition-colors">
                   <div>
-                    <span className="text-xs font-bold text-[#252525] block">Hero Banner Presentation</span>
-                    <span className="text-[11px] text-[#666666]">Available for hero slide spotlight</span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={showInHero}
-                    onChange={(e) => {
-                      setShowInHero(e.target.checked);
-                      setIsDirty(true);
-                    }}
-                    className="w-4 h-4 accent-[#B5122A] cursor-pointer"
-                  />
-                </label>
-
-                <label className="p-4 rounded-xl bg-white border border-[#E9E9E9] hover:border-[#B5122A]/40 flex items-center justify-between cursor-pointer transition-colors">
-                  <div>
-                    <span className="text-xs font-bold text-[#252525] block">Featured Device</span>
-                    <span className="text-[11px] text-[#666666]">Pinned on catalog recommendations</span>
+                    <span className="text-xs font-bold text-[#252525] block">Flagship Model</span>
+                    <span className="text-[11px] text-[#666666]">Displays under Flagship Models</span>
                   </div>
                   <input
                     type="checkbox"
@@ -1284,14 +1402,46 @@ export default function ProductEditorDrawer({
 
                 <label className="p-4 rounded-xl bg-white border border-[#E9E9E9] hover:border-[#B5122A]/40 flex items-center justify-between cursor-pointer transition-colors">
                   <div>
-                    <span className="text-xs font-bold text-[#252525] block">Best Seller Badge</span>
-                    <span className="text-[11px] text-[#666666]">Shows luxury bestseller badge</span>
+                    <span className="text-xs font-bold text-[#252525] block">Most Selling Model</span>
+                    <span className="text-[11px] text-[#666666]">Displays under Most Selling Models</span>
                   </div>
                   <input
                     type="checkbox"
                     checked={isBestSeller}
                     onChange={(e) => {
                       setIsBestSeller(e.target.checked);
+                      setIsDirty(true);
+                    }}
+                    className="w-4 h-4 accent-[#B5122A] cursor-pointer"
+                  />
+                </label>
+
+                <label className="p-4 rounded-xl bg-white border border-[#E9E9E9] hover:border-[#B5122A]/40 flex items-center justify-between cursor-pointer transition-colors">
+                  <div>
+                    <span className="text-xs font-bold text-[#252525] block">Premium Model</span>
+                    <span className="text-[11px] text-[#666666]">Displays under Premium Models (along with ₹90k+ devices)</span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={isPremium}
+                    onChange={(e) => {
+                      setIsPremium(e.target.checked);
+                      setIsDirty(true);
+                    }}
+                    className="w-4 h-4 accent-[#B5122A] cursor-pointer"
+                  />
+                </label>
+
+                <label className="p-4 rounded-xl bg-white border border-[#E9E9E9] hover:border-[#B5122A]/40 flex items-center justify-between cursor-pointer transition-colors sm:col-span-2">
+                  <div>
+                    <span className="text-xs font-bold text-[#252525] block">Hero Banner Presentation</span>
+                    <span className="text-[11px] text-[#666666]">Available for hero slide spotlight</span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={showInHero}
+                    onChange={(e) => {
+                      setShowInHero(e.target.checked);
                       setIsDirty(true);
                     }}
                     className="w-4 h-4 accent-[#B5122A] cursor-pointer"
@@ -1416,7 +1566,7 @@ export default function ProductEditorDrawer({
                         </span>
                       )}
                     </div>
-                    <span className="text-[10px] text-emerald-400 font-semibold">
+                    <span className="text-[10px] text-emerald-700 font-semibold">
                       {stockCount > 0 ? `${stockCount} in stock` : 'Out of Stock'}
                     </span>
                   </div>
@@ -1426,6 +1576,27 @@ export default function ProductEditorDrawer({
           )}
         </div>
       </div>
+
+      <MediaPickerModal
+        isOpen={mediaPickerOpen}
+        onClose={() => setMediaPickerOpen(false)}
+        defaultFolder="products"
+        onSelect={(url, publicId) => {
+          setImages((prev) => [
+            ...prev,
+            {
+              id: `img-${Date.now()}`,
+              url,
+              publicId,
+              alt: name || publicId.split('/').pop() || 'Product photo',
+              angle: urlAngle,
+              isPrimary: prev.length === 0,
+            },
+          ]);
+          setIsDirty(true);
+          toast.success('Added image from uploads folder');
+        }}
+      />
     </div>
   );
 }

@@ -1,39 +1,53 @@
-import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  Award,
+  BatteryCharging,
+  Camera,
   Check,
+  Cpu,
   GitCompare,
   Plus,
+  Search,
   Share2,
   ShoppingBag,
   Sparkles,
   Star,
   Trash2,
+  TrendingUp,
   X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Product } from '@/types';
-import { useProductStore } from '@/store/productStore';
+import { CompareMlInsights, useProductStore } from '@/store/productStore';
 import { useCompareStore } from '@/store/compareStore';
 import { useCartStore } from '@/store/cartStore';
+import { useAuthStore } from '@/store/authStore';
 import { FALLBACK_PRODUCT_IMAGE } from '@/data/productImages';
 
 export default function ComparePage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const { slugs: storeSlugs, addSlug, removeSlug, clearCompare } = useCompareStore();
   const compareProductsApi = useProductStore((state) => state.compareProducts);
-  const storeProducts = useProductStore((state) => state.products);
   const fetchProducts = useProductStore((state) => state.fetchProducts);
   const addItem = useCartStore((state) => state.addItem);
+  const authUser = useAuthStore((state) => state.user);
+  const setPendingAction = useAuthStore((state) => state.setPendingAction);
 
   const [comparedProducts, setComparedProducts] = useState<Product[]>([]);
   const [specKeys, setSpecKeys] = useState<string[]>([]);
   const [differingSpecKeys, setDifferingSpecKeys] = useState<string[]>([]);
+  const [mlInsights, setMlInsights] = useState<CompareMlInsights | null>(null);
   const [showOnlyDifferences, setShowOnlyDifferences] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [pickerSlug, setPickerSlug] = useState('');
+  const [pickerQuery, setPickerQuery] = useState('');
+  const [pickerResults, setPickerResults] = useState<Product[]>([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerLoading, setPickerLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const pickerRef = useRef<HTMLDivElement>(null);
 
   const urlSlugsParam = searchParams.get('slugs') || '';
   const activeSlugs = urlSlugsParam
@@ -47,10 +61,41 @@ export default function ComparePage() {
   const activeSlugsKey = activeSlugs.join(',');
 
   useEffect(() => {
-    if (storeProducts.length === 0) {
-      void fetchProducts({ limit: 50 }).catch(() => {});
-    }
-  }, [storeProducts.length, fetchProducts]);
+    const handleOutside = (event: MouseEvent) => {
+      if (pickerRef.current && !pickerRef.current.contains(event.target as Node)) {
+        setPickerOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPickerLoading(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetchProducts(
+          {
+            search: pickerQuery.trim() || undefined,
+            limit: 12,
+          },
+          { replaceStore: false }
+        );
+        if (!cancelled) {
+          setPickerResults(res.products);
+        }
+      } catch {
+        if (!cancelled) setPickerResults([]);
+      } finally {
+        if (!cancelled) setPickerLoading(false);
+      }
+    }, 160);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [pickerQuery, fetchProducts]);
 
   useEffect(() => {
     if (!urlSlugsParam && storeSlugs.length > 0) {
@@ -66,6 +111,7 @@ export default function ComparePage() {
         setComparedProducts([]);
         setSpecKeys([]);
         setDifferingSpecKeys([]);
+        setMlInsights(null);
         return;
       }
       setLoading(true);
@@ -75,6 +121,7 @@ export default function ComparePage() {
         setComparedProducts(res.products);
         setSpecKeys(res.specKeys);
         setDifferingSpecKeys(res.differingSpecKeys);
+        setMlInsights(res.mlInsights || null);
       } catch (err) {
         if (active) {
           toast.error(err instanceof Error ? err.message : 'Could not load comparison');
@@ -99,9 +146,9 @@ export default function ComparePage() {
     }
   };
 
-  const handleAddDevice = () => {
-    if (!pickerSlug) return;
-    if (activeSlugs.includes(pickerSlug)) {
+  const handleSelectDevice = (slug: string, name?: string) => {
+    const normalized = slug.toLowerCase();
+    if (activeSlugs.includes(normalized)) {
       toast('Device is already in comparison');
       return;
     }
@@ -109,10 +156,10 @@ export default function ComparePage() {
       toast.error('Maximum 4 devices can be compared side by side');
       return;
     }
-    const candidate = storeProducts.find((p) => p.slug === pickerSlug);
-    addSlug(pickerSlug, candidate?.name);
-    updateSlugs([...activeSlugs, pickerSlug]);
-    setPickerSlug('');
+    addSlug(normalized, name);
+    updateSlugs([...activeSlugs, normalized]);
+    setPickerQuery('');
+    setPickerOpen(false);
   };
 
   const handleRemoveDevice = (slug: string) => {
@@ -141,7 +188,7 @@ export default function ComparePage() {
     ? specKeys.filter((k) => differingSpecKeys.includes(k))
     : specKeys;
 
-  const availableOptions = storeProducts.filter(
+  const availableOptions = pickerResults.filter(
     (p) => p.status !== 'draft' && p.status !== 'archived' && !activeSlugs.includes(p.slug.toLowerCase())
   );
 
@@ -209,29 +256,163 @@ export default function ComparePage() {
           </div>
         </div>
 
-        {/* Add device selector */}
+        {/* Live searchable device picker (scales to 500+ products) */}
         {activeSlugs.length < 4 && (
-          <div className="mt-6 bg-[#F8F8F8] border border-[#E9E9E9] rounded-[12px] p-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-            <select
-              value={pickerSlug}
-              onChange={(e) => setPickerSlug(e.target.value)}
-              className="flex-1 bg-white border border-[#E5E5E5] rounded-[8px] px-3.5 py-2.5 text-sm font-semibold text-[#252525] focus:outline-none focus:border-[#B5122A]"
-            >
-              <option value="">Select a device to add to comparison...</option>
-              {availableOptions.map((p) => (
-                <option key={p.id} value={p.slug}>
-                  {p.brand} — {p.name} (₹{p.price.toLocaleString('en-IN')})
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={handleAddDevice}
-              disabled={!pickerSlug}
-              className="px-5 py-2.5 rounded-[8px] bg-[#252525] hover:bg-[#B5122A] disabled:opacity-40 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <Plus className="w-4 h-4" /> Add to Compare
-            </button>
+          <div ref={pickerRef} className="mt-6 relative">
+            <div className="bg-[#F8F8F8] border border-[#E9E9E9] rounded-[12px] p-3 sm:p-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-[#858585] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={pickerQuery}
+                  onFocus={() => setPickerOpen(true)}
+                  onChange={(e) => {
+                    setPickerQuery(e.target.value);
+                    setPickerOpen(true);
+                  }}
+                  placeholder="Search across all devices by model, brand, or budget (e.g. iphone 15, camera under 50k)..."
+                  className="w-full bg-white border border-[#E5E5E5] rounded-[8px] pl-10 pr-4 py-2.5 text-sm font-medium text-[#252525] focus:outline-none focus:border-[#B5122A]"
+                />
+              </div>
+              {availableOptions[0] && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectDevice(availableOptions[0].slug, availableOptions[0].name)}
+                  className="px-5 py-2.5 rounded-[8px] bg-[#252525] hover:bg-[#B5122A] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                >
+                  <Plus className="w-4 h-4" /> Add Top Match
+                </button>
+              )}
+            </div>
+
+            {pickerOpen && (
+              <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-white border border-[#E5E5E5] rounded-[12px] shadow-xl max-h-80 overflow-y-auto divide-y divide-[#F3F3F3]">
+                {pickerLoading ? (
+                  <div className="p-4 text-xs text-[#777777] font-medium">Searching catalog...</div>
+                ) : availableOptions.length === 0 ? (
+                  <div className="p-4 text-xs text-[#777777] font-medium">
+                    No matching devices found. Try searching by brand or price range.
+                  </div>
+                ) : (
+                  availableOptions.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleSelectDevice(item.slug, item.name)}
+                      className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#FFF5F6] transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <img
+                          src={item.images?.[0]?.url || FALLBACK_PRODUCT_IMAGE}
+                          alt={item.name}
+                          className="w-10 h-10 object-contain rounded-[6px] bg-[#F7F7F7] p-1 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-[#858585]">
+                            {item.brand}
+                          </p>
+                          <p className="text-sm font-bold text-[#252525] truncate">{item.name}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <span className="text-sm font-extrabold text-[#B5122A] tabular-nums">
+                          ₹{item.price.toLocaleString('en-IN')}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-[6px] bg-[#252525] text-white">
+                          <Plus className="w-3.5 h-3.5" /> Compare
+                        </span>
+                      </div>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ML Smart Comparison Verdict Card */}
+        {!loading && comparedProducts.length >= 2 && mlInsights && mlInsights.summary && (
+          <div className="mt-6 rounded-[14px] border border-[#F1D5D9] bg-gradient-to-br from-[#FFF9FA] to-white p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-[#B5122A]">
+                <Sparkles className="w-3.5 h-3.5" />
+                {mlInsights.engine === 'ml-service' ? 'Smart ML Verdict' : 'Smart Hardware Verdict'}
+              </span>
+              <span className="text-[11px] font-semibold text-[#777777]">
+                Based on live specs, optics, battery & pricing
+              </span>
+            </div>
+            <p className="text-sm sm:text-base font-bold text-[#252525] leading-relaxed">
+              {mlInsights.summary}
+            </p>
+
+            <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+              {mlInsights.winners.overall && (
+                <div className="rounded-[10px] border border-[#ECECEC] bg-white p-3">
+                  <p className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#B5122A]">
+                    <Award className="w-3 h-3" /> Overall Pick
+                  </p>
+                  <p className="text-xs font-extrabold text-[#252525] mt-1 truncate">
+                    {mlInsights.winners.overall.name}
+                  </p>
+                  <p className="text-[11px] text-[#666666] mt-0.5 truncate">
+                    {mlInsights.winners.overall.detail}
+                  </p>
+                </div>
+              )}
+              {mlInsights.winners.value && (
+                <div className="rounded-[10px] border border-[#ECECEC] bg-white p-3">
+                  <p className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                    <TrendingUp className="w-3 h-3" /> Best Value
+                  </p>
+                  <p className="text-xs font-extrabold text-[#252525] mt-1 truncate">
+                    {mlInsights.winners.value.name}
+                  </p>
+                  <p className="text-[11px] text-[#666666] mt-0.5 truncate">
+                    {mlInsights.winners.value.detail}
+                  </p>
+                </div>
+              )}
+              {mlInsights.winners.camera && (
+                <div className="rounded-[10px] border border-[#ECECEC] bg-white p-3">
+                  <p className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#252525]">
+                    <Camera className="w-3 h-3" /> Best Camera
+                  </p>
+                  <p className="text-xs font-extrabold text-[#252525] mt-1 truncate">
+                    {mlInsights.winners.camera.name}
+                  </p>
+                  <p className="text-[11px] text-[#666666] mt-0.5 truncate">
+                    {mlInsights.winners.camera.detail}
+                  </p>
+                </div>
+              )}
+              {mlInsights.winners.battery && (
+                <div className="rounded-[10px] border border-[#ECECEC] bg-white p-3">
+                  <p className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#252525]">
+                    <BatteryCharging className="w-3 h-3" /> Best Battery
+                  </p>
+                  <p className="text-xs font-extrabold text-[#252525] mt-1 truncate">
+                    {mlInsights.winners.battery.name}
+                  </p>
+                  <p className="text-[11px] text-[#666666] mt-0.5 truncate">
+                    {mlInsights.winners.battery.detail}
+                  </p>
+                </div>
+              )}
+              {mlInsights.winners.performance && (
+                <div className="rounded-[10px] border border-[#ECECEC] bg-white p-3">
+                  <p className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#252525]">
+                    <Cpu className="w-3 h-3" /> Top Speed
+                  </p>
+                  <p className="text-xs font-extrabold text-[#252525] mt-1 truncate">
+                    {mlInsights.winners.performance.name}
+                  </p>
+                  <p className="text-[11px] text-[#666666] mt-0.5 truncate">
+                    {mlInsights.winners.performance.detail}
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -292,6 +473,12 @@ export default function ComparePage() {
                         <p className="text-[11px] font-bold uppercase tracking-widest text-[#858585]">
                           {product.brand}
                         </p>
+                        {mlInsights?.verdicts.find((v) => v.slug === product.slug)?.badge && (
+                          <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-[5px] bg-[#FFF2F4] border border-[#F3CBD1] text-[10px] font-extrabold text-[#B5122A]">
+                            <Sparkles className="w-2.5 h-2.5" />
+                            {mlInsights.verdicts.find((v) => v.slug === product.slug)?.badge}
+                          </span>
+                        )}
                         <Link
                           to={`/products/${product.slug}`}
                           className="font-heading font-extrabold text-base text-[#252525] hover:text-[#B5122A] transition-colors line-clamp-2 block mt-0.5"
@@ -328,6 +515,17 @@ export default function ComparePage() {
                           type="button"
                           disabled={!available}
                           onClick={() => {
+                            if (!authUser) {
+                              setPendingAction({
+                                type: 'add_to_cart',
+                                product,
+                                quantity: 1,
+                                returnTo: '/compare',
+                              });
+                              toast.error('Please sign in to add items to your cart');
+                              navigate('/login', { state: { from: '/compare' } });
+                              return;
+                            }
                             if (addItem(product)) {
                               toast.success(`${product.name} added to bag`);
                             }
@@ -389,6 +587,84 @@ export default function ComparePage() {
             </table>
           </div>
         )}
+
+        {/* ML Similar Alternatives across full catalog */}
+        {!loading &&
+          comparedProducts.length > 0 &&
+          mlInsights &&
+          mlInsights.similarAlternatives.length > 0 && (
+            <section className="mt-10 pt-8 border-t border-[#E9E9E9]">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#B5122A]">
+                    Comparable Alternatives
+                  </span>
+                  <h2 className="font-heading text-xl font-black text-[#252525]">
+                    Similar Devices Worth Considering
+                  </h2>
+                </div>
+                <span className="text-xs text-[#666666]">
+                  Matched by specs, category & price similarity
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {mlInsights.similarAlternatives.map((alt) => (
+                  <div
+                    key={alt.slug}
+                    className="rounded-[12px] border border-[#EAEAEA] bg-white p-4 flex flex-col justify-between gap-3 hover:border-[#B5122A]/40 transition-colors"
+                  >
+                    <div className="flex items-start gap-3">
+                      <img
+                        src={alt.image || FALLBACK_PRODUCT_IMAGE}
+                        alt={alt.name}
+                        className="w-14 h-14 object-contain rounded-[8px] bg-[#F7F7F7] p-1.5 shrink-0"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).src = FALLBACK_PRODUCT_IMAGE;
+                        }}
+                      />
+                      <div className="min-w-0">
+                        <span className="inline-block text-[10px] font-bold text-[#B5122A] bg-[#FFF2F4] px-2 py-0.5 rounded-full">
+                          {alt.similarityScore}% Similar
+                        </span>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#858585] mt-1">
+                          {alt.brand}
+                        </p>
+                        <Link
+                          to={`/products/${alt.slug}`}
+                          className="text-sm font-extrabold text-[#252525] hover:text-[#B5122A] line-clamp-2 block"
+                        >
+                          {alt.name}
+                        </Link>
+                        <p className="text-sm font-black text-[#252525] mt-1 tabular-nums">
+                          ₹{Number(alt.price || 0).toLocaleString('en-IN')}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-1">
+                      {activeSlugs.length < 4 ? (
+                        <button
+                          type="button"
+                          onClick={() => handleSelectDevice(alt.slug, alt.name)}
+                          className="flex-1 py-2 px-3 rounded-[8px] bg-[#252525] hover:bg-[#B5122A] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Add to Compare
+                        </button>
+                      ) : (
+                        <Link
+                          to={`/products/${alt.slug}`}
+                          className="flex-1 py-2 px-3 rounded-[8px] border border-[#E5E5E5] hover:border-[#B5122A] text-xs font-bold text-[#252525] text-center"
+                        >
+                          View Device
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
       </div>
     </div>
   );

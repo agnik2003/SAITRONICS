@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { AuthUser } from '@/types';
 import { apiRequest } from '@/lib/api';
 import { useAdminSessionStore } from '@/store/adminSessionStore';
+import { subscribeRealtimeInvalidation } from '@/store/syncEngine';
 
 export default function StaffTab() {
   const currentUser = useAdminSessionStore((state) => state.user);
@@ -31,6 +32,11 @@ export default function StaffTab() {
 
   useEffect(() => {
     void loadStaff();
+    return subscribeRealtimeInvalidation((event) => {
+      if (event.domain === 'staff') {
+        void loadStaff();
+      }
+    });
   }, [loadStaff]);
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -173,8 +179,78 @@ export default function StaffTab() {
         </div>
       </form>
 
-      {/* Staff Directory Table */}
-      <div className="rounded-[10px] bg-white border border-[#E9E9E9] overflow-hidden">
+      {/* Mobile Staff Cards (< 768px) */}
+      <div className="space-y-3 md:hidden">
+        {isLoading ? (
+          <div className="p-8 text-center text-sm text-[#666666] bg-white rounded-[10px] border border-[#E9E9E9]">
+            Loading staff directory...
+          </div>
+        ) : staff.length === 0 ? (
+          <div className="p-8 text-center text-sm text-[#666666] bg-white rounded-[10px] border border-[#E9E9E9]">
+            No staff accounts found.
+          </div>
+        ) : (
+          staff.map((member) => {
+            const isSelf = member.id === currentUser?.id;
+            const isOwner = member.role === 'owner';
+            return (
+              <div key={member.id} className="p-4 rounded-[10px] bg-white border border-[#E9E9E9] space-y-2.5 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-bold text-sm text-[#252525] truncate">
+                      {member.name} {isSelf && <span className="text-xs text-[#B5122A]">(You)</span>}
+                    </p>
+                    <p className="text-xs text-[#666666] break-all">{member.email}</p>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-[5px] text-[10px] font-bold uppercase border shrink-0 ${
+                      member.isActive
+                        ? 'bg-[#E8F5EC] text-[#198754] border-[#198754]/20'
+                        : 'bg-[#FDECEC] text-[#C62828] border-[#C62828]/20'
+                    }`}
+                  >
+                    {member.isActive ? 'Active' : 'Disabled'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#F1F1F1]">
+                  {isOwner ? (
+                    <span className="px-2.5 py-1 rounded-[5px] text-[10px] font-bold uppercase bg-[#FFF1F2] text-[#B5122A] border border-[#B5122A]/20">
+                      Owner
+                    </span>
+                  ) : (
+                    <select
+                      value={member.role}
+                      onChange={(e) =>
+                        void handleRoleChange(member, e.target.value as 'manager' | 'order_staff')
+                      }
+                      className="px-3 py-1.5 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] text-xs font-bold text-[#252525]"
+                    >
+                      <option value="order_staff">Order Staff</option>
+                      <option value="manager">Manager</option>
+                    </select>
+                  )}
+                  {!isOwner && !isSelf && (
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleActive(member)}
+                      className={`px-3.5 py-1.5 rounded-[6px] text-xs font-bold border cursor-pointer ${
+                        member.isActive
+                          ? 'bg-[#FDECEC] text-[#C62828] border-[#C62828]/20'
+                          : 'bg-[#E8F5EC] text-[#198754] border-[#198754]/20'
+                      }`}
+                    >
+                      {member.isActive ? 'Disable' : 'Enable'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Staff Directory Table (>= 768px) */}
+      <div className="hidden md:block rounded-[10px] bg-white border border-[#E9E9E9] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>

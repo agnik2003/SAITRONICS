@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, RotateCcw, ShieldCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import SaitronicsLogo from '@/components/ui/SaitronicsLogo';
+import { ButtonSpinner } from '@/components/ui/Loading';
 import { completeAuthenticatedRedirect } from '@/lib/authRedirect';
 import { OtpChallengeResponse, useAuthStore } from '@/store/authStore';
 
@@ -200,7 +201,11 @@ export default function RegisterPage() {
               disabled={isLoading}
               className="w-full btn-primary py-3.5 text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 mt-4 disabled:opacity-50"
             >
-              {isLoading ? 'Sending Verification OTP...' : (
+              {isLoading ? (
+                <>
+                  <ButtonSpinner /> Sending Verification OTP...
+                </>
+              ) : (
                 <>
                   Continue &amp; Verify Email <ArrowRight className="w-4 h-4" />
                 </>
@@ -241,7 +246,11 @@ export default function RegisterPage() {
               disabled={isLoading || otp.length !== 6}
               className="w-full btn-primary py-3.5 text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 disabled:opacity-50"
             >
-              {isLoading ? 'Activating Account...' : (
+              {isLoading ? (
+                <>
+                  <ButtonSpinner /> Activating Account...
+                </>
+              ) : (
                 <>
                   Verify &amp; Activate Account <ArrowRight className="w-4 h-4" />
                 </>

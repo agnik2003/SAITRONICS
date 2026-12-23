@@ -15,6 +15,7 @@ export default function CartPage() {
   const [couponInput, setCouponInput] = useState('');
   const [appliedCode, setAppliedCode] = useState<string | undefined>(undefined);
   const [serverQuote, setServerQuote] = useState<ServerCartQuote | null>(null);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
   const [quoting, setQuoting] = useState(false);
 
   const fallbackSubtotal = total();
@@ -27,6 +28,7 @@ export default function CartPage() {
 
     let active = true;
     setQuoting(true);
+    setQuoteError(null);
     quoteCart({
       items: items.map((i) => ({
         productId: i.product.id,
@@ -41,8 +43,11 @@ export default function CartPage() {
       .then((q) => {
         if (active) setServerQuote(q);
       })
-      .catch(() => {
-        if (active) setServerQuote(null);
+      .catch((err) => {
+        if (active) {
+          setServerQuote(null);
+          setQuoteError(err instanceof Error ? err.message : 'Unable to refresh live cart totals');
+        }
       })
       .finally(() => {
         if (active) setQuoting(false);
@@ -119,8 +124,18 @@ export default function CartPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           {/* LEFT: Item List */}
           <div className="lg:col-span-8 space-y-4">
+            {quoteError && (
+              <div className="p-3.5 rounded-[8px] bg-[#FDECEC] border border-[#C62828]/25 text-xs font-semibold text-[#C62828]">
+                {quoteError}
+              </div>
+            )}
             {items.map((item) => {
-              const quoteLine = serverQuote?.items.find((qi) => qi.productId === item.product.id);
+              const quoteLine = serverQuote?.items.find(
+                (qi) =>
+                  qi.productId === item.product.id &&
+                  (!item.variantId || !qi.variantId || qi.variantId === item.variantId) &&
+                  (!item.selectedStorage || !qi.selectedStorage || qi.selectedStorage === item.selectedStorage)
+              );
               const unitPrice = quoteLine?.unitPrice ?? item.product.price;
               const maxStock = quoteLine?.availableStock ?? item.product.stockCount;
 

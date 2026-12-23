@@ -1,51 +1,59 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   ShoppingCart, Heart, Search, Menu, User,
-  ChevronDown, Package, X, GitCompare
+  ChevronDown, Package, X, GitCompare, Sparkles, ArrowRight, Layers, ShieldAlert
 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { useCartStore } from '@/store/cartStore';
 import { useWishlistStore } from '@/store/wishlistStore';
 import { useCompareStore } from '@/store/compareStore';
 import { useSiteContentStore } from '@/store/siteContentStore';
 import { useAuthStore } from '@/store/authStore';
+import { useTaxonomyStore } from '@/store/taxonomyStore';
+import { SearchSuggestionsResponse, useProductStore } from '@/store/productStore';
+import { findMatchingCategory } from '@/utils/category';
+import { checkSearchGuardrail } from '@/utils/searchGuardrail';
+import { NavbarItem } from '@/types';
 import SaitronicsLogo from '@/components/ui/SaitronicsLogo';
 import MobileMenu from './MobileMenu';
 
-const navigationLinks = [
-  { name: 'Home', href: '/' },
+const fallbackNavbarItems: NavbarItem[] = [
+  { id: 'nav-home', label: 'Home', href: '/', kind: 'link', isVisible: true, order: 1, children: [] },
   {
-    name: 'Smartphones',
+    id: 'nav-smartphones',
+    label: 'Smartphones',
     href: '/category/smartphones',
+    kind: 'category',
+    categorySlug: 'smartphones',
+    isVisible: true,
+    order: 2,
     children: [
-      { name: 'All Flagships', href: '/category/smartphones', desc: 'Browse all verified smartphones' },
-      { name: 'Apple iPhones', href: '/category/iphones', desc: 'iPhone 15 Pro Max & Pro series' },
-      { name: 'Android Flagships', href: '/category/android-phones', desc: 'Snapdragon 8 Gen 3 & 200MP' },
-      { name: 'Huawei Ultimate Design', href: '/products/huawei-mate-70-rs', desc: 'Master Octagonal Ceramic' },
-      { name: 'Samsung Galaxy', href: '/products/samsung-galaxy-s24-ultra', desc: 'Titanium & Built-in S-Pen' },
-    ]
+      { id: 'nav-sub-1', label: 'Flagship Models', href: '/category/smartphones?filter=featured', desc: 'Benchmark devices engineered for peak performance', categorySlug: 'smartphones' },
+      { id: 'nav-sub-2', label: 'Most Selling Models', href: '/category/smartphones?filter=bestseller', desc: 'Top-rated showroom favourites in high demand', categorySlug: 'smartphones' },
+      { id: 'nav-sub-3', label: 'Newly Launched Models', href: '/category/smartphones?filter=new', desc: 'Latest global releases now in stock', categorySlug: 'smartphones' },
+      { id: 'nav-sub-4', label: 'Premium Models', href: '/category/smartphones?filter=premium', desc: 'Ultra-luxury titanium, ceramic & pro-grade editions', categorySlug: 'smartphones' },
+    ],
   },
-  { name: 'Laptops', href: '/category/laptops' },
-  { name: 'Audio', href: '/category/audio' },
-  { name: 'Accessories', href: '/category/accessories' },
-  { name: 'All Products', href: '/products' },
-  { name: 'Help Me Choose', href: '/help-me-choose' },
-  { name: 'Compare', href: '/compare' },
-  { name: 'Contact', href: '/contact' },
+  { id: 'nav-laptops', label: 'Laptops', href: '/category/laptops', kind: 'category', categorySlug: 'laptops', isVisible: true, order: 3, children: [] },
+  { id: 'nav-audio', label: 'Audio', href: '/category/audio', kind: 'category', categorySlug: 'audio', isVisible: true, order: 4, children: [] },
+  { id: 'nav-products', label: 'All Products', href: '/products', kind: 'link', isVisible: true, order: 5, children: [] },
+  { id: 'nav-compare', label: 'Compare', href: '/compare', kind: 'link', isVisible: true, order: 6, children: [] },
+  { id: 'nav-contact', label: 'Contact', href: '/contact', kind: 'link', isVisible: true, order: 7, children: [] },
 ];
 
 const popularSearches = [
   'iPhone 15 Pro Max',
-  'Huawei Mate 70 RS',
+  'Phone under 50k',
   'Galaxy S24 Ultra',
+  'Laptop under 2 lakh',
   'Sony WH-1000XM5',
-  'MacBook Pro 14',
   'AirPods Pro 2',
 ];
 
 export default function Header() {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const siteContent = useSiteContentStore((state) => state.content);
 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -55,8 +63,12 @@ export default function Header() {
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [suggestionsData, setSuggestionsData] = useState<SearchSuggestionsResponse | null>(null);
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
+
+  const fetchSearchSuggestions = useProductStore((state) => state.fetchSearchSuggestions);
 
   const closeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
@@ -66,6 +78,68 @@ export default function Header() {
   const wishlistCount = useWishlistStore(state => state.items.length);
   const compareCount = useCompareStore(state => state.slugs.length);
   const authUser = useAuthStore((state) => state.user);
+  const categories = useTaxonomyStore((state) => state.categories);
+
+  const navigationLinks = useMemo(() => {
+    const rawItems =
+      siteContent?.navbar && siteContent.navbar.length > 0
+        ? siteContent.navbar
+        : fallbackNavbarItems;
+    const hasTaxonomyLoaded = categories.length > 0;
+    const visibleCategories = categories.filter((c) => c.isVisible !== false);
+
+    const resolved: Array<{
+      name: string;
+      href: string;
+      children?: Array<{ name: string; href: string; desc?: string }>;
+    }> = [];
+
+    const sorted = [...rawItems].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    for (const item of sorted) {
+      if (item.isVisible === false) continue;
+
+      let href = item.href;
+      if (item.kind === 'category') {
+        const [baseHref, queryPart] = item.href.split('?');
+        const targetSlug = item.categorySlug || baseHref.replace('/category/', '');
+        if (hasTaxonomyLoaded) {
+          const matched = findMatchingCategory(visibleCategories, targetSlug);
+          if (!matched) continue;
+          href = `/category/${matched.slug}${queryPart ? `?${queryPart}` : ''}`;
+        }
+      }
+
+      const resolvedChildren = (item.children || [])
+        .map((child) => {
+          const [cBaseHref, cQueryPart] = child.href.split('?');
+          const isCatChild = Boolean(child.categorySlug) || cBaseHref.startsWith('/category/');
+          if (isCatChild && hasTaxonomyLoaded) {
+            const cSlug = child.categorySlug || cBaseHref.replace('/category/', '');
+            const matchedChild = findMatchingCategory(visibleCategories, cSlug);
+            if (!matchedChild) return null;
+            return {
+              name: child.label,
+              href: `/category/${matchedChild.slug}${cQueryPart ? `?${cQueryPart}` : ''}`,
+              desc: child.desc,
+            };
+          }
+          return {
+            name: child.label,
+            href: child.href,
+            desc: child.desc,
+          };
+        })
+        .filter((c): c is NonNullable<typeof c> => Boolean(c));
+
+      resolved.push({
+        name: item.label,
+        href,
+        ...(resolvedChildren.length > 0 ? { children: resolvedChildren } : {}),
+      });
+    }
+
+    return resolved;
+  }, [siteContent?.navbar, categories]);
 
   // Smart Headroom Navbar: Hides smoothly on scroll down, reveals on scroll up
   useEffect(() => {
@@ -110,6 +184,47 @@ export default function Header() {
   }, [isSearchOpen]);
 
   useEffect(() => {
+    if (!isSearchOpen) return;
+    const trimmed = searchQuery.trim();
+    if (trimmed) {
+      const guard = checkSearchGuardrail(trimmed);
+      if (!guard.allowed) {
+        setSuggestionsLoading(false);
+        setSuggestionsData({
+          suggestions: [],
+          categories: [],
+          products: [],
+          totalMatches: 0,
+          blocked: true,
+          blockReason: guard.reason,
+          parsedIntent: null,
+        });
+        return;
+      }
+    }
+
+    let active = true;
+    const timer = window.setTimeout(() => {
+      setSuggestionsLoading(true);
+      void fetchSearchSuggestions(searchQuery)
+        .then((res) => {
+          if (active) setSuggestionsData(res);
+        })
+        .catch(() => {
+          if (active) setSuggestionsData(null);
+        })
+        .finally(() => {
+          if (active) setSuggestionsLoading(false);
+        });
+    }, trimmed ? 140 : 0);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [isSearchOpen, searchQuery, fetchSearchSuggestions]);
+
+  useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (searchContainerRef.current && !searchContainerRef.current.contains(e.target as Node)) {
         setIsSearchOpen(false);
@@ -140,12 +255,32 @@ export default function Header() {
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!searchQuery.trim()) return;
+    const trimmed = searchQuery.trim();
+    if (!trimmed) return;
+    const guard = checkSearchGuardrail(trimmed);
+    if (!guard.allowed) {
+      toast.error(guard.reason || 'Search blocked by content guardrail');
+      setSuggestionsData({
+        suggestions: [],
+        categories: [],
+        products: [],
+        totalMatches: 0,
+        blocked: true,
+        blockReason: guard.reason,
+        parsedIntent: null,
+      });
+      return;
+    }
     setIsSearchOpen(false);
-    navigate(`/products?search=${encodeURIComponent(searchQuery.trim())}`);
+    navigate(`/products?search=${encodeURIComponent(trimmed)}`);
   };
 
   const handleQuickSearch = (term: string) => {
+    const guard = checkSearchGuardrail(term);
+    if (!guard.allowed) {
+      toast.error(guard.reason || 'Search blocked by content guardrail');
+      return;
+    }
     setSearchQuery(term);
     setIsSearchOpen(false);
     navigate(`/products?search=${encodeURIComponent(term)}`);
@@ -232,22 +367,35 @@ export default function Header() {
                       onMouseLeave={handleMouseLeave}
                     >
                       <div className="bg-white border border-[#E9E9E9] rounded-[10px] shadow-[0_16px_40px_rgba(0,0,0,0.08)] p-2">
-                        {item.children.map((sub) => (
-                          <Link
-                            key={sub.name}
-                            to={sub.href}
-                            onClick={() => setActiveDropdown(null)}
-                            className="flex flex-col px-3.5 py-2.5 rounded-[8px] text-xs font-medium text-[#666666] hover:text-[#B5122A] hover:bg-[#FFF1F2]/60 transition-all group/sub"
-                          >
-                            <span className="font-bold text-[#252525] group-hover/sub:text-[#B5122A] flex items-center justify-between">
-                              {sub.name}
-                              <span className="opacity-0 group-hover/sub:opacity-100 transition-opacity">→</span>
-                            </span>
-                            {sub.desc && (
-                              <span className="text-[11px] text-[#858585] mt-0.5">{sub.desc}</span>
-                            )}
-                          </Link>
-                        ))}
+                        {item.children.map((sub) => {
+                          const isChildActive = `${pathname}${search}` === sub.href;
+                          return (
+                            <Link
+                              key={sub.name}
+                              to={sub.href}
+                              onClick={() => setActiveDropdown(null)}
+                              className={`flex flex-col px-3.5 py-2.5 rounded-[8px] text-xs font-medium transition-all group/sub ${
+                                isChildActive
+                                  ? 'bg-[#FFF1F2] text-[#B5122A]'
+                                  : 'text-[#666666] hover:text-[#B5122A] hover:bg-[#FFF1F2]/60'
+                              }`}
+                            >
+                              <span
+                                className={`font-bold flex items-center justify-between ${
+                                  isChildActive
+                                    ? 'text-[#B5122A]'
+                                    : 'text-[#252525] group-hover/sub:text-[#B5122A]'
+                                }`}
+                              >
+                                {sub.name}
+                                <span className={`transition-opacity ${isChildActive ? 'opacity-100' : 'opacity-0 group-hover/sub:opacity-100'}`}>→</span>
+                              </span>
+                              {sub.desc && (
+                                <span className="text-[11px] text-[#858585] mt-0.5">{sub.desc}</span>
+                              )}
+                            </Link>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -385,21 +533,34 @@ export default function Header() {
           </div>
         </div>
 
-        {/* Clean Expandable Search Bar Overlay */}
+        {/* Amazon-Style Expandable Smart Search Overlay */}
         {isSearchOpen && (
-          <div className="border-t border-[#E9E9E9] bg-[#FAFAFA] py-5 px-4 animate-in fade-in slide-in-from-top-1 duration-150">
-            <div className="container-custom max-w-3xl">
+          <div className="border-t border-[#E9E9E9] bg-[#FAFAFA] py-5 px-4 animate-in fade-in slide-in-from-top-1 duration-150 shadow-[0_20px_50px_rgba(0,0,0,0.08)]">
+            <div className="container-custom max-w-4xl">
               <form onSubmit={handleSearchSubmit} className="flex items-center gap-3">
                 <div className="relative flex-1">
                   <Search className="w-4 h-4 text-[#858585] absolute left-4 top-1/2 -translate-y-1/2" />
                   <input
                     ref={searchInputRef}
                     type="text"
-                    placeholder="Search smartphones, laptops, headphones..."
+                    placeholder="Search iPhone, phone under 50k, laptop, Samsung..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-11 pr-4 py-3 bg-white border border-[#E9E9E9] focus:border-[#B5122A] rounded-[8px] text-sm font-medium text-[#252525] placeholder-[#858585] focus:outline-none"
+                    className="w-full pl-11 pr-10 py-3 bg-white border border-[#E9E9E9] focus:border-[#B5122A] rounded-[8px] text-sm font-medium text-[#252525] placeholder-[#858585] focus:outline-none"
                   />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        searchInputRef.current?.focus();
+                      }}
+                      aria-label="Clear search text"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#858585] hover:text-[#252525] cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
                 <button
                   type="submit"
@@ -409,9 +570,174 @@ export default function Header() {
                 </button>
               </form>
 
+              {/* Live Autocomplete & Smart Suggestions */}
+              {suggestionsData?.blocked ? (
+                <div className="mt-3 px-4 py-3.5 bg-[#FFF1F2] border border-[#B5122A]/30 rounded-[12px] flex items-start gap-3">
+                  <ShieldAlert className="w-4 h-4 text-[#B5122A] shrink-0 mt-0.5" />
+                  <div className="text-xs">
+                    <p className="font-bold text-[#B5122A]">Search Blocked by Guardrail</p>
+                    <p className="text-[#666666] mt-0.5">
+                      {suggestionsData.blockReason ||
+                        'Please keep searches respectful and focused on smartphones, laptops, audio, and electronics.'}
+                    </p>
+                  </div>
+                </div>
+              ) : suggestionsData && (
+                <div className="mt-3 bg-white border border-[#E9E9E9] rounded-[12px] overflow-hidden shadow-sm">
+                  {suggestionsData.didYouMean &&
+                    searchQuery.trim() &&
+                    suggestionsData.didYouMean.toLowerCase() !== searchQuery.trim().toLowerCase() && (
+                      <div className="px-4 py-2.5 bg-[#FFF8F8] border-b border-[#EEEEEE] flex flex-wrap items-center gap-2 text-xs">
+                        <span className="text-[#666666]">Showing smart matches. Did you mean:</span>
+                        <button
+                          type="button"
+                          onClick={() => handleQuickSearch(suggestionsData.didYouMean!)}
+                          className="font-bold text-[#B5122A] hover:underline cursor-pointer"
+                        >
+                          &ldquo;{suggestionsData.didYouMean}&rdquo;
+                        </button>
+                      </div>
+                    )}
+
+                  <div className="grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-[#EEEEEE]">
+                    {/* Left: Smart Query & Category Suggestions */}
+                    <div className="md:col-span-5 p-2 space-y-1">
+                      <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#858585]">
+                        {searchQuery.trim() ? 'Smart Suggestions' : 'Popular Searches'}
+                      </p>
+
+                      {suggestionsData.suggestions.length === 0 ? (
+                        <p className="px-3 py-3 text-xs text-[#858585]">
+                          {suggestionsLoading ? 'Searching catalog...' : 'No suggestions found'}
+                        </p>
+                      ) : (
+                        suggestionsData.suggestions.map((sug, idx) => (
+                          <Link
+                            key={`${sug.label}-${idx}`}
+                            to={sug.href}
+                            onClick={() => setIsSearchOpen(false)}
+                            className="flex items-center justify-between gap-2 px-3 py-2 rounded-[8px] hover:bg-[#FFF1F2]/70 transition-colors group"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              {sug.kind === 'intent' ? (
+                                <Sparkles className="w-3.5 h-3.5 text-[#B5122A] shrink-0" />
+                              ) : (
+                                <Search className="w-3.5 h-3.5 text-[#858585] shrink-0" />
+                              )}
+                              <div className="min-w-0">
+                                <span className="text-xs font-bold text-[#252525] group-hover:text-[#B5122A] block truncate">
+                                  {sug.label}
+                                </span>
+                                {sug.sublabel && (
+                                  <span className="text-[10px] text-[#858585] block truncate">
+                                    {sug.sublabel}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <ArrowRight className="w-3.5 h-3.5 text-[#B5122A] opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                          </Link>
+                        ))
+                      )}
+
+                      {suggestionsData.categories.length > 0 && (
+                        <div className="pt-2 mt-1 border-t border-[#EEEEEE]">
+                          <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#858585]">
+                            Categories
+                          </p>
+                          <div className="flex flex-wrap gap-1.5 px-2 pb-1">
+                            {suggestionsData.categories.map((cat) => (
+                              <Link
+                                key={cat.id}
+                                to={`/category/${cat.slug}`}
+                                onClick={() => setIsSearchOpen(false)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F7F7F7] hover:bg-[#FFF1F2] text-[11px] font-bold text-[#252525] hover:text-[#B5122A] border border-[#E9E9E9]"
+                              >
+                                <Layers className="w-3 h-3 text-[#B5122A]" />
+                                {cat.name}
+                              </Link>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Right: Live Matching Devices */}
+                    <div className="md:col-span-7 p-2 flex flex-col justify-between">
+                      <div>
+                        <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#858585]">
+                          {searchQuery.trim() ? 'Matching Devices' : 'Featured in Showroom'}
+                        </p>
+
+                        {suggestionsData.products.length === 0 ? (
+                          <div className="px-3 py-6 text-center text-xs text-[#858585]">
+                            {suggestionsLoading
+                              ? 'Checking live inventory...'
+                              : 'No devices matched that exact query. Try broadening your price or model name.'}
+                          </div>
+                        ) : (
+                          <div className="space-y-1">
+                            {suggestionsData.products.map((prod) => (
+                              <Link
+                                key={prod.id}
+                                to={`/products/${prod.slug}`}
+                                onClick={() => setIsSearchOpen(false)}
+                                className="flex items-center gap-3 p-2 rounded-[8px] hover:bg-[#F7F7F7] transition-colors group"
+                              >
+                                <img
+                                  src={
+                                    prod.images?.[0]?.url ||
+                                    '/products/apple/iphone-15-pro-max/front.webp'
+                                  }
+                                  alt={prod.name}
+                                  className="w-11 h-11 rounded-[6px] object-contain bg-[#FAFAFA] border border-[#EEEEEE] p-1 shrink-0"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <span className="text-xs font-bold text-[#252525] group-hover:text-[#B5122A] block truncate">
+                                    {prod.name}
+                                  </span>
+                                  <span className="text-[10px] text-[#666666] block">
+                                    {prod.brand} •{' '}
+                                    <span className={prod.inStock ? 'text-[#198754] font-semibold' : 'text-[#C62828]'}>
+                                      {prod.inStock ? 'In Stock' : 'Out of Stock'}
+                                    </span>
+                                  </span>
+                                </div>
+                                <div className="text-right shrink-0">
+                                  <span className="text-xs font-black text-[#B5122A] tabular-nums block">
+                                    ₹{prod.price.toLocaleString('en-IN')}
+                                  </span>
+                                  {prod.originalPrice && prod.originalPrice > prod.price && (
+                                    <span className="text-[10px] text-[#858585] line-through tabular-nums block">
+                                      ₹{prod.originalPrice.toLocaleString('en-IN')}
+                                    </span>
+                                  )}
+                                </div>
+                              </Link>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {searchQuery.trim() && (suggestionsData.totalMatches ?? 0) > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleSearchSubmit}
+                          className="mt-2 w-full py-2 px-3 rounded-[8px] bg-[#F7F7F7] hover:bg-[#FFF1F2] text-xs font-bold text-[#B5122A] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          View all {suggestionsData.totalMatches} result
+                          {suggestionsData.totalMatches === 1 ? '' : 's'} for &ldquo;{searchQuery.trim()}&rdquo;
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center gap-2 mt-3.5">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#858585] mr-1">
-                  Trending:
+                  Try:
                 </span>
                 {popularSearches.map((term) => (
                   <button

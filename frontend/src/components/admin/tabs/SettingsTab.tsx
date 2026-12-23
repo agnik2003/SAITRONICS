@@ -140,7 +140,7 @@ export default function SettingsTab() {
           Showroom &amp; System Settings
         </h1>
         <p className="text-xs text-[#666666] mt-0.5">
-          Configure retail profile, admin portal credentials, and demo database backups.
+          Configure retail profile, delivery radius, GST rules, and CSV data exports.
         </p>
       </div>
 
@@ -416,7 +416,7 @@ export default function SettingsTab() {
             </div>
           ) : (
             <p className="text-xs text-[#666666]">
-              Click &ldquo;Check Gateways&rdquo; to inspect SMTP verification, SMS provider configuration, and recent notification logs.
+              Click &ldquo;Verify SMTP Connection&rdquo; to inspect Titan Email SMTP authentication and recent email notification delivery logs.
             </p>
           )}
         </div>

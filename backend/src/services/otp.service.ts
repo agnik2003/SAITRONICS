@@ -132,33 +132,35 @@ export async function issueOtpChallenge(params: {
 
     challenge.emailMessageId = mailRes.messageId;
     challenge.emailDeliveryStatus = mailRes.status === 'failed' ? 'failed' : 'accepted';
-    await challenge.save();
-
-    await NotificationLog.create({
-      eventType: `otp_${params.purpose}`,
-      channel: 'email',
-      recipient: maskEmailAddress(normalizedEmail),
-      userId: params.userId ? new mongoose.Types.ObjectId(params.userId) : undefined,
-      provider: mailRes.mode,
-      providerMessageId: mailRes.messageId,
-      status: mailRes.status,
-      attempts: mailRes.attempts,
-    }).catch(() => {});
+    await Promise.all([
+      challenge.save(),
+      NotificationLog.create({
+        eventType: `otp_${params.purpose}`,
+        channel: 'email',
+        recipient: maskEmailAddress(normalizedEmail),
+        userId: params.userId ? new mongoose.Types.ObjectId(params.userId) : undefined,
+        provider: mailRes.mode,
+        providerMessageId: mailRes.messageId,
+        status: mailRes.status,
+        attempts: mailRes.attempts,
+      }).catch(() => {}),
+    ]);
   } catch (err) {
     challenge.emailDeliveryStatus = 'failed';
     challenge.invalidatedAt = new Date();
-    await challenge.save();
-
-    await NotificationLog.create({
-      eventType: `otp_${params.purpose}`,
-      channel: 'email',
-      recipient: maskEmailAddress(normalizedEmail),
-      userId: params.userId ? new mongoose.Types.ObjectId(params.userId) : undefined,
-      provider: 'smtp',
-      status: 'failed',
-      attempts: 1,
-      errorMessage: err instanceof Error ? err.message : 'OTP email delivery failed',
-    }).catch(() => {});
+    await Promise.all([
+      challenge.save(),
+      NotificationLog.create({
+        eventType: `otp_${params.purpose}`,
+        channel: 'email',
+        recipient: maskEmailAddress(normalizedEmail),
+        userId: params.userId ? new mongoose.Types.ObjectId(params.userId) : undefined,
+        provider: 'smtp',
+        status: 'failed',
+        attempts: 1,
+        errorMessage: err instanceof Error ? err.message : 'OTP email delivery failed',
+      }).catch(() => {}),
+    ]);
 
     throw err;
   }

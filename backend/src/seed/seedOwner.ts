@@ -6,7 +6,9 @@ import { hashPassword } from '../services/auth.service';
 /**
  * Seeds or updates the Super Admin (Owner) account from .env credentials.
  */
-export async function seedOwnerFromEnv(options: { strict?: boolean } = {}): Promise<boolean> {
+export async function seedOwnerFromEnv(
+  options: { strict?: boolean; forceReset?: boolean } = {}
+): Promise<boolean> {
   const email = env.SUPER_ADMIN_EMAIL.trim().toLowerCase();
   const password = env.SUPER_ADMIN_PASSWORD.trim();
 
@@ -18,17 +20,19 @@ export async function seedOwnerFromEnv(options: { strict?: boolean } = {}): Prom
   }
 
   const existing = await User.findOne({ email }).select('+passwordHash');
-  const passwordHash = await hashPassword(password);
-
   if (existing) {
+    if (!options.forceReset) {
+      return false;
+    }
     existing.role = 'owner';
     existing.isActive = true;
-    existing.passwordHash = passwordHash;
+    existing.passwordHash = await hashPassword(password);
     if (!existing.name) existing.name = 'Saitronics Owner';
     await existing.save();
     return true;
   }
 
+  const passwordHash = await hashPassword(password);
   await User.create({
     name: 'Saitronics Owner',
     email,

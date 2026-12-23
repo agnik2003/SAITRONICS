@@ -16,7 +16,12 @@ function inr(amount: number): string {
   return `₹${Math.round(amount).toLocaleString('en-IN')}`;
 }
 
-function baseDocumentShell(title: string, badge: string, bodyHtml: string): string {
+function baseDocumentShell(
+  title: string,
+  badge: string,
+  bodyHtml: string,
+  scriptNonce?: string
+): string {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -55,18 +60,24 @@ function baseDocumentShell(title: string, badge: string, bodyHtml: string): stri
 <body>
   <div class="toolbar">
     <span class="badge">${esc(badge)}</span>
-    <button class="btn" onclick="window.print()">Print Document</button>
+    <button class="btn" id="print-doc-btn" type="button">Print Document</button>
   </div>
   <div class="sheet">
     ${bodyHtml}
   </div>
+  <script${scriptNonce ? ` nonce="${esc(scriptNonce)}"` : ''}>
+    document.getElementById('print-doc-btn')?.addEventListener('click', function () {
+      window.print();
+    });
+  </script>
 </body>
 </html>`;
 }
 
 function renderOrderInvoiceDocument(
   order: IOrder,
-  settings: Awaited<ReturnType<typeof getStoreSettings>>
+  settings: Awaited<ReturnType<typeof getStoreSettings>>,
+  scriptNonce?: string
 ): string {
   const dateStr = order.createdAt.toLocaleDateString('en-IN', {
     day: 'numeric',
@@ -103,7 +114,13 @@ function renderOrderInvoiceDocument(
         <div class="badge">Tax Invoice</div>
         <div class="mono" style="font-size:16px;font-weight:800;margin-top:6px;">#${esc(order.orderNumber)}</div>
         <div style="color:#666;margin-top:2px;">Date: ${esc(dateStr)}</div>
-        <div style="color:#666;">Payment: ${esc(order.paymentMethod.toUpperCase())} (${esc(order.paymentStatus.toUpperCase())})</div>
+        <div style="color:#666;">Payment: ${esc(
+          order.paymentMethod === 'online'
+            ? order.paymentMethodDetail
+              ? `ONLINE (${order.paymentMethodDetail.toUpperCase()})`
+              : 'ONLINE (RAZORPAY)'
+            : order.paymentMethod.replace(/_/g, ' ').toUpperCase()
+        )} (${esc(order.paymentStatus.toUpperCase())})</div>
       </div>
     </div>
 
@@ -154,12 +171,13 @@ function renderOrderInvoiceDocument(
     </div>
   `;
 
-  return baseDocumentShell(`Tax Invoice #${order.orderNumber}`, 'Tax Invoice', bodyHtml);
+  return baseDocumentShell(`Tax Invoice #${order.orderNumber}`, 'Tax Invoice', bodyHtml, scriptNonce);
 }
 
 function renderPackingSlipDocument(
   order: IOrder,
-  settings: Awaited<ReturnType<typeof getStoreSettings>>
+  settings: Awaited<ReturnType<typeof getStoreSettings>>,
+  scriptNonce?: string
 ): string {
   const dateStr = order.createdAt.toLocaleDateString('en-IN', {
     day: 'numeric',
@@ -231,24 +249,26 @@ function renderPackingSlipDocument(
     </div>
   `;
 
-  return baseDocumentShell(`Packing Slip #${order.orderNumber}`, 'Packing Slip', bodyHtml);
+  return baseDocumentShell(`Packing Slip #${order.orderNumber}`, 'Packing Slip', bodyHtml, scriptNonce);
 }
 
 export async function generateOrderInvoiceHtml(params: {
   orderId: string;
   user?: AuthUser;
   guestToken?: string;
+  scriptNonce?: string;
 }): Promise<string> {
   const order = await authorizeOrderAccess(params.orderId, params.user, params.guestToken);
   const settings = await getStoreSettings();
-  return renderOrderInvoiceDocument(order, settings);
+  return renderOrderInvoiceDocument(order, settings, params.scriptNonce);
 }
 
 export async function generateOrderPackingSlipHtml(params: {
   orderId: string;
   user: AuthUser;
+  scriptNonce?: string;
 }): Promise<string> {
   const order = await authorizeOrderAccess(params.orderId, params.user);
   const settings = await getStoreSettings();
-  return renderPackingSlipDocument(order, settings);
+  return renderPackingSlipDocument(order, settings, params.scriptNonce);
 }

@@ -1,6 +1,13 @@
 import { Request, Response } from 'express';
-import { AuthenticatedRequest } from '../middleware/auth';
+import jwt from 'jsonwebtoken';
+import { env } from '../config/env';
+import {
+  ADMIN_AUTH_COOKIE_NAME,
+  AUTH_COOKIE_NAME,
+  AuthenticatedRequest,
+} from '../middleware/auth';
 import { issueCsrfToken } from '../middleware/csrf';
+import { User } from '../models/User';
 import {
   addUserAddress,
   authenticateUser,
@@ -15,6 +22,7 @@ import {
   resetPasswordWithToken,
   setAuthCookie,
   updateUserAddress,
+  updateUserProfile,
   verifyCustomerLoginOtp,
   verifyCustomerRegistrationOtp,
 } from '../services/auth.service';
@@ -97,18 +105,50 @@ export async function adminLogin(req: Request, res: Response): Promise<void> {
     password: req.body.password,
     requireStaff: true,
   });
-  setAuthCookie(res, token);
+  setAuthCookie(res, token, ADMIN_AUTH_COOKIE_NAME);
   issueCsrfToken(res);
   sendSuccess(res, { user }, 200, 'Staff authentication successful');
 }
 
-export async function logout(_req: Request, res: Response): Promise<void> {
+export async function adminLogout(req: Request, res: Response): Promise<void> {
+  const token = req.cookies?.[ADMIN_AUTH_COOKIE_NAME];
+  if (typeof token === 'string' && token) {
+    try {
+      const decoded = jwt.verify(token, env.JWT_SECRET) as { sub?: string };
+      if (decoded.sub) {
+        await User.findByIdAndUpdate(decoded.sub, { $inc: { tokenVersion: 1 } });
+      }
+    } catch {
+      // Clear cookie even if token was already invalid or expired
+    }
+  }
+  clearAuthCookie(res, ADMIN_AUTH_COOKIE_NAME);
+  sendSuccess(res, { loggedOut: true }, 200, 'Staff logged out successfully');
+}
+
+export async function logout(req: Request, res: Response): Promise<void> {
+  const token = req.cookies?.[AUTH_COOKIE_NAME];
+  if (typeof token === 'string' && token) {
+    try {
+      const decoded = jwt.verify(token, env.JWT_SECRET) as { sub?: string };
+      if (decoded.sub) {
+        await User.findByIdAndUpdate(decoded.sub, { $inc: { tokenVersion: 1 } });
+      }
+    } catch {
+      // Clear cookie even if token was already invalid or expired
+    }
+  }
   clearAuthCookie(res);
   sendSuccess(res, { loggedOut: true }, 200, 'Logged out successfully');
 }
 
 export async function getMe(req: AuthenticatedRequest, res: Response): Promise<void> {
   sendSuccess(res, { user: req.user });
+}
+
+export async function updateMe(req: AuthenticatedRequest, res: Response): Promise<void> {
+  const user = await updateUserProfile(req.user!.id, req.body);
+  sendSuccess(res, { user }, 200, 'Profile updated successfully');
 }
 
 export async function forgotPassword(req: Request, res: Response): Promise<void> {

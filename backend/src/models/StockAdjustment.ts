@@ -30,6 +30,9 @@ const stockAdjustmentSchema = new Schema<IStockAdjustment>(
   { timestamps: { createdAt: true, updatedAt: false } }
 );
 
+stockAdjustmentSchema.index({ productId: 1, createdAt: -1 });
+stockAdjustmentSchema.index({ createdAt: -1 });
+
 export const StockAdjustment = mongoose.model<IStockAdjustment>(
   'StockAdjustment',
   stockAdjustmentSchema

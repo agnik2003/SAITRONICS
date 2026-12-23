@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ShoppingBag, Heart, Star, GitCompare } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -9,16 +9,19 @@ import { useWishlistStore } from '@/store/wishlistStore';
 import { useCompareStore } from '@/store/compareStore';
 import { FALLBACK_PRODUCT_IMAGE } from '@/data/productImages';
 import Badge from './Badge';
+import { Skeleton } from './Loading';
 
 interface ProductCardProps {
   product: Product;
   theme?: 'dark' | 'light';
 }
 
-export default function ProductCard({ product }: ProductCardProps) {
+function ProductCard({ product }: ProductCardProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const [imgError, setImgError] = useState(false);
+  const [imgLoaded, setImgLoaded] = useState(false);
+  const [wishlistBusy, setWishlistBusy] = useState(false);
   const authUser = useAuthStore((state) => state.user);
   const setPendingAction = useAuthStore((state) => state.setPendingAction);
   const addItem = useCartStore((state) => state.addItem);
@@ -51,7 +54,7 @@ export default function ProductCard({ product }: ProductCardProps) {
         product,
         returnTo: returnPath,
       });
-      toast('Please sign in with your mobile OTP to add items to your bag');
+      toast('Please sign in with your email OTP to add items to your bag');
       navigate(`/login?redirect=${encodeURIComponent(returnPath)}`);
       return;
     }
@@ -70,16 +73,21 @@ export default function ProductCard({ product }: ProductCardProps) {
         product,
         returnTo: returnPath,
       });
-      toast('Please sign in with your mobile OTP to save items to your wishlist');
+      toast('Please sign in with your email OTP to save items to your wishlist');
       navigate(`/login?redirect=${encodeURIComponent(returnPath)}`);
       return;
     }
+    if (wishlistBusy) return;
+    setWishlistBusy(true);
     void toggleWishlist(product)
       .then(() => {
         toast(wishlisted ? 'Removed from Wishlist' : 'Saved to Wishlist');
       })
       .catch(() => {
         toast.error('Unable to update wishlist');
+      })
+      .finally(() => {
+        setWishlistBusy(false);
       });
   };
 
@@ -134,11 +142,22 @@ export default function ProductCard({ product }: ProductCardProps) {
             </div>
           </div>
 
+          {!imgLoaded && (
+            <Skeleton className="absolute inset-4 rounded-[10px]" />
+          )}
           <img
             src={displayImg}
             alt={product.name}
-            className="absolute inset-0 w-full h-full object-contain p-6 transition-transform duration-300 group-hover:scale-105"
-            onError={() => setImgError(true)}
+            loading="lazy"
+            decoding="async"
+            className={`absolute inset-0 w-full h-full object-contain p-6 transition-all duration-300 group-hover:scale-105 ${
+              imgLoaded ? 'opacity-100' : 'opacity-0'
+            }`}
+            onLoad={() => setImgLoaded(true)}
+            onError={() => {
+              setImgError(true);
+              setImgLoaded(true);
+            }}
           />
 
           {!isAvailable && (
@@ -200,3 +219,5 @@ export default function ProductCard({ product }: ProductCardProps) {
     </div>
   );
 }
+
+export default memo(ProductCard);

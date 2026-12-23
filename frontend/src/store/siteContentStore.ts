@@ -1,8 +1,9 @@
 import { create } from 'zustand';
-import { SiteContent, HeroSlide, FeaturedCollection } from '@/types';
+import { SiteContent, HeroSlide, FeaturedCollection, NavbarItem } from '@/types';
 import { apiRequest } from '@/lib/api';
 
 const EMPTY_SITE_CONTENT: SiteContent = {
+  navbar: [],
   announcementBar: {
     text: '',
     link: '',
@@ -55,7 +56,7 @@ const EMPTY_SITE_CONTENT: SiteContent = {
 };
 
 type SectionKey = keyof SiteContent['sectionsVisibility'];
-type ResetSection = 'hero' | 'announcement' | 'launches' | 'featured' | 'collections' | 'bestsellers' | 'all';
+type ResetSection = 'hero' | 'announcement' | 'launches' | 'featured' | 'collections' | 'bestsellers' | 'navbar' | 'all';
 
 interface SiteContentStore {
   content: SiteContent;
@@ -63,6 +64,7 @@ interface SiteContentStore {
   hasLoaded: boolean;
 
   fetchSiteContent: (admin?: boolean) => Promise<SiteContent>;
+  updateNavbar: (navbar: NavbarItem[]) => Promise<SiteContent>;
   updateAnnouncementBar: (bar: Partial<SiteContent['announcementBar']>) => Promise<SiteContent>;
   addHeroSlide: (slide: Partial<HeroSlide>) => Promise<SiteContent>;
   updateHeroSlide: (id: string, updates: Partial<HeroSlide>) => Promise<SiteContent>;
@@ -96,6 +98,15 @@ export const useSiteContentStore = create<SiteContentStore>((set, get) => ({
       set({ isLoading: false });
       throw error;
     }
+  },
+
+  updateNavbar: async (navbar) => {
+    const { data } = await apiRequest<{ content: SiteContent }>('/admin/cms/content', {
+      method: 'PATCH',
+      body: JSON.stringify({ navbar }),
+    });
+    set({ content: data.content });
+    return data.content;
   },
 
   updateAnnouncementBar: async (bar) => {

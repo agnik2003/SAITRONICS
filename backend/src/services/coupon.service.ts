@@ -1,4 +1,5 @@
 import { Coupon, ICoupon } from '../models/Coupon';
+import { broadcastRealtimeEvent } from '../realtime/wsServer';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/appError';
 
 export function toCouponDto(doc: ICoupon) {
@@ -30,6 +31,7 @@ export async function createCoupon(input: Record<string, unknown>) {
     throw new ConflictError(`Coupon "${code}" already exists`, 'DUPLICATE_COUPON');
   }
   const created = await Coupon.create({ ...input, code });
+  broadcastRealtimeEvent({ domain: 'coupons', action: 'created', scope: 'admin', entityId: created._id.toString() });
   return toCouponDto(created);
 }
 
@@ -45,6 +47,7 @@ export async function updateCoupon(id: string, updates: Record<string, unknown>)
   if (!updated) {
     throw new NotFoundError('Coupon not found');
   }
+  broadcastRealtimeEvent({ domain: 'coupons', action: 'updated', scope: 'admin', entityId: updated._id.toString() });
   return toCouponDto(updated);
 }
 
@@ -53,6 +56,7 @@ export async function deleteCoupon(id: string): Promise<void> {
   if (!deleted) {
     throw new NotFoundError('Coupon not found');
   }
+  broadcastRealtimeEvent({ domain: 'coupons', action: 'deleted', scope: 'admin', entityId: id });
 }
 
 export interface CouponValidationOutcome {
@@ -88,7 +92,7 @@ export async function validateCouponForSubtotal(
     };
   }
 
-  const today = new Date().toISOString().split('T')[0];
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
   if (coupon.startDate && today < coupon.startDate) {
     return {
       valid: false,

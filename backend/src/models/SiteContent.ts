@@ -36,8 +36,28 @@ export interface IFeaturedCollection {
   isVisible: boolean;
 }
 
+export interface INavbarChildItem {
+  id: string;
+  label: string;
+  href: string;
+  desc?: string;
+  categorySlug?: string;
+}
+
+export interface INavbarItem {
+  id: string;
+  label: string;
+  href: string;
+  kind: 'link' | 'category';
+  categorySlug?: string;
+  isVisible: boolean;
+  order: number;
+  children?: INavbarChildItem[];
+}
+
 export interface ISiteContent extends Document {
   singletonKey: string;
+  navbar?: INavbarItem[];
   announcementBar: {
     text: string;
     link?: string;
@@ -139,6 +159,31 @@ const featuredCollectionSchema = new Schema<IFeaturedCollection>(
   { _id: false }
 );
 
+const navbarChildSchema = new Schema<INavbarChildItem>(
+  {
+    id: { type: String, required: true },
+    label: { type: String, required: true, trim: true },
+    href: { type: String, required: true, trim: true },
+    desc: { type: String, trim: true },
+    categorySlug: { type: String, trim: true, lowercase: true },
+  },
+  { _id: false }
+);
+
+const navbarItemSchema = new Schema<INavbarItem>(
+  {
+    id: { type: String, required: true },
+    label: { type: String, required: true, trim: true },
+    href: { type: String, required: true, trim: true },
+    kind: { type: String, enum: ['link', 'category'], default: 'link' },
+    categorySlug: { type: String, trim: true, lowercase: true },
+    isVisible: { type: Boolean, default: true },
+    order: { type: Number, default: 1 },
+    children: { type: [navbarChildSchema], default: [] },
+  },
+  { _id: false }
+);
+
 const siteContentSchema = new Schema<ISiteContent>(
   {
     singletonKey: {
@@ -147,6 +192,7 @@ const siteContentSchema = new Schema<ISiteContent>(
       unique: true,
       default: 'default',
     },
+    navbar: { type: [navbarItemSchema], default: undefined },
     announcementBar: {
       text: { type: String, required: true },
       link: { type: String },

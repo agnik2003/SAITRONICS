@@ -12,6 +12,7 @@
     "lint": "eslint src --ext .ts",
     "seed:admin": "tsx src/seed/seedOwner.ts",
     "seed:catalog": "tsx src/seed/seedCatalog.ts",
+    "seed:missing": "tsx src/seed/seedCatalog.ts --missing",
     "seed:cms": "tsx src/seed/seedCms.ts",
     "seed:coupons": "tsx src/seed/seedCoupons.ts",
     "verify:smtp": "tsx src/scripts/verifySmtp.ts",

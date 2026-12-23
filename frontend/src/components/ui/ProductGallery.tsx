@@ -112,6 +112,8 @@ export default function ProductGallery({
                 <img
                   src={thumbUrl}
                   alt={img.alt}
+                  loading="lazy"
+                  decoding="async"
                   className="absolute inset-0 w-full h-full object-contain p-1.5"
                   onError={() => setImgErrorMap(prev => ({ ...prev, [img.id]: true }))}
                 />

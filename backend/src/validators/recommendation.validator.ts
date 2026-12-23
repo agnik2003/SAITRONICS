@@ -7,6 +7,8 @@ export const recommendationInputSchema = z.object({
   budgetMin: z.coerce.number().min(0).max(1000000).optional(),
   budgetMax: z.coerce.number().min(0).max(1000000).optional(),
   category: z.string().trim().max(40).optional(),
+  brand: z.string().trim().max(60).optional(),
+  customNotes: z.string().trim().max(300).optional(),
   useCase: z.enum(['photography', 'gaming', 'business', 'everyday', 'audio']).default('everyday'),
   camera: z.enum(['casual', 'balanced', 'pro']).default('balanced'),
   gaming: z.enum(['light', 'moderate', 'heavy']).default('moderate'),

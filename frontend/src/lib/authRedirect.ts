@@ -15,14 +15,18 @@ export async function completeAuthenticatedRedirect(
   const { fetchCartFromServer, addItem } = useCartStore.getState();
   const { fetchWishlistFromServer, toggle } = useWishlistStore.getState();
 
+  const pending = consumePendingAction();
+  if (!pending) {
+    navigate(fallbackPath, { replace: true });
+    return;
+  }
+
   await Promise.all([
     fetchCartFromServer().catch(() => {}),
     fetchWishlistFromServer().catch(() => {}),
   ]);
 
-  const pending = consumePendingAction();
-  if (pending) {
-    if (pending.type === 'add_to_cart') {
+  if (pending.type === 'add_to_cart') {
       const ok = addItem(
         pending.product,
         pending.selectedColor,
@@ -44,7 +48,6 @@ export async function completeAuthenticatedRedirect(
       navigate(pending.returnTo || fallbackPath, { replace: true });
       return;
     }
-  }
 
   navigate(fallbackPath, { replace: true });
 }

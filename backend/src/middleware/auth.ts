@@ -5,6 +5,7 @@ import { User, UserRole } from '../models/User';
 import { ForbiddenError, UnauthorizedError } from '../utils/appError';
 
 export const AUTH_COOKIE_NAME = 'saitronics_token';
+export const ADMIN_AUTH_COOKIE_NAME = 'saitronics_admin_token';
 
 export interface AuthUser {
   id: string;
@@ -24,6 +25,50 @@ export interface AuthenticatedRequest extends Request {
 interface TokenPayload extends JwtPayload {
   sub: string;
   role: UserRole;
+  tv?: number;
+}
+
+function clearAuthCookieWithAttrs(
+  res: Response,
+  cookieName: string = AUTH_COOKIE_NAME
+): void {
+  res.clearCookie(cookieName, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: env.NODE_ENV === 'production',
+    path: '/',
+  });
+}
+
+function resolveRequestAuthCookie(req: Request): {
+  token?: string;
+  cookieName: string;
+} {
+  const pathStr = (req.originalUrl || req.baseUrl || req.path || '').toLowerCase();
+  const isAdminPath =
+    pathStr.startsWith('/api/v1/admin') ||
+    pathStr.startsWith('/api/admin') ||
+    pathStr.startsWith('/admin');
+
+  if (isAdminPath) {
+    const adminToken = req.cookies?.[ADMIN_AUTH_COOKIE_NAME];
+    if (typeof adminToken === 'string' && adminToken) {
+      return { token: adminToken, cookieName: ADMIN_AUTH_COOKIE_NAME };
+    }
+    if (env.NODE_ENV === 'test') {
+      const testToken = req.cookies?.[AUTH_COOKIE_NAME];
+      if (typeof testToken === 'string' && testToken) {
+        return { token: testToken, cookieName: AUTH_COOKIE_NAME };
+      }
+    }
+    return { cookieName: ADMIN_AUTH_COOKIE_NAME };
+  }
+
+  const customerToken = req.cookies?.[AUTH_COOKIE_NAME];
+  return {
+    token: typeof customerToken === 'string' && customerToken ? customerToken : undefined,
+    cookieName: AUTH_COOKIE_NAME,
+  };
 }
 
 /**
@@ -35,8 +80,8 @@ export async function requireAuth(
   res: Response,
   next: NextFunction
 ): Promise<void> {
-  const token = req.cookies?.[AUTH_COOKIE_NAME];
-  if (!token || typeof token !== 'string') {
+  const { token, cookieName } = resolveRequestAuthCookie(req);
+  if (!token) {
     next(new UnauthorizedError('Authentication required'));
     return;
   }
@@ -49,17 +94,23 @@ export async function requireAuth(
     }
 
     const user = await User.findById(decoded.sub).select(
-      'name email phone isEmailVerified role isActive addresses'
+      'name email phone isEmailVerified role isActive addresses tokenVersion'
     );
     if (!user) {
-      res.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
+      clearAuthCookieWithAttrs(res, cookieName);
       next(new UnauthorizedError('Account not found'));
       return;
     }
 
     if (!user.isActive) {
-      res.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
+      clearAuthCookieWithAttrs(res, cookieName);
       next(new ForbiddenError('Account has been disabled', 'ACCOUNT_DISABLED'));
+      return;
+    }
+
+    if ((decoded.tv ?? 0) !== (user.tokenVersion ?? 0)) {
+      clearAuthCookieWithAttrs(res, cookieName);
+      next(new UnauthorizedError('Session invalidated; please sign in again'));
       return;
     }
 
@@ -76,7 +127,7 @@ export async function requireAuth(
 
     next();
   } catch {
-    res.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
+    clearAuthCookieWithAttrs(res, cookieName);
     next(new UnauthorizedError('Invalid or expired authentication token'));
   }
 }
@@ -99,9 +150,9 @@ export async function optionalAuth(
     const decoded = jwt.verify(token, env.JWT_SECRET) as TokenPayload;
     if (decoded.sub) {
       const user = await User.findById(decoded.sub).select(
-        'name email phone isEmailVerified role isActive'
+        'name email phone isEmailVerified role isActive tokenVersion'
       );
-      if (user && user.isActive) {
+      if (user && user.isActive && (decoded.tv ?? 0) === (user.tokenVersion ?? 0)) {
         req.user = {
           id: user._id.toString(),
           name: user.name,

@@ -64,6 +64,7 @@ interface AuthStore {
   }) => Promise<OtpChallengeResponse>;
 
   logout: () => Promise<void>;
+  updateProfile: (input: { name?: string; phone?: string }) => Promise<AuthUser>;
   forgotPassword: (email: string) => Promise<string>;
   resetPassword: (token: string, password: string) => Promise<string>;
 
@@ -207,6 +208,15 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       body: JSON.stringify({ token, password }),
     });
     return message || 'Password reset successful.';
+  },
+
+  updateProfile: async (input) => {
+    const { data } = await apiRequest<{ user: AuthUser }>('/auth/me', {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    set({ user: data.user });
+    return data.user;
   },
 
   fetchAddresses: async () => {

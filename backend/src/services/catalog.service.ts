@@ -1,4 +1,4 @@
-import { FilterQuery, SortOrder } from 'mongoose';
+import mongoose, { FilterQuery, SortOrder } from 'mongoose';
 import { Brand, IBrand } from '../models/Brand';
 import { Category, ICategory } from '../models/Category';
 import { IProduct, IProductVariant, Product } from '../models/Product';
@@ -8,6 +8,25 @@ import {
   ConflictError,
   NotFoundError,
 } from '../utils/appError';
+import { expandCategoryAliases } from '../utils/categoryAlias';
+import { checkSearchGuardrail } from '../utils/searchGuardrail';
+import { broadcastRealtimeEvent } from '../realtime/wsServer';
+import {
+  syncNavbarWithDeletedCategory,
+  syncNavbarWithUpdatedCategorySlug,
+} from './cms.service';
+import {
+  parseSmartSearchQuery,
+  resolveCategoryIdsForAliases,
+  scoreProductForSearch,
+  suggestDidYouMean,
+} from './search.service';
+import {
+  callMlCompare,
+  callMlSearch,
+  getProductSalesCounts,
+  toMlCandidate,
+} from './mlClient.service';
 
 export interface ActorInfo {
   id: string;
@@ -66,6 +85,7 @@ export function toProductDto(
     newLaunchDate: product.newLaunchDate,
     isFeatured: product.isFeatured,
     isBestSeller: product.isBestSeller,
+    isPremium: Boolean(product.isPremium),
     isPremiumAudio: product.isPremiumAudio,
     showInHero: product.showInHero,
     heroSlideOrder: product.heroSlideOrder,
@@ -158,7 +178,7 @@ export async function listProducts(
     minPrice?: number;
     maxPrice?: number;
     inStock?: 'true' | 'false';
-    filter?: 'new' | 'featured' | 'bestseller' | 'audio';
+    filter?: 'new' | 'featured' | 'bestseller' | 'premium' | 'audio';
     collection?: string;
     status?: 'all' | 'published' | 'draft' | 'archived';
     sort?: string;
@@ -176,39 +196,83 @@ export async function listProducts(
   }
 
   const searchTerm = (query.search || query.q || '').trim();
+  const page = Math.max(1, query.page || 1);
+  const limit = Math.min(100, Math.max(1, query.limit || 24));
+
   if (searchTerm) {
-    const regex = new RegExp(escapeRegex(searchTerm), 'i');
-    filter.$or = [
-      { name: regex },
-      { brand: regex },
-      { shortDescription: regex },
-      { tags: regex },
-      { 'variants.sku': regex },
-    ];
+    const guard = checkSearchGuardrail(searchTerm);
+    if (!guard.allowed) {
+      return {
+        products: [],
+        pagination: {
+          page,
+          limit,
+          total: 0,
+          totalPages: 1,
+        },
+        searchMeta: {
+          rawQuery: '',
+          normalizedQuery: '',
+          blocked: true,
+          blockReason: guard.reason,
+        },
+      };
+    }
   }
 
+  const parsedSearch = searchTerm ? parseSmartSearchQuery(searchTerm) : null;
+
   if (query.category && query.category.toLowerCase() !== 'all') {
-    const cat = query.category.toLowerCase();
-    const catRegex = new RegExp(`^${escapeRegex(cat)}$`, 'i');
-    const andClause = {
-      $or: [{ category: cat }, { subCategory: catRegex }, { tags: cat }],
-    };
-    if (filter.$or) {
-      filter.$and = [{ $or: filter.$or }, andClause];
-      delete filter.$or;
-    } else {
-      Object.assign(filter, andClause);
+    const aliases = expandCategoryAliases(query.category);
+    const { slugList, categoryIds } = await resolveCategoryIdsForAliases(aliases);
+    const slugRegexes = slugList.map((s) => new RegExp(`^${escapeRegex(s)}$`, 'i'));
+
+    const orConditions: FilterQuery<IProduct>[] = [
+      { category: { $in: slugList } },
+      { subCategory: { $in: slugRegexes } },
+      { tags: { $in: slugList } },
+    ];
+    if (categoryIds.length > 0) {
+      orConditions.push({ categoryId: { $in: categoryIds } });
     }
+
+    filter.$and = [...(filter.$and || []), { $or: orConditions }];
+  } else if (parsedSearch && parsedSearch.categoryAliases.length > 0) {
+    const { slugList, categoryIds } = await resolveCategoryIdsForAliases(
+      parsedSearch.categoryAliases
+    );
+    const slugRegexes = slugList.map((s) => new RegExp(`^${escapeRegex(s)}$`, 'i'));
+    const orConditions: FilterQuery<IProduct>[] = [
+      { category: { $in: slugList } },
+      { subCategory: { $in: slugRegexes } },
+      { tags: { $in: slugList } },
+    ];
+    if (categoryIds.length > 0) {
+      orConditions.push({ categoryId: { $in: categoryIds } });
+    }
+    filter.$and = [...(filter.$and || []), { $or: orConditions }];
   }
 
   if (query.brand && query.brand.toLowerCase() !== 'all') {
     filter.brand = new RegExp(`^${escapeRegex(query.brand)}$`, 'i');
+  } else if (parsedSearch?.detectedBrand) {
+    filter.brand = new RegExp(`^${escapeRegex(parsedSearch.detectedBrand)}$`, 'i');
   }
 
-  if (query.minPrice !== undefined || query.maxPrice !== undefined) {
+  const effectiveMinPrice =
+    query.minPrice !== undefined && parsedSearch?.minPrice !== undefined
+      ? Math.max(query.minPrice, parsedSearch.minPrice)
+      : query.minPrice ?? parsedSearch?.minPrice;
+
+  const effectiveMaxPrice =
+    query.maxPrice !== undefined && parsedSearch?.maxPrice !== undefined
+      ? Math.min(query.maxPrice, parsedSearch.maxPrice)
+      : query.maxPrice ?? parsedSearch?.maxPrice;
+
+  if (effectiveMinPrice !== undefined || effectiveMaxPrice !== undefined) {
     filter.price = {};
-    if (query.minPrice !== undefined) filter.price.$gte = query.minPrice;
-    if (query.maxPrice !== undefined) filter.price.$lte = query.maxPrice;
+    if (effectiveMinPrice !== undefined) filter.price.$gte = effectiveMinPrice;
+    if (effectiveMaxPrice !== undefined) filter.price.$lte = effectiveMaxPrice;
   }
 
   if (query.inStock === 'true') {
@@ -218,10 +282,26 @@ export async function listProducts(
     filter.$and = [...(filter.$and || []), { $or: [{ inStock: false }, { stockCount: 0 }] }];
   }
 
-  if (query.filter === 'new') filter.isNewLaunch = true;
-  if (query.filter === 'featured') filter.isFeatured = true;
-  if (query.filter === 'bestseller') filter.isBestSeller = true;
-  if (query.filter === 'audio') filter.isPremiumAudio = true;
+  const effectiveTierFilter = query.filter || parsedSearch?.tierFilter;
+  if (effectiveTierFilter) {
+    const tierClauseMap: Record<string, FilterQuery<IProduct>> = {
+      new: { $or: [{ isNewLaunch: true }, { badge: 'new' }] },
+      featured: { $or: [{ isFeatured: true }, { collectionKey: 'flagship' }] },
+      bestseller: { $or: [{ isBestSeller: true }, { badge: 'bestseller' }] },
+      premium: {
+        $or: [
+          { isPremium: true },
+          { collectionKey: 'premium' },
+          { tags: 'premium' },
+        ],
+      },
+      audio: { $or: [{ isPremiumAudio: true }, { category: 'audio' }] },
+    };
+    const tierClause = tierClauseMap[effectiveTierFilter];
+    if (tierClause) {
+      filter.$and = [...(filter.$and || []), tierClause];
+    }
+  }
 
   if (query.collection) {
     filter.collectionKey = query.collection;
@@ -241,9 +321,72 @@ export async function listProducts(
   };
   const sortObj = sortMap[query.sort || 'featured'] || sortMap.featured;
 
-  const page = Math.max(1, query.page || 1);
-  const limit = Math.min(100, Math.max(1, query.limit || 24));
   const skip = (page - 1) * limit;
+
+  if (parsedSearch) {
+    const [candidates, salesCounts] = await Promise.all([
+      Product.find(filter).sort(sortObj),
+      getProductSalesCounts(),
+    ]);
+
+    const mlCandidates = candidates.map((doc) =>
+      toMlCandidate(doc, salesCounts.get(doc._id.toString()) ?? 0)
+    );
+    const mlSearch = await callMlSearch({
+      query: searchTerm,
+      candidates: mlCandidates,
+      limit: Math.max(100, skip + limit),
+    });
+    const mlMap = new Map(mlSearch?.results.map((r) => [r.id, r]) ?? []);
+
+    const scored = candidates
+      .map((doc) => {
+        const ruleScore = scoreProductForSearch(doc, parsedSearch);
+        const mlHit = mlMap.get(doc._id.toString());
+        const combinedScore = mlSearch
+          ? mlHit
+            ? mlHit.score + ruleScore * 0.25
+            : 0
+          : ruleScore;
+        return { doc, score: combinedScore };
+      })
+      .filter((entry) => entry.score > 0);
+
+    if (!query.sort || query.sort === 'featured') {
+      scored.sort((a, b) => b.score - a.score);
+    }
+
+    const total = scored.length;
+    const paged = scored.slice(skip, skip + limit).map((entry) => entry.doc);
+
+    const extraVocab = candidates.flatMap((c) => [
+      ...c.name.toLowerCase().split(/[^a-z0-9]+/),
+      ...c.brand.toLowerCase().split(/[^a-z0-9]+/),
+    ]);
+    const hasIntentMatch = Boolean(mlSearch?.predictedIntents && mlSearch.predictedIntents.length > 0);
+    const didYouMean = hasIntentMatch ? undefined : suggestDidYouMean(searchTerm, extraVocab);
+
+    return {
+      products: paged.map((p) => toProductDto(p)),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+      searchMeta: {
+        rawQuery: parsedSearch.raw,
+        normalizedQuery: parsedSearch.normalizedPhrase || parsedSearch.raw,
+        didYouMean,
+        appliedMinPrice: parsedSearch.minPrice,
+        appliedMaxPrice: parsedSearch.maxPrice,
+        detectedCategory: parsedSearch.detectedCategoryLabel,
+        detectedTier: parsedSearch.tierFilter,
+        matchedConcepts: mlSearch?.matchedConcepts || [],
+        mlEngine: mlSearch ? 'ml-service' : 'rule-based',
+      },
+    };
+  }
 
   const [items, total] = await Promise.all([
     Product.find(filter).sort(sortObj).skip(skip).limit(limit),
@@ -257,6 +400,210 @@ export async function listProducts(
       limit,
       total,
       totalPages: Math.max(1, Math.ceil(total / limit)),
+    },
+  };
+}
+
+export async function getSearchSuggestions(rawQuery: string) {
+  const q = rawQuery.trim();
+  if (q) {
+    const guard = checkSearchGuardrail(q);
+    if (!guard.allowed) {
+      return {
+        suggestions: [],
+        categories: [],
+        products: [],
+        totalMatches: 0,
+        didYouMean: undefined,
+        blocked: true,
+        blockReason: guard.reason,
+        parsedIntent: null,
+      };
+    }
+  }
+
+  const [allPublished, visibleCategories] = await Promise.all([
+    Product.find({ status: 'published' }).sort({ isFeatured: -1, rating: -1 }),
+    Category.find({ isVisible: true }).sort({ order: 1, name: 1 }),
+  ]);
+
+  if (!q) {
+    return {
+      suggestions: [
+        { label: 'Flagship Smartphones', sublabel: 'Curated benchmark phones', href: '/category/smartphones?filter=featured', kind: 'intent' },
+        { label: 'Smartphones under ₹50,000', sublabel: 'Value flagships', href: '/products?search=phone+under+50k', kind: 'intent' },
+        { label: 'Most Selling Models', sublabel: 'Customer favourites', href: '/category/smartphones?filter=bestseller', kind: 'intent' },
+        { label: 'Laptops & Workstations', sublabel: 'MacBook & Creator Ultrabooks', href: '/category/laptops', kind: 'category' },
+      ],
+      categories: visibleCategories.slice(0, 4).map((c) => toCategoryDto(c)),
+      products: allPublished.slice(0, 4).map((p) => toProductDto(p)),
+      didYouMean: undefined,
+      parsedIntent: null,
+    };
+  }
+
+  const parsed = parseSmartSearchQuery(q);
+  let candidates = allPublished;
+
+  if (parsed.categoryAliases.length > 0) {
+    const { slugList, categoryIds } = await resolveCategoryIdsForAliases(parsed.categoryAliases);
+    const idSet = new Set(categoryIds.map((id) => id.toString()));
+    const slugSet = new Set(slugList);
+    candidates = candidates.filter(
+      (p) =>
+        slugSet.has((p.category || '').toLowerCase()) ||
+        (p.subCategory && slugSet.has(p.subCategory.toLowerCase())) ||
+        (p.categoryId && idSet.has(p.categoryId.toString())) ||
+        (p.tags || []).some((t) => slugSet.has(t.toLowerCase()))
+    );
+  }
+
+  if (parsed.detectedBrand) {
+    candidates = candidates.filter(
+      (p) => (p.brand || '').toLowerCase() === parsed.detectedBrand
+    );
+  }
+  if (parsed.minPrice !== undefined) {
+    candidates = candidates.filter((p) => p.price >= parsed.minPrice!);
+  }
+  if (parsed.maxPrice !== undefined) {
+    candidates = candidates.filter((p) => p.price <= parsed.maxPrice!);
+  }
+
+  const salesCounts = await getProductSalesCounts();
+  const mlSearch =
+    candidates.length > 0
+      ? await callMlSearch({
+          query: q,
+          candidates: candidates.map((doc) =>
+            toMlCandidate(doc, salesCounts.get(doc._id.toString()) ?? 0)
+          ),
+          limit: 12,
+        })
+      : null;
+  const mlMap = new Map(mlSearch?.results.map((r) => [r.id, r]) ?? []);
+
+  const scored = candidates
+    .map((doc) => {
+      const ruleScore = scoreProductForSearch(doc, parsed);
+      const mlHit = mlMap.get(doc._id.toString());
+      const combinedScore = mlSearch
+        ? mlHit
+          ? mlHit.score + ruleScore * 0.25
+          : 0
+        : ruleScore;
+      return { doc, score: combinedScore };
+    })
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  const topProducts = scored.slice(0, 5).map((entry) => toProductDto(entry.doc));
+
+  const extraVocab = allPublished.flatMap((c) => [
+    ...c.name.toLowerCase().split(/[^a-z0-9]+/),
+    ...c.brand.toLowerCase().split(/[^a-z0-9]+/),
+  ]);
+  const hasIntentMatch = Boolean(mlSearch?.predictedIntents && mlSearch.predictedIntents.length > 0);
+  const didYouMean = hasIntentMatch ? undefined : suggestDidYouMean(q, extraVocab);
+
+  const matchingCategories = visibleCategories
+    .filter((c) => {
+      const catText = `${c.name} ${c.slug}`.toLowerCase();
+      if (parsed.categoryAliases.some((a) => catText.includes(a))) return true;
+      return parsed.tokens.some((t) => t.length >= 2 && catText.includes(t));
+    })
+    .slice(0, 3)
+    .map((c) => toCategoryDto(c));
+
+  const suggestions: Array<{
+    label: string;
+    sublabel?: string;
+    href: string;
+    kind: 'intent' | 'query' | 'category';
+  }> = [];
+
+  if (didYouMean && didYouMean.toLowerCase() !== q.toLowerCase()) {
+    suggestions.push({
+      label: didYouMean,
+      sublabel: 'Did you mean?',
+      href: `/products?search=${encodeURIComponent(didYouMean)}`,
+      kind: 'query',
+    });
+  }
+
+  if (parsed.detectedCategoryLabel && (parsed.maxPrice || parsed.minPrice)) {
+    const priceDesc =
+      parsed.minPrice && parsed.maxPrice
+        ? `₹${parsed.minPrice.toLocaleString('en-IN')} – ₹${parsed.maxPrice.toLocaleString('en-IN')}`
+        : parsed.maxPrice
+        ? `under ₹${parsed.maxPrice.toLocaleString('en-IN')}`
+        : `above ₹${parsed.minPrice!.toLocaleString('en-IN')}`;
+    suggestions.push({
+      label: `${parsed.detectedCategoryLabel} ${priceDesc}`,
+      sublabel: `${scored.length} matching model${scored.length === 1 ? '' : 's'}`,
+      href: `/products?search=${encodeURIComponent(q)}`,
+      kind: 'intent',
+    });
+  } else if (parsed.detectedCategoryLabel && parsed.tokens.length === 0) {
+    const targetSlug = matchingCategories[0]?.slug || parsed.categoryAliases[0] || 'smartphones';
+    suggestions.push(
+      {
+        label: `${parsed.detectedCategoryLabel} under ₹50,000`,
+        sublabel: 'Budget & mid-range filter',
+        href: `/products?search=${encodeURIComponent(`${q} under 50k`)}`,
+        kind: 'intent',
+      },
+      {
+        label: `${parsed.detectedCategoryLabel} under ₹1,00,000`,
+        sublabel: 'Up to ₹1 Lakh',
+        href: `/products?search=${encodeURIComponent(`${q} under 1 lakh`)}`,
+        kind: 'intent',
+      },
+      {
+        label: `Flagship ${parsed.detectedCategoryLabel}`,
+        sublabel: 'Benchmark models',
+        href: `/category/${targetSlug}?filter=featured`,
+        kind: 'intent',
+      },
+      {
+        label: `Most Selling ${parsed.detectedCategoryLabel}`,
+        sublabel: 'Customer favourites',
+        href: `/category/${targetSlug}?filter=bestseller`,
+        kind: 'intent',
+      }
+    );
+  } else if (parsed.normalizedPhrase && parsed.normalizedPhrase !== q.toLowerCase()) {
+    suggestions.push({
+      label: parsed.normalizedPhrase,
+      sublabel: `${scored.length} matching model${scored.length === 1 ? '' : 's'}`,
+      href: `/products?search=${encodeURIComponent(parsed.normalizedPhrase)}`,
+      kind: 'query',
+    });
+  }
+
+  for (const prod of scored.slice(0, 3)) {
+    const name = prod.doc.name;
+    if (!suggestions.some((s) => s.label.toLowerCase() === name.toLowerCase())) {
+      suggestions.push({
+        label: name,
+        sublabel: `in ${prod.doc.brand} • ₹${prod.doc.price.toLocaleString('en-IN')}`,
+        href: `/products/${prod.doc.slug}`,
+        kind: 'query',
+      });
+    }
+  }
+
+  return {
+    suggestions: suggestions.slice(0, 6),
+    categories: matchingCategories,
+    products: topProducts,
+    totalMatches: scored.length,
+    didYouMean,
+    parsedIntent: {
+      detectedCategory: parsed.detectedCategoryLabel,
+      appliedMinPrice: parsed.minPrice,
+      appliedMaxPrice: parsed.maxPrice,
+      detectedTier: parsed.tierFilter,
     },
   };
 }
@@ -297,6 +644,9 @@ export async function compareProducts(params: { slugs?: string; ids?: string }) 
   }
 
   const isIdMode = !params.slugs && Boolean(params.ids);
+  if (isIdMode && uniqueKeys.some((id) => !mongoose.Types.ObjectId.isValid(id))) {
+    throw new BadRequestError('Invalid product ID in compare query', undefined, 'INVALID_ID');
+  }
   const docs = await Product.find({
     status: 'published',
     ...(isIdMode ? { _id: { $in: uniqueKeys } } : { slug: { $in: uniqueKeys.map((s) => s.toLowerCase()) } }),
@@ -321,10 +671,35 @@ export async function compareProducts(params: { slugs?: string; ids?: string }) 
     return new Set(values).size > 1;
   });
 
+  const [salesCounts, poolDocs] = await Promise.all([
+    getProductSalesCounts(),
+    Product.find({
+      status: 'published',
+      inStock: true,
+      stockCount: { $gt: 0 },
+    })
+      .sort({ isFeatured: -1, rating: -1 })
+      .select(
+        'name slug brand category subCategory price rating reviewCount stockCount inStock isFeatured isBestSeller highlights shortDescription specifications images'
+      )
+      .limit(600)
+      .lean(),
+  ]);
+
+  const mlInsights = await callMlCompare({
+    comparedProducts: ordered.map((d) =>
+      toMlCandidate(d, salesCounts.get(d._id.toString()) ?? 0)
+    ),
+    candidatePool: poolDocs.map((d) =>
+      toMlCandidate(d as Record<string, unknown>, salesCounts.get(String(d._id)) ?? 0)
+    ),
+  });
+
   return {
     products,
     specKeys,
     differingSpecKeys,
+    mlInsights,
   };
 }
 
@@ -381,6 +756,12 @@ export async function createProduct(
     });
   }
 
+  broadcastRealtimeEvent({
+    domain: 'products',
+    action: 'created',
+    scope: 'public',
+    entityId: created._id.toString(),
+  });
   return toProductDto(created);
 }
 
@@ -416,7 +797,21 @@ export async function updateProduct(
     nextPriceInput
   );
 
-  Object.assign(product, updates, {
+  const nextMetaUpdates: Record<string, unknown> = {};
+  if (updates.brand !== undefined) {
+    const brandName = String(updates.brand).trim();
+    const brandDoc = await Brand.findOne({ name: new RegExp(`^${escapeRegex(brandName)}$`, 'i') });
+    nextMetaUpdates.brand = brandDoc?.name || brandName;
+    nextMetaUpdates.brandId = brandDoc?._id;
+  }
+  if (updates.category !== undefined) {
+    const catSlug = String(updates.category).toLowerCase().trim();
+    const catDoc = await Category.findOne({ slug: catSlug });
+    nextMetaUpdates.category = catSlug;
+    nextMetaUpdates.categoryId = catDoc?._id;
+  }
+
+  Object.assign(product, updates, nextMetaUpdates, {
     ...(updates.collection !== undefined ? { collectionKey: updates.collection } : {}),
     ...(updates.variants !== undefined
       ? {
@@ -431,6 +826,12 @@ export async function updateProduct(
   });
 
   await product.save();
+  broadcastRealtimeEvent({
+    domain: 'products',
+    action: 'updated',
+    scope: 'public',
+    entityId: product._id.toString(),
+  });
   return toProductDto(product);
 }
 
@@ -439,6 +840,7 @@ export async function deleteProduct(id: string): Promise<void> {
   if (!deleted) {
     throw new NotFoundError('Product not found');
   }
+  broadcastRealtimeEvent({ domain: 'products', action: 'deleted', scope: 'public', entityId: id });
 }
 
 export async function duplicateProduct(id: string) {
@@ -450,6 +852,7 @@ export async function duplicateProduct(id: string) {
   const suffix = Date.now().toString().slice(-4);
   const cloneVariants = source.variants.map((v) => ({
     ...v,
+    reservedCount: 0,
     sku: `${v.sku}-COPY-${suffix}`,
   }));
 
@@ -461,9 +864,18 @@ export async function duplicateProduct(id: string) {
     slug: `${source.slug}-copy-${suffix}`,
     name: `${source.name} (Copy)`,
     status: 'draft',
+    reservedCount: 0,
+    rating: 0,
+    reviewCount: 0,
     variants: cloneVariants,
   });
 
+  broadcastRealtimeEvent({
+    domain: 'products',
+    action: 'duplicated',
+    scope: 'public',
+    entityId: clone._id.toString(),
+  });
   return toProductDto(clone);
 }
 
@@ -472,11 +884,13 @@ export async function bulkUpdateProductStatus(
   status: 'published' | 'draft' | 'archived'
 ): Promise<number> {
   const result = await Product.updateMany({ _id: { $in: ids } }, { $set: { status } });
+  broadcastRealtimeEvent({ domain: 'products', action: 'bulk_status', scope: 'public' });
   return result.modifiedCount;
 }
 
 export async function bulkDeleteProducts(ids: string[]): Promise<number> {
   const result = await Product.deleteMany({ _id: { $in: ids } });
+  broadcastRealtimeEvent({ domain: 'products', action: 'bulk_deleted', scope: 'public' });
   return result.deletedCount;
 }
 
@@ -569,6 +983,19 @@ export async function adjustProductStock(params: {
     .sort({ createdAt: -1 })
     .limit(30);
 
+  broadcastRealtimeEvent({
+    domain: 'inventory',
+    action: 'stock_adjusted',
+    scope: 'admin',
+    entityId: updated._id.toString(),
+  });
+  broadcastRealtimeEvent({
+    domain: 'products',
+    action: 'stock_adjusted',
+    scope: 'public',
+    entityId: updated._id.toString(),
+  });
+
   return {
     product: toProductDto(updated, history),
     adjustment: {
@@ -620,13 +1047,17 @@ export async function listCategories(onlyVisible: boolean) {
   const filter = onlyVisible ? { isVisible: true } : {};
   const [categories, counts] = await Promise.all([
     Category.find(filter).sort({ order: 1, name: 1 }),
-    Product.aggregate<{ _id: string; count: number }>([
+    Product.aggregate<{ _id: string | null; count: number }>([
       { $match: { status: { $ne: 'archived' } } },
       { $group: { _id: '$category', count: { $sum: 1 } } },
     ]),
   ]);
 
-  const countMap = new Map(counts.map((c) => [c._id.toLowerCase(), c.count]));
+  const countMap = new Map(
+    counts
+      .filter((c): c is { _id: string; count: number } => typeof c._id === 'string' && c._id.length > 0)
+      .map((c) => [c._id.toLowerCase(), c.count])
+  );
   return categories.map((cat) => toCategoryDto(cat, countMap.get(cat.slug.toLowerCase()) || 0));
 }
 
@@ -638,13 +1069,61 @@ export async function createCategory(input: Record<string, unknown>) {
   }
   const order = input.order !== undefined ? Number(input.order) : (await Category.countDocuments()) + 1;
   const created = await Category.create({ ...input, slug, order });
-  return toCategoryDto(created, 0);
+
+  await Product.updateMany(
+    { category: slug },
+    { $set: { categoryId: created._id } }
+  );
+  const count = await Product.countDocuments({
+    status: { $ne: 'archived' },
+    $or: [{ category: slug }, { categoryId: created._id }],
+  });
+
+  broadcastRealtimeEvent({
+    domain: 'categories',
+    action: 'created',
+    scope: 'public',
+    entityId: created._id.toString(),
+  });
+  return toCategoryDto(created, count);
 }
 
 export async function updateCategory(id: string, updates: Record<string, unknown>) {
-  const cat = await Category.findByIdAndUpdate(id, updates, { new: true, runValidators: true });
+  const existing = await Category.findById(id);
+  if (!existing) throw new NotFoundError('Category not found');
+
+  const nextUpdates: Record<string, unknown> = { ...updates };
+  if (typeof nextUpdates.slug === 'string') {
+    const normalizedSlug = nextUpdates.slug.toLowerCase().trim();
+    const conflict = await Category.findOne({ slug: normalizedSlug, _id: { $ne: id } });
+    if (conflict) {
+      throw new ConflictError(`Category "${normalizedSlug}" already exists`, 'DUPLICATE_SLUG');
+    }
+    nextUpdates.slug = normalizedSlug;
+  }
+
+  const cat = await Category.findByIdAndUpdate(id, nextUpdates, { new: true, runValidators: true });
   if (!cat) throw new NotFoundError('Category not found');
-  const count = await Product.countDocuments({ category: cat.slug });
+
+  if (cat.slug !== existing.slug) {
+    await Product.updateMany(
+      { $or: [{ categoryId: cat._id }, { category: existing.slug }] },
+      { $set: { category: cat.slug, categoryId: cat._id } }
+    );
+    await syncNavbarWithUpdatedCategorySlug(existing.slug, cat.slug);
+    broadcastRealtimeEvent({ domain: 'products', action: 'category_slug_updated', scope: 'public' });
+  }
+
+  const count = await Product.countDocuments({
+    status: { $ne: 'archived' },
+    $or: [{ category: cat.slug }, { categoryId: cat._id }],
+  });
+  broadcastRealtimeEvent({
+    domain: 'categories',
+    action: 'updated',
+    scope: 'public',
+    entityId: cat._id.toString(),
+  });
   return toCategoryDto(cat, count);
 }
 
@@ -663,6 +1142,13 @@ export async function deleteCategory(id: string): Promise<void> {
   }
 
   await Category.findByIdAndDelete(id);
+  await syncNavbarWithDeletedCategory(cat.slug, cat.name);
+  broadcastRealtimeEvent({
+    domain: 'categories',
+    action: 'deleted',
+    scope: 'public',
+    entityId: id,
+  });
 }
 
 export async function listBrands(onlyActive: boolean) {
@@ -687,6 +1173,12 @@ export async function createBrand(input: Record<string, unknown>) {
   }
   const order = input.order !== undefined ? Number(input.order) : (await Brand.countDocuments()) + 1;
   const created = await Brand.create({ ...input, slug, order });
+  broadcastRealtimeEvent({
+    domain: 'brands',
+    action: 'created',
+    scope: 'public',
+    entityId: created._id.toString(),
+  });
   return toBrandDto(created, 0);
 }
 
@@ -695,6 +1187,12 @@ export async function updateBrand(id: string, updates: Record<string, unknown>) 
   if (!brand) throw new NotFoundError('Brand not found');
   const count = await Product.countDocuments({
     brand: new RegExp(`^${escapeRegex(brand.name)}$`, 'i'),
+  });
+  broadcastRealtimeEvent({
+    domain: 'brands',
+    action: 'updated',
+    scope: 'public',
+    entityId: brand._id.toString(),
   });
   return toBrandDto(brand, count);
 }
@@ -717,4 +1215,10 @@ export async function deleteBrand(id: string): Promise<void> {
   }
 
   await Brand.findByIdAndDelete(id);
+  broadcastRealtimeEvent({
+    domain: 'brands',
+    action: 'deleted',
+    scope: 'public',
+    entityId: id,
+  });
 }

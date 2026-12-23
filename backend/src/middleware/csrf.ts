@@ -42,7 +42,8 @@ export function csrfProtection(req: Request, _res: Response, next: NextFunction)
     return;
   }
 
-  if (CSRF_EXEMPT_PATHS.has(req.originalUrl.split('?')[0])) {
+  const requestPath = req.originalUrl.split('?')[0].replace(/\/+$/, '') || '/';
+  if (CSRF_EXEMPT_PATHS.has(requestPath)) {
     next();
     return;
   }

@@ -1,18 +1,30 @@
 import React, { useState } from 'react';
 import {
-  Plus, Edit3, Trash2, Layers, X
+  Plus, Edit3, Trash2, Layers, X, Navigation, Upload
 } from 'lucide-react';
 import { useTaxonomyStore } from '@/store/taxonomyStore';
 import { useProductStore } from '@/store/productStore';
-import { Category } from '@/types';
+import { useSiteContentStore } from '@/store/siteContentStore';
+import { expandCategoryAliases } from '@/utils/category';
+import { Category, NavbarItem } from '@/types';
+import MediaPickerModal from '../MediaPickerModal';
 import toast from 'react-hot-toast';
 
-export default function CategoriesTab() {
+interface CategoriesTabProps {
+  onAddProductForCategory?: (categorySlug: string) => void;
+}
+
+export default function CategoriesTab({ onAddProductForCategory }: CategoriesTabProps) {
   const categories = useTaxonomyStore((state) => state.categories);
   const addCategory = useTaxonomyStore((state) => state.addCategory);
   const updateCategory = useTaxonomyStore((state) => state.updateCategory);
   const deleteCategory = useTaxonomyStore((state) => state.deleteCategory);
   const products = useProductStore((state) => state.products);
+  const fetchAdminProducts = useProductStore((state) => state.fetchAdminProducts);
+  const uploadImage = useProductStore((state) => state.uploadImage);
+  const navbarItems = useSiteContentStore((state) => state.content.navbar || []);
+  const updateNavbar = useSiteContentStore((state) => state.updateNavbar);
+  const fetchSiteContent = useSiteContentStore((state) => state.fetchSiteContent);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
@@ -20,16 +32,107 @@ export default function CategoriesTab() {
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
   const [description, setDescription] = useState('');
+  const [image, setImage] = useState('');
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
   const [icon, setIcon] = useState('Smartphone');
   const [active, setActive] = useState(true);
+  const [showInNavbar, setShowInNavbar] = useState(false);
+  const [togglingNavbarId, setTogglingNavbarId] = useState<string | null>(null);
+
+  const isCategoryInNavbar = (cat: Category) => {
+    const aliases = new Set(expandCategoryAliases(cat.slug));
+    return navbarItems.some((item) => {
+      const baseHref = item.href.split('?')[0].replace('/category/', '').toLowerCase();
+      return (
+        item.kind === 'category' &&
+        item.isVisible !== false &&
+        (aliases.has((item.categorySlug || '').toLowerCase()) || aliases.has(baseHref))
+      );
+    });
+  };
+
+  const syncCategoryInNavbar = async (catSlug: string, catLabel: string, shouldInclude: boolean) => {
+    if (!useSiteContentStore.getState().hasLoaded) {
+      await fetchSiteContent(true);
+    }
+    const currentNavbar = useSiteContentStore.getState().content.navbar || [];
+    const aliases = new Set(expandCategoryAliases(catSlug));
+    const existsIndex = currentNavbar.findIndex((item) => {
+      const baseHref = item.href.split('?')[0].replace('/category/', '').toLowerCase();
+      return (
+        item.kind === 'category' &&
+        (aliases.has((item.categorySlug || '').toLowerCase()) || aliases.has(baseHref))
+      );
+    });
+
+    let nextNavbar: NavbarItem[] = [...currentNavbar];
+    if (shouldInclude) {
+      if (existsIndex >= 0) {
+        nextNavbar[existsIndex] = {
+          ...nextNavbar[existsIndex],
+          categorySlug: catSlug,
+          href: `/category/${catSlug}`,
+          isVisible: true,
+        };
+      } else {
+        const newItem: NavbarItem = {
+          id: `nav-cat-${catSlug}-${Date.now()}`,
+          label: catLabel,
+          href: `/category/${catSlug}`,
+          kind: 'category',
+          categorySlug: catSlug,
+          isVisible: true,
+          order: 1,
+          children: [],
+        };
+        const productsIdx = nextNavbar.findIndex((i) => i.href === '/products');
+        if (productsIdx >= 0) {
+          nextNavbar.splice(productsIdx, 0, newItem);
+        } else {
+          nextNavbar.push(newItem);
+        }
+      }
+    } else if (existsIndex >= 0) {
+      const existingItem = nextNavbar[existsIndex];
+      if (existingItem.children && existingItem.children.length > 0) {
+        nextNavbar[existsIndex] = { ...existingItem, isVisible: false };
+      } else {
+        nextNavbar = nextNavbar.filter((_, idx) => idx !== existsIndex);
+      }
+    } else {
+      return;
+    }
+
+    const sanitized = nextNavbar.map((item, idx) => ({
+      id: item.id,
+      label: item.label,
+      href: item.href,
+      kind: item.kind,
+      ...(item.kind === 'category' && item.categorySlug ? { categorySlug: item.categorySlug } : {}),
+      isVisible: item.isVisible !== false,
+      order: idx + 1,
+      children: (item.children || []).map((child) => ({
+        id: child.id,
+        label: child.label,
+        href: child.href,
+        ...(child.desc ? { desc: child.desc } : {}),
+        ...(child.categorySlug ? { categorySlug: child.categorySlug } : {}),
+      })),
+    }));
+
+    await updateNavbar(sanitized);
+  };
 
   const handleOpenAdd = () => {
     setEditingCategory(null);
     setName('');
     setSlug('');
     setDescription('');
+    setImage('');
     setIcon('Smartphone');
     setActive(true);
+    setShowInNavbar(false);
     setModalOpen(true);
   };
 
@@ -38,9 +141,27 @@ export default function CategoriesTab() {
     setName(c.name);
     setSlug(c.slug);
     setDescription(c.description || '');
+    setImage(c.image || '');
     setIcon(c.icon || 'Smartphone');
     setActive(c.isVisible !== false);
+    setShowInNavbar(isCategoryInNavbar(c));
     setModalOpen(true);
+  };
+
+  const handleCategoryImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingImage(true);
+    try {
+      const uploaded = await uploadImage(file, 'categories');
+      setImage(uploaded.url);
+      toast.success('Category image saved to uploads/categories');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Category image upload failed');
+    } finally {
+      setIsUploadingImage(false);
+      e.target.value = '';
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -52,23 +173,34 @@ export default function CategoriesTab() {
 
     try {
       if (editingCategory) {
-        await updateCategory(editingCategory.id, {
+        const nextSlug = slug.trim().toLowerCase();
+        const slugChanged = nextSlug !== editingCategory.slug.toLowerCase();
+        const updated = await updateCategory(editingCategory.id, {
           name: name.trim(),
-          slug: slug.trim(),
+          slug: nextSlug,
           description: description.trim(),
+          image: image.trim() || undefined,
           icon: icon.trim(),
           isVisible: active,
         });
+        await syncCategoryInNavbar(updated.slug, updated.name, showInNavbar && active);
+        if (slugChanged) {
+          await fetchAdminProducts();
+        }
         toast.success(`Category "${name}" updated.`);
       } else {
-        await addCategory({
+        const created = await addCategory({
           name: name.trim(),
           slug: slug.trim(),
           description: description.trim(),
+          image: image.trim() || undefined,
           icon: icon.trim(),
           order: categories.length + 1,
           isVisible: active,
         });
+        if (showInNavbar && active) {
+          await syncCategoryInNavbar(created.slug, created.name, true);
+        }
         toast.success(`Category "${name}" created.`);
       }
       setModalOpen(false);
@@ -92,7 +224,8 @@ export default function CategoriesTab() {
     if (confirm(`Are you sure you want to delete category "${c.name}"?`)) {
       const res = await deleteCategory(c.id);
       if (res.success) {
-        toast.success(`Category "${c.name}" removed.`);
+        await fetchSiteContent(true).catch(() => {});
+        toast.success(`Category "${c.name}" removed from catalog & navbar.`);
       } else {
         toast.error(res.message || 'Could not delete category');
       }
@@ -101,23 +234,23 @@ export default function CategoriesTab() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-[10px] bg-white border border-[#E9E9E9] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-6 rounded-[12px] bg-white border border-[#E9E9E9] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
         <div>
-          <h2 className="text-base font-bold text-[#252525] tracking-tight">
-            Storefront Taxonomy & Categories
+          <h2 className="text-lg font-extrabold text-[#252525] tracking-tight">
+            Product Categories
           </h2>
-          <p className="text-xs text-[#666666]">
-            Organize catalog hierarchy and navigation bars across user storefront
+          <p className="text-sm text-[#666666] mt-0.5">
+            Click any category box to add a product inside it, or use the buttons to show/hide it in the top menu bar.
           </p>
         </div>
 
         <button
           type="button"
           onClick={handleOpenAdd}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[6px] bg-[#B5122A] hover:bg-[#8F1024] text-white text-xs font-semibold tracking-wide transition-all shadow-sm self-start sm:self-auto cursor-pointer"
+          className="inline-flex items-center gap-2 px-5 py-3 rounded-[8px] bg-[#B5122A] hover:bg-[#8F1024] text-white text-sm font-extrabold transition-all shadow-sm self-start sm:self-auto cursor-pointer"
         >
-          <Plus className="w-4 h-4" />
-          <span>Add New Category</span>
+          <Plus className="w-5 h-5" />
+          <span>+ Add New Category</span>
         </button>
       </div>
 
@@ -130,14 +263,24 @@ export default function CategoriesTab() {
           return (
             <div
               key={c.id}
-              className="p-5 rounded-[10px] bg-white border border-[#E9E9E9] flex flex-col justify-between group hover:border-[#B5122A]/40 transition-all shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+              onClick={() => onAddProductForCategory?.(c.slug)}
+              title={`Click to add a new product under ${c.name}`}
+              className="p-5 rounded-[10px] bg-white border border-[#E9E9E9] flex flex-col justify-between group hover:border-[#B5122A]/40 hover:shadow-[0_4px_16px_rgba(181,18,42,0.06)] transition-all shadow-[0_1px_2px_rgba(0,0,0,0.03)] cursor-pointer"
             >
               <div>
                 <div className="flex items-start justify-between mb-3">
                   <div className="flex items-center gap-3">
-                    <div className="p-2.5 rounded-[8px] bg-[#FFF1F2] border border-[#B5122A]/20 text-[#B5122A]">
-                      <Layers className="w-5 h-5" />
-                    </div>
+                    {c.image ? (
+                      <img
+                        src={c.image}
+                        alt={c.name}
+                        className="w-10 h-10 rounded-[8px] object-cover border border-[#E9E9E9] bg-[#F7F7F7]"
+                      />
+                    ) : (
+                      <div className="p-2.5 rounded-[8px] bg-[#FFF1F2] border border-[#B5122A]/20 text-[#B5122A]">
+                        <Layers className="w-5 h-5" />
+                      </div>
+                    )}
                     <div>
                       <h3 className="text-sm font-bold text-[#252525] tracking-wide">{c.name}</h3>
                       <span className="text-[11px] text-[#666666] font-mono">/{c.slug}</span>
@@ -160,12 +303,63 @@ export default function CategoriesTab() {
                 </p>
               </div>
 
-              <div className="pt-3 border-t border-[#EEEEEE] flex items-center justify-between">
+              <div className="pt-3 border-t border-[#EEEEEE] flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs text-[#666666] font-medium">
                   <strong className="text-[#252525] font-bold tabular-nums">{assignedCount}</strong> products linked
                 </span>
 
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                  {onAddProductForCategory && (
+                    <button
+                      type="button"
+                      onClick={() => onAddProductForCategory(c.slug)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-[5px] text-[10px] font-bold bg-[#252525] hover:bg-[#B5122A] text-white transition-colors cursor-pointer mr-1"
+                      title={`Add a new product in ${c.name}`}
+                    >
+                      <Plus className="w-3 h-3" />
+                      Product
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={togglingNavbarId === c.id}
+                    onClick={async () => {
+                      const inNav = isCategoryInNavbar(c);
+                      setTogglingNavbarId(c.id);
+                      try {
+                        if (!inNav && c.isVisible === false) {
+                          await updateCategory(c.id, { isVisible: true });
+                        }
+                        await syncCategoryInNavbar(c.slug, c.name, !inNav);
+                        toast.success(
+                          inNav
+                            ? `"${c.name}" removed from top navbar`
+                            : `"${c.name}" added to top navbar`
+                        );
+                      } catch (err) {
+                        toast.error(err instanceof Error ? err.message : 'Navbar sync failed');
+                      } finally {
+                        setTogglingNavbarId(null);
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[5px] text-[10px] font-bold border transition-colors cursor-pointer mr-1 disabled:opacity-50 ${
+                      isCategoryInNavbar(c)
+                        ? 'bg-[#FFF1F2] text-[#B5122A] border-[#B5122A]/25 hover:bg-[#B5122A] hover:text-white'
+                        : 'bg-[#F7F7F7] text-[#666666] border-[#E9E9E9] hover:text-[#B5122A] hover:border-[#B5122A]/30'
+                    }`}
+                    title={
+                      isCategoryInNavbar(c)
+                        ? 'Shown in top navbar — click to remove'
+                        : 'Click to add this category to the top navbar'
+                    }
+                  >
+                    <Navigation className="w-3 h-3" />
+                    {togglingNavbarId === c.id
+                      ? 'Updating...'
+                      : isCategoryInNavbar(c)
+                      ? 'In Navbar'
+                      : '+ Add Navbar'}
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleOpenEdit(c)}
@@ -246,6 +440,38 @@ export default function CategoriesTab() {
 
               <div>
                 <label className="block text-xs font-semibold text-[#666666] uppercase mb-1.5">
+                  Category Photo
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={image}
+                    onChange={(e) => setImage(e.target.value)}
+                    placeholder="Paste URL or upload photo..."
+                    className="flex-1 bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] px-3 py-2 text-xs text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
+                  />
+                  <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[6px] border border-[#E9E9E9] bg-[#F7F7F7] hover:bg-white text-xs font-bold text-[#252525] cursor-pointer shrink-0">
+                    <Upload className="w-3.5 h-3.5 text-[#B5122A]" />
+                    <span>{isUploadingImage ? 'Uploading...' : 'Upload'}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleCategoryImageUpload}
+                      className="hidden"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setMediaPickerOpen(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-2 rounded-[6px] border border-[#E9E9E9] bg-white hover:border-[#B5122A] text-xs font-bold text-[#252525] hover:text-[#B5122A] cursor-pointer shrink-0"
+                  >
+                    Library
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#666666] uppercase mb-1.5">
                   Description
                 </label>
                 <textarea
@@ -260,12 +486,25 @@ export default function CategoriesTab() {
               <div className="flex items-center justify-between p-3 rounded-[8px] bg-[#F7F7F7] border border-[#E9E9E9]">
                 <div>
                   <span className="text-xs font-semibold text-[#252525] block">Active on Storefront</span>
-                  <span className="text-[11px] text-[#666666]">Show in navigation headers & footer</span>
+                  <span className="text-[11px] text-[#666666]">Show in categories grid &amp; footer</span>
                 </div>
                 <input
                   type="checkbox"
                   checked={active}
                   onChange={(e) => setActive(e.target.checked)}
+                  className="w-4 h-4 accent-[#B5122A]"
+                />
+              </div>
+
+              <div className="flex items-center justify-between p-3 rounded-[8px] bg-[#F7F7F7] border border-[#E9E9E9]">
+                <div>
+                  <span className="text-xs font-semibold text-[#252525] block">Show in Top Navbar</span>
+                  <span className="text-[11px] text-[#666666]">Display directly in storefront header menu</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={showInNavbar}
+                  onChange={(e) => setShowInNavbar(e.target.checked)}
                   className="w-4 h-4 accent-[#B5122A]"
                 />
               </div>
@@ -289,6 +528,16 @@ export default function CategoriesTab() {
           </div>
         </div>
       )}
+
+      <MediaPickerModal
+        isOpen={mediaPickerOpen}
+        onClose={() => setMediaPickerOpen(false)}
+        defaultFolder="categories"
+        onSelect={(url) => {
+          setImage(url);
+          toast.success('Selected category image from uploads');
+        }}
+      />
     </div>
   );
 }

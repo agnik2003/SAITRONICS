@@ -44,7 +44,7 @@ const INITIAL_REVIEWS: SeedReviewSeed[] = [
     verifiedPurchase: true,
   },
   {
-    productSlug: 'macbook-pro-14-m3',
+    productSlug: 'macbook-pro-14-m3-pro',
     customerName: 'Vikramaditya Roy',
     rating: 5,
     title: 'Space Black anodization resists fingerprints cleanly',

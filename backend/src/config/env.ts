@@ -49,20 +49,36 @@ const envSchema = z.object({
   ML_SERVICE_URL: z.string().optional().default(''),
   ML_SERVICE_API_KEY: z.string().optional().default(''),
 
+  GEMINI_API_KEY: z.string().optional().default(''),
+  GEMINI_MODEL: z.string().optional().default('gemini-2.5-flash'),
+  OPENAI_API_KEY: z.string().optional().default(''),
+  OPENAI_MODEL: z.string().optional().default('gpt-4o-mini'),
+
   GOOGLE_MAPS_API_KEY: z.string().optional().default(''),
 
   SUPER_ADMIN_EMAIL: z.string().email().optional().or(z.literal('')).default(''),
   SUPER_ADMIN_PASSWORD: z.string().optional().default(''),
+  ADMIN_ORDER_EMAILS: z.string().optional().default(''),
+  ADMIN_INQUIRY_EMAILS: z.string().optional().default(''),
+  INQUIRY_CUSTOMER_CONFIRMATION_ENABLED: z
+    .string()
+    .optional()
+    .default('true')
+    .transform((val) => val.toLowerCase() !== 'false'),
+  INQUIRY_DUPLICATE_WINDOW_MINUTES: z.coerce.number().int().min(1).max(1440).default(10),
 });
 
 export type EnvConfig = z.infer<typeof envSchema> & {
   SMTP_FROM: string;
   corsOrigins: string[];
+  adminOrderEmails: string[];
+  adminInquiryEmails: string[];
   integrations: {
     razorpayConfigured: boolean;
     cloudinaryConfigured: boolean;
     smtpConfigured: boolean;
     mlConfigured: boolean;
+    aiConfigured: boolean;
     googleMapsConfigured: boolean;
   };
 };
@@ -96,21 +112,72 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): EnvConfig {
   }
 
   const data = parsed.data;
+  const hasRazorpayKeyId = Boolean(data.RAZORPAY_KEY_ID.trim());
+  const hasRazorpayKeySecret = Boolean(data.RAZORPAY_KEY_SECRET.trim());
+  if (hasRazorpayKeyId !== hasRazorpayKeySecret) {
+    throw new Error(
+      'Invalid environment configuration: RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET must both be set or both be empty'
+    );
+  }
+
   const corsOrigins = data.CORS_ORIGIN.split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
+
+  const parsedAdminOrderEmails = data.ADMIN_ORDER_EMAILS.split(',')
+    .map((addr) => addr.trim().toLowerCase())
+    .filter(Boolean);
+
+  for (const addr of parsedAdminOrderEmails) {
+    if (!z.string().email().safeParse(addr).success) {
+      throw new Error(`Invalid environment configuration: ADMIN_ORDER_EMAILS contains invalid email "${addr}"`);
+    }
+  }
+
+  const adminOrderEmails = Array.from(
+    new Set(
+      parsedAdminOrderEmails.length > 0
+        ? parsedAdminOrderEmails
+        : data.SUPER_ADMIN_EMAIL.trim()
+        ? [data.SUPER_ADMIN_EMAIL.trim().toLowerCase()]
+        : []
+    )
+  );
+
+  const parsedAdminInquiryEmails = data.ADMIN_INQUIRY_EMAILS.split(',')
+    .map((addr) => addr.trim().toLowerCase())
+    .filter(Boolean);
+
+  for (const addr of parsedAdminInquiryEmails) {
+    if (!z.string().email().safeParse(addr).success) {
+      throw new Error(
+        `Invalid environment configuration: ADMIN_INQUIRY_EMAILS contains invalid email "${addr}"`
+      );
+    }
+  }
+
+  const adminInquiryEmails = Array.from(
+    new Set(
+      parsedAdminInquiryEmails.length > 0
+        ? parsedAdminInquiryEmails
+        : adminOrderEmails
+    )
+  );
 
   return {
     ...data,
     SMTP_FROM: resolveSmtpFrom(data),
     corsOrigins,
+    adminOrderEmails,
+    adminInquiryEmails,
     integrations: {
-      razorpayConfigured: Boolean(data.RAZORPAY_KEY_ID && data.RAZORPAY_KEY_SECRET),
+      razorpayConfigured: hasRazorpayKeyId && hasRazorpayKeySecret,
       cloudinaryConfigured: Boolean(
         data.CLOUDINARY_CLOUD_NAME && data.CLOUDINARY_API_KEY && data.CLOUDINARY_API_SECRET
       ),
       smtpConfigured: Boolean(data.SMTP_HOST && data.SMTP_USER && data.SMTP_PASS),
       mlConfigured: Boolean(data.ML_SERVICE_URL),
+      aiConfigured: Boolean(data.GEMINI_API_KEY || data.OPENAI_API_KEY || data.ML_SERVICE_URL),
       googleMapsConfigured: Boolean(data.GOOGLE_MAPS_API_KEY),
     },
   };

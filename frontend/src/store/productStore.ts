@@ -1,6 +1,81 @@
 import { create } from 'zustand';
-import { Product, StockAdjustment } from '@/types';
+import { Category, Product, StockAdjustment } from '@/types';
 import { apiRequest } from '@/lib/api';
+
+export interface SearchMeta {
+  rawQuery: string;
+  normalizedQuery: string;
+  didYouMean?: string;
+  appliedMinPrice?: number;
+  appliedMaxPrice?: number;
+  detectedCategory?: string;
+  detectedTier?: string;
+  matchedConcepts?: string[];
+  mlEngine?: 'ml-service' | 'rule-based';
+  blocked?: boolean;
+  blockReason?: string;
+}
+
+export interface CompareWinnerInfo {
+  slug: string;
+  name: string;
+  detail: string;
+}
+
+export interface CompareVerdictItem {
+  slug: string;
+  name: string;
+  badge: string;
+  reason: string;
+}
+
+export interface CompareSimilarAlternative {
+  id: string;
+  slug: string;
+  name: string;
+  brand: string;
+  price: number;
+  image?: string;
+  similarityScore: number;
+}
+
+export interface CompareMlInsights {
+  engine: 'ml-service' | 'rule-based';
+  model: string;
+  winners: {
+    overall?: CompareWinnerInfo;
+    value?: CompareWinnerInfo;
+    camera?: CompareWinnerInfo;
+    battery?: CompareWinnerInfo;
+    performance?: CompareWinnerInfo;
+  };
+  verdicts: CompareVerdictItem[];
+  summary: string;
+  similarAlternatives: CompareSimilarAlternative[];
+}
+
+export interface SearchSuggestionItem {
+  label: string;
+  sublabel?: string;
+  href: string;
+  kind: 'intent' | 'query' | 'category';
+}
+
+export interface SearchSuggestionsResponse {
+  suggestions: SearchSuggestionItem[];
+  categories: Category[];
+  products: Product[];
+  totalMatches?: number;
+  didYouMean?: string;
+  blocked?: boolean;
+  blockReason?: string;
+  parsedIntent?: {
+    detectedCategory?: string;
+    appliedMinPrice?: number;
+    appliedMaxPrice?: number;
+    detectedTier?: string;
+  } | null;
+}
 
 export interface ProductQueryParams {
   search?: string;
@@ -10,7 +85,7 @@ export interface ProductQueryParams {
   minPrice?: number;
   maxPrice?: number;
   inStock?: boolean;
-  filter?: 'new' | 'featured' | 'bestseller' | 'audio';
+  filter?: 'new' | 'featured' | 'bestseller' | 'premium' | 'audio';
   collection?: string;
   status?: 'all' | 'published' | 'draft' | 'archived';
   sort?: string;
@@ -25,9 +100,12 @@ export interface PaginationMeta {
   totalPages: number;
 }
 
+export type UploadFolder = 'products' | 'hero' | 'collections' | 'categories' | 'brands' | 'general';
+
 export interface UploadedImagePayload {
   url: string;
   publicId: string;
+  folder?: UploadFolder;
   format: string;
   bytes: number;
   mode: 'cloudinary' | 'mock-local';
@@ -56,13 +134,15 @@ interface ProductStore {
   fetchProducts: (
     params?: ProductQueryParams,
     options?: { replaceStore?: boolean }
-  ) => Promise<{ products: Product[]; pagination: PaginationMeta }>;
+  ) => Promise<{ products: Product[]; pagination: PaginationMeta; searchMeta?: SearchMeta }>;
+  fetchSearchSuggestions: (query: string) => Promise<SearchSuggestionsResponse>;
   fetchAdminProducts: (params?: ProductQueryParams) => Promise<Product[]>;
   fetchProductBySlug: (slug: string) => Promise<{ product: Product; related: Product[] }>;
   compareProducts: (params: { slugs?: string[]; ids?: string[] }) => Promise<{
     products: Product[];
     specKeys: string[];
     differingSpecKeys: string[];
+    mlInsights?: CompareMlInsights;
   }>;
   fetchLowStockAlerts: () => Promise<Product[]>;
   fetchStockAdjustments: (productId?: string) => Promise<StockAdjustment[]>;
@@ -81,11 +161,11 @@ interface ProductStore {
   setInlineStock: (id: string, newStock: number) => Promise<void>;
   toggleProductFlag: (
     id: string,
-    flag: 'isNewLaunch' | 'isFeatured' | 'isBestSeller' | 'isPremiumAudio' | 'showInHero'
+    flag: 'isNewLaunch' | 'isFeatured' | 'isBestSeller' | 'isPremium' | 'isPremiumAudio' | 'showInHero'
   ) => Promise<void>;
   bulkUpdateStatus: (ids: string[], status: 'published' | 'draft' | 'archived') => Promise<void>;
   bulkDelete: (ids: string[]) => Promise<void>;
-  uploadImage: (file: File) => Promise<UploadedImagePayload>;
+  uploadImage: (file: File, folder?: UploadFolder) => Promise<UploadedImagePayload>;
 }
 
 const DEFAULT_PAGINATION: PaginationMeta = { page: 1, limit: 24, total: 0, totalPages: 1 };
@@ -106,6 +186,7 @@ export const useProductStore = create<ProductStore>((set, get) => ({
       const { data } = await apiRequest<{
         products: Product[];
         pagination: PaginationMeta;
+        searchMeta?: SearchMeta;
       }>(`/products${qs}`);
       if (options.replaceStore !== false) {
         set({
@@ -123,6 +204,12 @@ export const useProductStore = create<ProductStore>((set, get) => ({
       set({ isLoading: false, error: message });
       throw error;
     }
+  },
+
+  fetchSearchSuggestions: async (query: string) => {
+    const qs = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
+    const { data } = await apiRequest<SearchSuggestionsResponse>(`/products/suggestions${qs}`);
+    return data;
   },
 
   fetchAdminProducts: async (params = {}) => {
@@ -162,6 +249,7 @@ export const useProductStore = create<ProductStore>((set, get) => ({
       products: Product[];
       specKeys: string[];
       differingSpecKeys: string[];
+      mlInsights?: CompareMlInsights;
     }>(`/products/compare?${sp.toString()}`);
     return data;
   },
@@ -274,13 +362,17 @@ export const useProductStore = create<ProductStore>((set, get) => ({
     }));
   },
 
-  uploadImage: async (file) => {
+  uploadImage: async (file, folder = 'general') => {
     const formData = new FormData();
+    formData.append('folder', folder);
     formData.append('image', file);
-    const { data } = await apiRequest<UploadedImagePayload>('/admin/uploads/image', {
-      method: 'POST',
-      body: formData,
-    });
+    const { data } = await apiRequest<UploadedImagePayload>(
+      `/admin/uploads/image?folder=${encodeURIComponent(folder)}`,
+      {
+        method: 'POST',
+        body: formData,
+      }
+    );
     return data;
   },
 }));

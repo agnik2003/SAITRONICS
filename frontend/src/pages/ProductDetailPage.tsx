@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ShoppingBag, Heart, Share2, ShieldCheck,
-  ChevronDown, ChevronUp, Check, Star, Store, Award, GitCompare
+  ChevronDown, ChevronUp, Check, Star, Store, Award, GitCompare, MessageSquare
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Product } from '@/types';
@@ -12,11 +12,15 @@ import { useProductStore } from '@/store/productStore';
 import { useCompareStore } from '@/store/compareStore';
 import { useReviewStore } from '@/store/reviewStore';
 import { useAuthStore } from '@/store/authStore';
+import { subscribeRealtimeInvalidation } from '@/store/syncEngine';
 import ProductGallery from '@/components/ui/ProductGallery';
 import ColorSwatch from '@/components/ui/ColorSwatch';
 import Badge from '@/components/ui/Badge';
 import ProductCard from '@/components/ui/ProductCard';
+import { ProductDetailSkeleton } from '@/components/ui/Loading';
 import NotFoundPage from '@/pages/NotFoundPage';
+import ProductInquiryModal from '@/components/inquiry/ProductInquiryModal';
+import { InquiryType } from '@/store/inquiryStore';
 
 interface Props {
   product: Product;
@@ -44,26 +48,38 @@ export default function ProductDetailPage() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setNotFound(false);
+    const load = (showLoader: boolean) => {
+      if (showLoader) {
+        setLoading(true);
+        setNotFound(false);
+      }
 
-    fetchProductBySlug(slug)
-      .then((res) => {
-        if (!active) return;
-        setFetchedData(res);
-      })
-      .catch(() => {
-        if (!active) return;
-        if (!cachedProductRef.current) {
-          setNotFound(true);
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+      fetchProductBySlug(slug)
+        .then((res) => {
+          if (!active) return;
+          setFetchedData(res);
+        })
+        .catch(() => {
+          if (!active) return;
+          if (!cachedProductRef.current) {
+            setNotFound(true);
+          }
+        })
+        .finally(() => {
+          if (active && showLoader) setLoading(false);
+        });
+    };
+
+    load(true);
+    const unsub = subscribeRealtimeInvalidation((event) => {
+      if (event.domain === 'products' || event.domain === 'reviews') {
+        load(false);
+      }
+    });
 
     return () => {
       active = false;
+      unsub();
     };
   }, [slug, fetchProductBySlug]);
 
@@ -92,18 +108,7 @@ export default function ProductDetailPage() {
   }, [product]);
 
   if (loading && !product) {
-    return (
-      <div className="min-h-screen bg-[#FFFFFF] py-16 px-4">
-        <div className="container-custom grid grid-cols-1 lg:grid-cols-2 gap-10">
-          <div className="aspect-square rounded-[16px] bg-[#F7F7F7] animate-pulse" />
-          <div className="space-y-4">
-            <div className="h-6 w-32 bg-[#F7F7F7] rounded animate-pulse" />
-            <div className="h-10 w-3/4 bg-[#F7F7F7] rounded animate-pulse" />
-            <div className="h-24 w-full bg-[#F7F7F7] rounded animate-pulse" />
-          </div>
-        </div>
-      </div>
-    );
+    return <ProductDetailSkeleton />;
   }
 
   if (notFound || !product) {
@@ -136,6 +141,7 @@ function ProductDetailView({ product, related }: Props) {
   const [reviewTitle, setReviewTitle] = useState('');
   const [reviewComment, setReviewComment] = useState('');
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+  const [inquiryModalType, setInquiryModalType] = useState<InquiryType | null>(null);
 
   const addItem = useCartStore((state) => state.addItem);
   const { toggle, isWishlisted } = useWishlistStore();
@@ -221,7 +227,7 @@ function ProductDetailView({ product, related }: Props) {
         variantId: activeVariant?.id,
         returnTo: `/products/${product.slug}`,
       });
-      toast('Please sign in with your mobile OTP to add items to your bag');
+      toast('Please sign in with your email OTP to add items to your bag');
       navigate(`/login?redirect=${encodeURIComponent(`/products/${product.slug}`)}`);
       return;
     }
@@ -258,7 +264,7 @@ function ProductDetailView({ product, related }: Props) {
         variantId: activeVariant?.id,
         returnTo: '/checkout',
       });
-      toast('Please sign in with your mobile OTP to continue to checkout');
+      toast('Please sign in with your email OTP to continue to checkout');
       navigate(`/login?redirect=${encodeURIComponent('/checkout')}`);
       return;
     }
@@ -283,7 +289,7 @@ function ProductDetailView({ product, related }: Props) {
         product,
         returnTo: `/products/${product.slug}`,
       });
-      toast('Please sign in with your mobile OTP to save items to your wishlist');
+      toast('Please sign in with your email OTP to save items to your wishlist');
       navigate(`/login?redirect=${encodeURIComponent(`/products/${product.slug}`)}`);
       return;
     }
@@ -599,6 +605,43 @@ function ProductDetailView({ product, related }: Props) {
                 <span>Direct Showroom Helpline: 09831250575</span>
               </div>
             </div>
+
+            {/* Product Inquiry Actions */}
+            <div className="pt-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => setInquiryModalType('demo_request')}
+                className="px-3 py-2.5 rounded-[6px] bg-[#F7F7F7] hover:bg-[#FFF1F2] border border-[#E9E9E9] hover:border-[#B5122A]/40 text-xs font-semibold text-[#252525] hover:text-[#B5122A] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Store className="w-3.5 h-3.5 text-[#B5122A]" /> Request Demo
+              </button>
+              <button
+                type="button"
+                onClick={() => setInquiryModalType('stock_reservation')}
+                className="px-3 py-2.5 rounded-[6px] bg-[#F7F7F7] hover:bg-[#FFF1F2] border border-[#E9E9E9] hover:border-[#B5122A]/40 text-xs font-semibold text-[#252525] hover:text-[#B5122A] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <ShoppingBag className="w-3.5 h-3.5 text-[#B5122A]" /> Reserve Stock
+              </button>
+              <button
+                type="button"
+                onClick={() => setInquiryModalType('product_inquiry')}
+                className="px-3 py-2.5 rounded-[6px] bg-[#F7F7F7] hover:bg-[#FFF1F2] border border-[#E9E9E9] hover:border-[#B5122A]/40 text-xs font-semibold text-[#252525] hover:text-[#B5122A] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <MessageSquare className="w-3.5 h-3.5 text-[#B5122A]" /> Ask a Question
+              </button>
+            </div>
+
+            <ProductInquiryModal
+              isOpen={inquiryModalType !== null}
+              defaultType={inquiryModalType || 'product_inquiry'}
+              product={{
+                id: product.id,
+                slug: product.slug,
+                name: product.name,
+                price: activePrice,
+              }}
+              onClose={() => setInquiryModalType(null)}
+            />
           </div>
         </div>
 
@@ -734,7 +777,7 @@ function ProductDetailView({ product, related }: Props) {
                   {!authUser ? (
                     <div className="space-y-3 text-xs">
                       <p className="text-[#666666]">
-                        Please sign in with your verified mobile OTP to submit a product review.
+                        Please sign in with your verified email OTP to submit a product review.
                       </p>
                       <Link
                         to={`/login?redirect=${encodeURIComponent(`/products/${product.slug}`)}`}

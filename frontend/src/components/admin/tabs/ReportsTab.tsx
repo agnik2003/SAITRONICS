@@ -276,7 +276,28 @@ export default function ReportsTab() {
               <h2 className="text-sm font-bold text-[#252525]">Top Performing Products</h2>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Mobile Leaderboard Cards (< 768px) */}
+            <div className="p-4 space-y-2.5 md:hidden">
+              {(report?.topProducts || []).slice(0, 10).map((item) => (
+                <div key={item.id} className="p-3.5 rounded-[8px] bg-[#FAFAFA] border border-[#EEEEEE] space-y-1.5 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-[#252525] truncate">{item.name}</p>
+                      <p className="text-[11px] text-[#666666]">{item.brand} • {item.category}</p>
+                    </div>
+                    <span className="font-mono font-bold text-[#198754] shrink-0">
+                      ₹{item.revenue.toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-[#666666]">
+                    <span>Sold: <strong className="text-[#252525]">{item.unitsSold}</strong></span>
+                    <span className="font-semibold">{item.stockCount} units left</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-[#F7F7F7] border-b border-[#E9E9E9] text-[11px] font-bold uppercase tracking-wider text-[#666666]">
@@ -325,7 +346,28 @@ export default function ReportsTab() {
               <h2 className="text-sm font-bold text-[#252525]">Stock Health &amp; Valuation Breakdown</h2>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Mobile Stock Valuation Cards (< 768px) */}
+            <div className="p-4 space-y-2.5 md:hidden">
+              {(report?.stockRows || []).slice(0, 12).map((row) => (
+                <div key={row.id} className="p-3.5 rounded-[8px] bg-[#FAFAFA] border border-[#EEEEEE] space-y-1.5 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-[#252525] truncate">{row.name}</p>
+                      <p className="text-[11px] text-[#666666]">{row.brand} • {row.sku}</p>
+                    </div>
+                    <span className="font-mono font-bold text-[#252525] shrink-0">
+                      ₹{row.stockValue.toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-[#666666]">
+                    <span>Avail: <strong>{row.stockCount}</strong> • Reserved: <strong>{row.reservedCount}</strong></span>
+                    <span className="uppercase font-bold text-[#252525]">{row.stockStatus.replace(/_/g, ' ')}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-[#F7F7F7] border-b border-[#E9E9E9] text-[11px] font-bold uppercase tracking-wider text-[#666666]">

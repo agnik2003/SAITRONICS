@@ -5,6 +5,7 @@ import { AuthUser } from '../middleware/auth';
 import { IOrder, Order } from '../models/Order';
 import { PaymentEvent } from '../models/PaymentEvent';
 import { Product } from '../models/Product';
+import { broadcastRealtimeEvent } from '../realtime/wsServer';
 import {
   authorizeOrderAccess,
   makeTimelineEvent,
@@ -14,6 +15,7 @@ import {
   toOrderDto,
 } from './order.service';
 import {
+  notifyAdminOrderConfirmed,
   notifyOrderStatusUpdated,
   notifyPaymentConfirmed,
 } from './notification.service';
@@ -28,13 +30,31 @@ export const MOCK_RAZORPAY_SECRET = 'saitronics_mock_razorpay_secret';
 export const MOCK_WEBHOOK_SECRET = 'saitronics_mock_webhook_secret';
 
 function getActiveRazorpaySecret(): string {
-  return env.integrations.razorpayConfigured
-    ? env.RAZORPAY_KEY_SECRET
-    : MOCK_RAZORPAY_SECRET;
+  if (env.integrations.razorpayConfigured) {
+    return env.RAZORPAY_KEY_SECRET;
+  }
+  if (env.NODE_ENV === 'production') {
+    throw new AppError(
+      'Payment gateway credentials are not configured on server',
+      503,
+      'PAYMENT_NOT_CONFIGURED'
+    );
+  }
+  return MOCK_RAZORPAY_SECRET;
 }
 
 function getActiveWebhookSecret(): string {
-  return env.RAZORPAY_WEBHOOK_SECRET || MOCK_WEBHOOK_SECRET;
+  if (env.RAZORPAY_WEBHOOK_SECRET) {
+    return env.RAZORPAY_WEBHOOK_SECRET;
+  }
+  if (env.NODE_ENV !== 'test') {
+    throw new AppError(
+      'Razorpay webhook secret is not configured on server',
+      503,
+      'WEBHOOK_NOT_CONFIGURED'
+    );
+  }
+  return MOCK_WEBHOOK_SECRET;
 }
 
 export function computeRazorpaySignature(
@@ -68,32 +88,32 @@ function timingSafeHexMatch(a: string, b: string): boolean {
 async function commitReservedStockSale(order: IOrder): Promise<void> {
   for (const item of order.items) {
     if (item.variantId) {
-      const updated = await Product.findOneAndUpdate(
+      await Product.updateOne(
         { _id: item.productId, 'variants.id': item.variantId },
         {
           $inc: {
             reservedCount: -item.quantity,
             'variants.$.reservedCount': -item.quantity,
           },
-        },
-        { new: true }
+        }
       );
-      if (updated) {
-        updated.reservedCount = Math.max(0, updated.reservedCount || 0);
-        const variant = updated.variants.find((v) => v.id === item.variantId);
-        if (variant) variant.reservedCount = Math.max(0, variant.reservedCount || 0);
-        await updated.save();
-      }
+      await Product.updateOne(
+        { _id: item.productId, reservedCount: { $lt: 0 } },
+        { $set: { reservedCount: 0 } }
+      );
+      await Product.updateOne(
+        { _id: item.productId, 'variants.id': item.variantId, 'variants.reservedCount': { $lt: 0 } },
+        { $set: { 'variants.$.reservedCount': 0 } }
+      );
     } else {
-      const updated = await Product.findOneAndUpdate(
+      await Product.updateOne(
         { _id: item.productId },
-        { $inc: { reservedCount: -item.quantity } },
-        { new: true }
+        { $inc: { reservedCount: -item.quantity } }
       );
-      if (updated) {
-        updated.reservedCount = Math.max(0, updated.reservedCount || 0);
-        await updated.save();
-      }
+      await Product.updateOne(
+        { _id: item.productId, reservedCount: { $lt: 0 } },
+        { $set: { reservedCount: 0 } }
+      );
     }
   }
 }
@@ -138,8 +158,8 @@ export async function createRazorpayOrder(params: {
   }
 
   const amountPaise = Math.round(order.grandTotal * 100);
-  if (amountPaise <= 0) {
-    throw new BadRequestError('Order total must exceed ₹0 for online payment');
+  if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) {
+    throw new BadRequestError('Order total must be a valid positive amount for online payment');
   }
 
   if (order.razorpayOrderId) {
@@ -178,6 +198,7 @@ export async function createRazorpayOrder(params: {
           orderNumber: order.orderNumber,
         },
       }),
+      signal: AbortSignal.timeout(10000),
     });
 
     if (!response.ok) {
@@ -189,9 +210,23 @@ export async function createRazorpayOrder(params: {
       );
     }
 
-    const rzpData = (await response.json()) as { id: string };
+    const rzpData = (await response.json()) as { id?: string; amount?: number; currency?: string };
+    if (!rzpData.id || typeof rzpData.id !== 'string') {
+      throw new AppError(
+        'Razorpay returned an invalid order response',
+        502,
+        'PAYMENT_GATEWAY_ERROR'
+      );
+    }
     razorpayOrderId = rzpData.id;
   } else {
+    if (env.NODE_ENV === 'production') {
+      throw new AppError(
+        'Payment gateway credentials are not configured on server',
+        503,
+        'PAYMENT_NOT_CONFIGURED'
+      );
+    }
     razorpayOrderId = `order_mock_${crypto.randomBytes(8).toString('hex')}`;
     if (env.NODE_ENV !== 'test') {
       console.warn(
@@ -283,24 +318,40 @@ async function finalizePaymentOnOrder(params: {
       'Reservation Expired',
       'Late online payment received after expiry'
     );
-    order.status = 'cancelled';
-    order.paymentStatus = 'refunded';
-    order.razorpayPaymentId = razorpayPaymentId;
-    if (razorpaySignature) order.razorpaySignature = razorpaySignature;
-    order.timeline.push(
-      makeTimelineEvent(
-        'refunded',
-        'Late Payment Captured After Expiry',
-        `Payment ${razorpayPaymentId} arrived after the 15-minute stock lock expired and has been flagged for automatic refund.`
-      )
+    const refundedOrder = await Order.findOneAndUpdate(
+      { _id: order._id, paymentStatus: { $nin: ['paid', 'refunded'] } },
+      {
+        $set: {
+          status: 'cancelled',
+          paymentStatus: 'refunded',
+          razorpayPaymentId,
+          ...(razorpaySignature ? { razorpaySignature } : {}),
+        },
+        $push: {
+          timeline: makeTimelineEvent(
+            'refunded',
+            'Late Payment Captured After Expiry',
+            `Payment ${razorpayPaymentId} arrived after the 15-minute stock lock expired and has been flagged for automatic refund.`
+          ),
+        },
+      },
+      { new: true }
     );
-    await order.save();
+    if (!refundedOrder) {
+      const current = await Order.findById(order._id);
+      return {
+        alreadyProcessed: true,
+        latePaymentRefundFlagged: current?.paymentStatus === 'refunded',
+        order: toOrderDto(current || order),
+      };
+    }
+
     await PaymentEvent.updateOne(
       { eventKey },
       { $set: { note: 'Late payment captured after expiry; flagged for refund' } }
     );
     await notifyOrderStatusUpdated(
-      toNotificationContext(order),
+      toNotificationContext(refundedOrder),
       'Late Payment Captured After Expiry',
       `Payment ${razorpayPaymentId} arrived after the 15-minute reservation expired and has been queued for automatic refund.`
     );
@@ -308,33 +359,108 @@ async function finalizePaymentOnOrder(params: {
     return {
       alreadyProcessed: false,
       latePaymentRefundFlagged: true,
-      order: toOrderDto(order),
+      order: toOrderDto(refundedOrder),
     };
   }
 
-  await commitReservedStockSale(order);
-
-  order.paymentStatus = 'paid';
-  order.razorpayPaymentId = razorpayPaymentId;
-  if (razorpaySignature) order.razorpaySignature = razorpaySignature;
-  if (methodDetail) order.paymentMethodDetail = methodDetail;
-  order.paidAt = new Date();
-  order.reservationExpiresAt = undefined;
-  order.status = 'placed';
-  order.timeline.push(
-    makeTimelineEvent(
-      'placed',
-      'Online Payment Confirmed',
-      `Verified ${(methodDetail || order.paymentMethod).toUpperCase()} payment (${razorpayPaymentId}).`
-    )
+  // Atomically claim the payment transition so concurrent verify + webhook cannot double-commit reserved stock
+  const claimedPaidOrder = await Order.findOneAndUpdate(
+    {
+      _id: order._id,
+      paymentStatus: { $nin: ['paid', 'refunded'] },
+      stockReleased: false,
+      status: { $nin: ['cancelled', 'delivery_rejected'] },
+    },
+    {
+      $set: {
+        paymentStatus: 'paid',
+        razorpayPaymentId,
+        ...(razorpaySignature ? { razorpaySignature } : {}),
+        ...(methodDetail ? { paymentMethodDetail: methodDetail } : {}),
+        paidAt: new Date(),
+        status: 'placed',
+      },
+      $unset: { reservationExpiresAt: '' },
+      $push: {
+        timeline: makeTimelineEvent(
+          'placed',
+          'Online Payment Confirmed',
+          `Verified ${(methodDetail || order.paymentMethod).toUpperCase()} payment (${razorpayPaymentId}).`
+        ),
+      },
+    },
+    { new: true }
   );
-  await order.save();
-  await notifyPaymentConfirmed(toNotificationContext(order), razorpayPaymentId);
+
+  if (!claimedPaidOrder) {
+    const freshOrder = await Order.findById(order._id);
+    return {
+      alreadyProcessed: true,
+      latePaymentRefundFlagged: false,
+      order: toOrderDto(freshOrder || order),
+    };
+  }
+
+  await commitReservedStockSale(claimedPaidOrder);
+  const notificationCtx = toNotificationContext(claimedPaidOrder);
+  await notifyPaymentConfirmed(notificationCtx, razorpayPaymentId).catch(() => {});
+  await notifyAdminOrderConfirmed(notificationCtx).catch(() => {});
+
+  broadcastRealtimeEvent({
+    domain: 'orders',
+    action: 'payment_confirmed',
+    scope: 'admin',
+    entityId: claimedPaidOrder._id.toString(),
+  });
+  broadcastRealtimeEvent({ domain: 'customers', action: 'updated', scope: 'admin' });
+  broadcastRealtimeEvent({ domain: 'products', action: 'stock_committed', scope: 'public' });
+  broadcastRealtimeEvent({ domain: 'inventory', action: 'stock_committed', scope: 'admin' });
 
   return {
     alreadyProcessed: false,
     latePaymentRefundFlagged: false,
-    order: toOrderDto(order),
+    order: toOrderDto(claimedPaidOrder),
+  };
+}
+
+async function fetchTrustedRazorpayPayment(razorpayPaymentId: string): Promise<{
+  id?: string;
+  order_id?: string;
+  amount?: number;
+  currency?: string;
+  status?: string;
+  method?: string;
+} | null> {
+  if (!env.integrations.razorpayConfigured) return null;
+
+  const authHeader = Buffer.from(
+    `${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`
+  ).toString('base64');
+
+  const response = await fetch(
+    `https://api.razorpay.com/v1/payments/${encodeURIComponent(razorpayPaymentId)}`,
+    {
+      method: 'GET',
+      headers: { Authorization: `Basic ${authHeader}` },
+      signal: AbortSignal.timeout(10000),
+    }
+  );
+
+  if (!response.ok) {
+    throw new AppError(
+      `Unable to verify payment details with Razorpay (${response.status})`,
+      502,
+      'PAYMENT_GATEWAY_ERROR'
+    );
+  }
+
+  return (await response.json()) as {
+    id?: string;
+    order_id?: string;
+    amount?: number;
+    currency?: string;
+    status?: string;
+    method?: string;
   };
 }
 
@@ -364,12 +490,68 @@ export async function verifyClientRazorpayPayment(params: {
     throw new BadRequestError('Invalid payment HMAC signature', undefined, 'INVALID_PAYMENT_SIGNATURE');
   }
 
+  const expectedAmountPaise = Math.round(order.grandTotal * 100);
+  let trustedMethodDetail: string | undefined = env.integrations.razorpayConfigured
+    ? undefined
+    : params.method;
+
+  if (env.integrations.razorpayConfigured) {
+    const trustedPayment = await fetchTrustedRazorpayPayment(params.razorpayPaymentId);
+    if (!trustedPayment) {
+      throw new AppError(
+        'Could not fetch trusted payment record from Razorpay',
+        502,
+        'PAYMENT_GATEWAY_ERROR'
+      );
+    }
+    if (trustedPayment.order_id && trustedPayment.order_id !== order.razorpayOrderId) {
+      throw new BadRequestError(
+        'Razorpay payment does not belong to this order',
+        undefined,
+        'RAZORPAY_ORDER_MISMATCH'
+      );
+    }
+    if (
+      typeof trustedPayment.currency === 'string' &&
+      trustedPayment.currency.toUpperCase() !== 'INR'
+    ) {
+      throw new BadRequestError(
+        'Unexpected payment currency',
+        undefined,
+        'PAYMENT_CURRENCY_MISMATCH'
+      );
+    }
+    if (
+      typeof trustedPayment.amount === 'number' &&
+      trustedPayment.amount !== expectedAmountPaise
+    ) {
+      throw new BadRequestError(
+        'Payment amount does not match server-calculated order total',
+        undefined,
+        'PAYMENT_AMOUNT_MISMATCH'
+      );
+    }
+    if (
+      trustedPayment.status &&
+      !['captured', 'authorized'].includes(trustedPayment.status.toLowerCase())
+    ) {
+      throw new BadRequestError(
+        `Payment is not in a payable state (${trustedPayment.status})`,
+        undefined,
+        'PAYMENT_NOT_CAPTURED'
+      );
+    }
+    if (typeof trustedPayment.method === 'string' && trustedPayment.method.trim()) {
+      trustedMethodDetail = trustedPayment.method.trim().toLowerCase();
+    }
+  }
+
   const outcome = await finalizePaymentOnOrder({
     order,
     razorpayOrderId: params.razorpayOrderId,
     razorpayPaymentId: params.razorpayPaymentId,
     razorpaySignature: params.razorpaySignature,
-    methodDetail: params.method,
+    methodDetail: trustedMethodDetail,
     eventKey: `verify:${params.razorpayPaymentId}`,
     eventType: 'client.verify',
   });
@@ -436,34 +618,62 @@ export async function recordPaymentFailure(params: {
     throw new ConflictError('Cannot mark a paid order as failed', 'ORDER_ALREADY_PAID');
   }
 
+  const failureReason = params.reason || 'Payment failed';
+  const updatedOrder = await Order.findOneAndUpdate(
+    {
+      _id: order._id,
+      paymentStatus: { $nin: ['paid', 'refunded'] },
+      status: { $nin: ['cancelled', 'delivery_rejected'] },
+    },
+    {
+      $set: {
+        status: 'cancelled',
+        paymentStatus: 'failed',
+        cancellationReason: failureReason,
+      },
+      $unset: { reservationExpiresAt: '' },
+      $push: {
+        timeline: makeTimelineEvent(
+          'cancelled',
+          'Online Payment Failed',
+          params.reason || 'Payment failed; reserved stock released.'
+        ),
+      },
+    },
+    { new: true }
+  );
+
+  if (!updatedOrder) {
+    const fresh = await Order.findById(order._id);
+    if (fresh?.paymentStatus === 'paid') {
+      throw new ConflictError('Cannot mark a paid order as failed', 'ORDER_ALREADY_PAID');
+    }
+    return toOrderDto(fresh || order);
+  }
+
   await releaseOrderStock(
-    order._id.toString(),
+    updatedOrder._id.toString(),
     'Payment Failed',
     params.reason || 'Online payment failed or cancelled by user',
     params.user ? { id: params.user.id, name: params.user.name } : undefined
   );
 
-  if (order.status !== 'cancelled') {
-    order.status = 'cancelled';
-    order.paymentStatus = 'failed';
-    order.cancellationReason = params.reason || 'Payment failed';
-    order.reservationExpiresAt = undefined;
-    order.timeline.push(
-      makeTimelineEvent(
-        'cancelled',
-        'Online Payment Failed',
-        params.reason || 'Payment failed; reserved stock released.'
-      )
-    );
-    await order.save();
-    await notifyOrderStatusUpdated(
-      toNotificationContext(order),
-      'Online Payment Failed',
-      order.cancellationReason
-    );
-  }
+  await notifyOrderStatusUpdated(
+    toNotificationContext(updatedOrder),
+    'Online Payment Failed',
+    updatedOrder.cancellationReason
+  );
 
-  return toOrderDto(order);
+  broadcastRealtimeEvent({
+    domain: 'orders',
+    action: 'payment_failed',
+    scope: 'admin',
+    entityId: updatedOrder._id.toString(),
+  });
+  broadcastRealtimeEvent({ domain: 'products', action: 'stock_released', scope: 'public' });
+  broadcastRealtimeEvent({ domain: 'inventory', action: 'stock_released', scope: 'admin' });
+
+  return toOrderDto(updatedOrder);
 }
 
 interface RazorpayWebhookBody {
@@ -473,6 +683,8 @@ interface RazorpayWebhookBody {
       entity?: {
         id?: string;
         order_id?: string;
+        amount?: number;
+        currency?: string;
         method?: string;
         status?: string;
         error_description?: string;
@@ -482,6 +694,8 @@ interface RazorpayWebhookBody {
     order?: {
       entity?: {
         id?: string;
+        amount?: number;
+        currency?: string;
         receipt?: string;
         notes?: Record<string, string>;
       };
@@ -555,6 +769,48 @@ export async function processRazorpayWebhook(params: {
   }
 
   if (eventType === 'payment.captured' || eventType === 'order.paid') {
+    const expectedAmountPaise = Math.round(order.grandTotal * 100);
+    const webhookAmount =
+      typeof paymentEntity?.amount === 'number'
+        ? paymentEntity.amount
+        : typeof orderEntity?.amount === 'number'
+        ? orderEntity.amount
+        : undefined;
+    const webhookCurrency = paymentEntity?.currency || orderEntity?.currency;
+
+    if (
+      order.razorpayOrderId &&
+      razorpayOrderId &&
+      razorpayOrderId !== order.razorpayOrderId
+    ) {
+      await PaymentEvent.create({
+        eventKey,
+        eventType,
+        orderId: order._id,
+        razorpayOrderId,
+        razorpayPaymentId,
+        status: 'ignored',
+        note: `Order ID mismatch (expected ${order.razorpayOrderId}, got ${razorpayOrderId})`,
+      }).catch(() => {});
+      return { received: true, duplicate: false, ignored: true, eventType };
+    }
+
+    if (
+      (typeof webhookCurrency === 'string' && webhookCurrency.toUpperCase() !== 'INR') ||
+      (typeof webhookAmount === 'number' && webhookAmount !== expectedAmountPaise)
+    ) {
+      await PaymentEvent.create({
+        eventKey,
+        eventType,
+        orderId: order._id,
+        razorpayOrderId,
+        razorpayPaymentId,
+        status: 'ignored',
+        note: `Amount/currency mismatch (expected ${expectedAmountPaise} INR, got ${webhookAmount} ${webhookCurrency || 'unknown'})`,
+      }).catch(() => {});
+      return { received: true, duplicate: false, ignored: true, eventType };
+    }
+
     const result = await finalizePaymentOnOrder({
       order,
       razorpayOrderId: razorpayOrderId || order.razorpayOrderId || '',
@@ -589,31 +845,51 @@ export async function processRazorpayWebhook(params: {
       throw err;
     }
 
-    if (order.paymentStatus !== 'paid') {
+    const failureReason = paymentEntity?.error_description || 'Payment failed';
+    const failedOrder = await Order.findOneAndUpdate(
+      {
+        _id: order._id,
+        paymentStatus: { $nin: ['paid', 'refunded'] },
+        status: { $nin: ['cancelled', 'delivery_rejected'] },
+      },
+      {
+        $set: {
+          status: 'cancelled',
+          paymentStatus: 'failed',
+          cancellationReason: failureReason,
+        },
+        $unset: { reservationExpiresAt: '' },
+        $push: {
+          timeline: makeTimelineEvent(
+            'cancelled',
+            'Payment Failed (Webhook)',
+            failureReason
+          ),
+        },
+      },
+      { new: true }
+    );
+
+    if (failedOrder) {
       await releaseOrderStock(
-        order._id.toString(),
+        failedOrder._id.toString(),
         'Payment Failed',
         paymentEntity?.error_description || 'Razorpay webhook payment.failed'
       );
-      order.status = 'cancelled';
-      order.paymentStatus = 'failed';
-      order.cancellationReason = paymentEntity?.error_description || 'Payment failed';
-      order.reservationExpiresAt = undefined;
-      order.timeline.push(
-        makeTimelineEvent(
-          'cancelled',
-          'Payment Failed (Webhook)',
-          order.cancellationReason
-        )
-      );
-      await order.save();
+      return {
+        received: true,
+        duplicate: false,
+        orderStatus: failedOrder.status,
+        paymentStatus: failedOrder.paymentStatus,
+      };
     }
 
+    const freshOrder = await Order.findById(order._id);
     return {
       received: true,
       duplicate: false,
-      orderStatus: order.status,
-      paymentStatus: order.paymentStatus,
+      orderStatus: freshOrder?.status || order.status,
+      paymentStatus: freshOrder?.paymentStatus || order.paymentStatus,
     };
   }
 

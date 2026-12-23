@@ -14,6 +14,7 @@ import {
   UnauthorizedError,
 } from '../utils/appError';
 import { normalizeEmailAddress } from '../utils/email';
+import { normalizeIndianPhone } from '../utils/phone';
 import { sendPasswordResetEmail } from './mail.service';
 import { notifyRegistrationConfirmed } from './notification.service';
 import {
@@ -64,12 +65,12 @@ export function hashResetToken(rawToken: string): string {
   return crypto.createHash('sha256').update(rawToken).digest('hex');
 }
 
-export function signAuthToken(userId: string, role: UserRole): string {
+export function signAuthToken(userId: string, role: UserRole, tokenVersion = 0): string {
   const options: SignOptions = {
     subject: userId,
     expiresIn: env.JWT_EXPIRES_IN as SignOptions['expiresIn'],
   };
-  return jwt.sign({ role }, env.JWT_SECRET, options);
+  return jwt.sign({ role, tv: tokenVersion }, env.JWT_SECRET, options);
 }
 
 function parseDurationMs(expiresIn: string): number {
@@ -86,8 +87,12 @@ function parseDurationMs(expiresIn: string): number {
   return amount * multipliers[unit];
 }
 
-export function setAuthCookie(res: Response, token: string): void {
-  res.cookie(AUTH_COOKIE_NAME, token, {
+export function setAuthCookie(
+  res: Response,
+  token: string,
+  cookieName: string = AUTH_COOKIE_NAME
+): void {
+  res.cookie(cookieName, token, {
     httpOnly: true,
     sameSite: 'lax',
     secure: env.NODE_ENV === 'production',
@@ -96,8 +101,11 @@ export function setAuthCookie(res: Response, token: string): void {
   });
 }
 
-export function clearAuthCookie(res: Response): void {
-  res.clearCookie(AUTH_COOKIE_NAME, {
+export function clearAuthCookie(
+  res: Response,
+  cookieName: string = AUTH_COOKIE_NAME
+): void {
+  res.clearCookie(cookieName, {
     httpOnly: true,
     sameSite: 'lax',
     secure: env.NODE_ENV === 'production',
@@ -116,13 +124,14 @@ export async function requestCustomerRegistrationOtp(input: {
   password: string;
 }): Promise<IssueOtpChallengeResult & { otpRequired: true }> {
   const cleanEmail = normalizeEmailAddress(input.email);
-  const existingEmail = await User.findOne({ email: cleanEmail });
+  const [existingEmail, passwordHash] = await Promise.all([
+    User.findOne({ email: cleanEmail }),
+    hashPassword(input.password),
+  ]);
 
   if (existingEmail) {
     throw new ConflictError('An account with this email already exists', 'EMAIL_IN_USE');
   }
-
-  const passwordHash = await hashPassword(input.password);
   const challenge = await issueOtpChallenge({
     email: cleanEmail,
     recipientName: input.name,
@@ -181,13 +190,17 @@ export async function verifyCustomerRegistrationOtp(params: {
     lastLoginAt: new Date(),
   });
 
-  await notifyRegistrationConfirmed({
+  const welcomePromise = notifyRegistrationConfirmed({
     userId: user._id.toString(),
     name: user.name,
     email: user.email,
   }).catch(() => {});
 
-  const token = signAuthToken(user._id.toString(), user.role);
+  if (env.NODE_ENV === 'test') {
+    await welcomePromise;
+  }
+
+  const token = signAuthToken(user._id.toString(), user.role, user.tokenVersion ?? 0);
   return { user: toSafeUser(user), token };
 }
 
@@ -295,7 +308,7 @@ export async function verifyCustomerLoginOtp(params: {
   user.lastLoginAt = new Date();
   await user.save();
 
-  const token = signAuthToken(user._id.toString(), user.role);
+  const token = signAuthToken(user._id.toString(), user.role, user.tokenVersion ?? 0);
   return { user: toSafeUser(user), token };
 }
 
@@ -405,7 +418,7 @@ export async function authenticateUser(params: {
   user.lastLoginAt = new Date();
   await user.save();
 
-  const token = signAuthToken(user._id.toString(), user.role);
+  const token = signAuthToken(user._id.toString(), user.role, user.tokenVersion ?? 0);
   return { user: toSafeUser(user), token };
 }
 
@@ -460,13 +473,50 @@ export async function resetPasswordWithToken(params: {
   }
 
   user.passwordHash = await hashPassword(params.newPassword);
+  user.tokenVersion = (user.tokenVersion ?? 0) + 1;
   user.resetTokenHash = undefined;
   user.resetTokenExpiresAt = undefined;
   user.resetTokenUsedAt = new Date();
   await user.save();
 }
 
-// ---------------- Delivery Address Management ----------------
+// ---------------- Profile & Delivery Address Management ----------------
+
+export async function updateUserProfile(
+  userId: string,
+  updates: { name?: string; phone?: string }
+): Promise<SafeUserDto> {
+  const user = await User.findById(userId);
+  if (!user) throw new NotFoundError('User not found');
+
+  if (updates.name !== undefined) {
+    const trimmedName = updates.name.trim();
+    if (trimmedName.length < 2) {
+      throw new BadRequestError('Full name must be at least 2 characters');
+    }
+    user.name = trimmedName;
+  }
+
+  if (updates.phone !== undefined) {
+    const trimmedPhone = updates.phone.trim();
+    if (!trimmedPhone) {
+      user.phone = undefined;
+    } else {
+      const parsed = normalizeIndianPhone(trimmedPhone);
+      if (!parsed.valid || !parsed.digits10) {
+        throw new BadRequestError(
+          parsed.error || 'Enter a valid 10-digit Indian mobile number starting with 6–9',
+          undefined,
+          'INVALID_INDIAN_PHONE'
+        );
+      }
+      user.phone = parsed.digits10;
+    }
+  }
+
+  await user.save();
+  return toSafeUser(user);
+}
 
 export async function listUserAddresses(userId: string): Promise<IUserAddress[]> {
   const user = await User.findById(userId).select('addresses');
@@ -480,6 +530,9 @@ export async function addUserAddress(
 ): Promise<IUserAddress[]> {
   const user = await User.findById(userId);
   if (!user) throw new NotFoundError('User not found');
+  if (user.addresses.length >= 20) {
+    throw new BadRequestError('Maximum of 20 saved addresses allowed', undefined, 'ADDRESS_LIMIT_REACHED');
+  }
 
   const normalizedPhone = input.phone.replace(/[\s()-]/g, '').trim();
   const makeDefault = Boolean(input.isDefault) || user.addresses.length === 0;
@@ -515,6 +568,9 @@ export async function updateUserAddress(
 ): Promise<IUserAddress[]> {
   const user = await User.findById(userId);
   if (!user) throw new NotFoundError('User not found');
+  if (user.addresses.length >= 20) {
+    throw new BadRequestError('Maximum of 20 saved addresses allowed', undefined, 'ADDRESS_LIMIT_REACHED');
+  }
 
   const idx = user.addresses.findIndex((a) => a.id === addressId);
   if (idx < 0) throw new NotFoundError('Address not found');
@@ -544,6 +600,9 @@ export async function updateUserAddress(
 export async function deleteUserAddress(userId: string, addressId: string): Promise<IUserAddress[]> {
   const user = await User.findById(userId);
   if (!user) throw new NotFoundError('User not found');
+  if (user.addresses.length >= 20) {
+    throw new BadRequestError('Maximum of 20 saved addresses allowed', undefined, 'ADDRESS_LIMIT_REACHED');
+  }
 
   const beforeLen = user.addresses.length;
   user.addresses = user.addresses.filter((a) => a.id !== addressId);

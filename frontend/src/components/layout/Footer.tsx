@@ -98,8 +98,33 @@ export default function Footer() {
           </div>
         </div>
 
+        {/* Compliance & Policy Links */}
+        <div className="mt-14 pt-6 border-t border-[#E9E9E9] flex flex-wrap items-center justify-center sm:justify-start gap-x-5 gap-y-2 text-xs font-medium text-[#666666]">
+          <Link to="/about" className="hover:text-[#B5122A] transition-colors">
+            About Us
+          </Link>
+          <Link to="/contact" className="hover:text-[#B5122A] transition-colors">
+            Contact Us
+          </Link>
+          <Link to="/products" className="hover:text-[#B5122A] transition-colors">
+            Pricing Details
+          </Link>
+          <Link to="/terms" className="hover:text-[#B5122A] transition-colors">
+            Terms &amp; Conditions
+          </Link>
+          <Link to="/privacy" className="hover:text-[#B5122A] transition-colors">
+            Privacy Policy
+          </Link>
+          <Link to="/refund-policy" className="hover:text-[#B5122A] transition-colors">
+            Cancellation &amp; Refund Policy
+          </Link>
+          <Link to="/shipping-policy" className="hover:text-[#B5122A] transition-colors">
+            Shipping &amp; Delivery Policy
+          </Link>
+        </div>
+
         {/* Clean Bottom Legal Bar */}
-        <div className="mt-14 pt-8 border-t border-[#E9E9E9] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#858585]">
+        <div className="mt-6 pt-6 border-t border-[#E9E9E9] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#858585]">
           <p>© {new Date().getFullYear()} Saitronics Retail Pvt Ltd. All rights reserved.</p>
 
           <div className="flex items-center gap-4">

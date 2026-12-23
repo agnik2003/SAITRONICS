@@ -31,6 +31,7 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
   const [localSearch, setLocalSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [brandFilter, setBrandFilter] = useState('all');
+  const [tierFilter, setTierFilter] = useState<'all' | 'featured' | 'bestseller' | 'new' | 'premium'>('all');
   const [stockFilter, setStockFilter] = useState<'all' | 'in_stock' | 'low_stock' | 'out_of_stock'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'published' | 'draft' | 'archived'>('all');
   const [sortBy, setSortBy] = useState<'name_asc' | 'price_asc' | 'price_desc' | 'stock_asc' | 'stock_desc'>('name_asc');
@@ -46,10 +47,16 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
       if (query && !p.name.toLowerCase().includes(query) && !p.brand.toLowerCase().includes(query) && !p.slug.toLowerCase().includes(query)) {
         return false;
       }
-      if (categoryFilter !== 'all' && p.category !== categoryFilter) {
+      if (categoryFilter !== 'all' && p.category.toLowerCase() !== categoryFilter.toLowerCase()) {
         return false;
       }
       if (brandFilter !== 'all' && p.brand.toLowerCase() !== brandFilter.toLowerCase()) {
+        return false;
+      }
+      if (tierFilter === 'featured' && !p.isFeatured && p.collection !== 'flagship') return false;
+      if (tierFilter === 'bestseller' && !p.isBestSeller && p.badge !== 'bestseller') return false;
+      if (tierFilter === 'new' && !p.isNewLaunch && p.badge !== 'new') return false;
+      if (tierFilter === 'premium' && !p.isPremium && p.collection !== 'premium') {
         return false;
       }
       if (stockFilter === 'out_of_stock' && p.stockCount > 0) return false;
@@ -65,7 +72,7 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
       if (sortBy === 'stock_desc') return b.stockCount - a.stockCount;
       return 0;
     });
-  }, [products, query, categoryFilter, brandFilter, stockFilter, statusFilter, sortBy]);
+  }, [products, query, categoryFilter, brandFilter, tierFilter, stockFilter, statusFilter, sortBy]);
 
   const totalPages = Math.ceil(filteredProducts.length / itemsPerPage) || 1;
   const paginatedProducts = filteredProducts.slice(
@@ -160,46 +167,46 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
   return (
     <div className="space-y-4">
       {/* Action Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-[10px] bg-white border border-[#E9E9E9] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-6 rounded-[12px] bg-white border border-[#E9E9E9] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
         <div>
-          <h2 className="text-base font-bold text-[#252525] tracking-tight">
-            Product Catalogue Matrix
+          <h2 className="text-lg font-extrabold text-[#252525] tracking-tight">
+            Phones &amp; Products
           </h2>
-          <p className="text-xs text-[#666666]">
-            {filteredProducts.length} of {products.length} products listed
+          <p className="text-sm text-[#666666] mt-0.5">
+            Showing {filteredProducts.length} of {products.length} products — click Edit on any item to change price, stock, or photos.
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => onOpenEditor()}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[6px] bg-[#B5122A] hover:bg-[#8F1024] text-white text-xs font-semibold tracking-wide transition-all shadow-sm self-start sm:self-auto cursor-pointer"
+          className="inline-flex items-center gap-2 px-5 py-3 rounded-[8px] bg-[#B5122A] hover:bg-[#8F1024] text-white text-sm font-extrabold transition-all shadow-sm self-start sm:self-auto cursor-pointer"
         >
-          <Plus className="w-4 h-4" />
-          <span>Add New Product</span>
+          <Plus className="w-5 h-5" />
+          <span>+ Add New Product</span>
         </button>
       </div>
 
       {/* Filter Bar */}
-      <div className="p-4 rounded-[10px] bg-white border border-[#E9E9E9] space-y-3 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
-          <div className="relative">
-            <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-[#858585]">
-              <Search className="w-3.5 h-3.5" />
+      <div className="p-4 sm:p-5 rounded-[12px] bg-white border border-[#E9E9E9] space-y-3 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">
+          <div className="relative sm:col-span-2 lg:col-span-2 xl:col-span-1">
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#858585]">
+              <Search className="w-4 h-4" />
             </div>
             <input
               type="text"
               value={localSearch}
               onChange={(e) => setLocalSearch(e.target.value)}
-              placeholder="Filter by name..."
-              className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] pl-8 pr-2.5 py-2 text-xs text-[#252525] placeholder-[#858585] focus:bg-white focus:outline-none focus:border-[#B5122A]"
+              placeholder="Search product name..."
+              className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] pl-9 pr-3 py-2.5 text-sm text-[#252525] placeholder-[#858585] focus:bg-white focus:outline-none focus:border-[#B5122A]"
             />
           </div>
 
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] px-2.5 py-2 text-xs text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
+            className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] px-3 py-2.5 text-sm font-semibold text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
           >
             <option value="all">All Categories</option>
             {categories.map((c) => (
@@ -210,7 +217,7 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
           <select
             value={brandFilter}
             onChange={(e) => setBrandFilter(e.target.value)}
-            className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] px-2.5 py-2 text-xs text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
+            className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] px-3 py-2.5 text-sm font-semibold text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
           >
             <option value="all">All Brands</option>
             {brands.map((b) => (
@@ -219,9 +226,21 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
           </select>
 
           <select
+            value={tierFilter}
+            onChange={(e) => setTierFilter(e.target.value as typeof tierFilter)}
+            className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] px-3 py-2.5 text-sm font-semibold text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
+          >
+            <option value="all">All Sections</option>
+            <option value="featured">Flagship Models</option>
+            <option value="bestseller">Most Selling Models</option>
+            <option value="new">Newly Launched Models</option>
+            <option value="premium">Premium Models</option>
+          </select>
+
+          <select
             value={stockFilter}
             onChange={(e) => setStockFilter(e.target.value as typeof stockFilter)}
-            className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] px-2.5 py-2 text-xs text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
+            className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] px-3 py-2.5 text-sm font-semibold text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
           >
             <option value="all">Stock: All</option>
             <option value="in_stock">In Stock (&gt;0)</option>
@@ -232,20 +251,20 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-            className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] px-2.5 py-2 text-xs text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
+            className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] px-3 py-2.5 text-sm font-semibold text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
           >
-            <option value="all">Status: All</option>
-            <option value="published">Published</option>
-            <option value="draft">Draft</option>
+            <option value="all">Visibility: All</option>
+            <option value="published">Visible on Site</option>
+            <option value="draft">Hidden (Draft)</option>
             <option value="archived">Archived</option>
           </select>
 
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-            className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] px-2.5 py-2 text-xs text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
+            className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] px-3 py-2.5 text-sm font-semibold text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
           >
-            <option value="name_asc">Sort: Name (A-Z)</option>
+            <option value="name_asc">Name (A-Z)</option>
             <option value="price_asc">Price: Low to High</option>
             <option value="price_desc">Price: High to Low</option>
             <option value="stock_asc">Stock: Low to High</option>
@@ -286,28 +305,131 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
         )}
       </div>
 
-      {/* Product Table */}
-      <div className="rounded-[10px] bg-white border border-[#E9E9E9] overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+      {/* Mobile & Tablet Product Cards (< 1024px) */}
+      <div className="space-y-3 lg:hidden">
+        {paginatedProducts.length === 0 ? (
+          <div className="p-8 text-center text-sm text-[#666666] bg-white rounded-[12px] border border-[#E9E9E9]">
+            No devices match the active filter criteria.
+          </div>
+        ) : (
+          paginatedProducts.map((p) => {
+            const isSelected = selectedIds.includes(p.id);
+            const isLow = p.stockCount > 0 && p.stockCount <= (p.lowStockThreshold || 5);
+            const isOut = p.stockCount === 0;
+            return (
+              <div
+                key={p.id}
+                className={`p-4 rounded-[12px] bg-white border space-y-3 shadow-[0_1px_2px_rgba(0,0,0,0.03)] ${
+                  isSelected ? 'border-[#B5122A] bg-[#FFF1F2]/30' : 'border-[#E9E9E9]'
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleSelect(p.id)}
+                    className="mt-1 text-[#858585] hover:text-[#B5122A] shrink-0 cursor-pointer"
+                    aria-label={`Select ${p.name}`}
+                  >
+                    {isSelected ? (
+                      <CheckSquare className="w-5 h-5 text-[#B5122A]" />
+                    ) : (
+                      <Square className="w-5 h-5" />
+                    )}
+                  </button>
+                  <div className="relative w-14 h-14 rounded-[8px] bg-[#FAFAFA] border border-[#E9E9E9] overflow-hidden shrink-0">
+                    <img
+                      src={p.images[0]?.url || '/products/apple/iphone-15-pro-max/front.webp'}
+                      alt={p.name}
+                      className="w-full h-full object-contain p-1"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold text-sm text-[#252525] truncate">{p.name}</p>
+                    <p className="text-xs text-[#666666] uppercase">{p.brand} • {p.category}</p>
+                    <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                      <span className="font-mono font-extrabold text-sm text-[#252525] tabular-nums">
+                        ₹{p.price.toLocaleString('en-IN')}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-[5px] text-[10px] font-bold border ${
+                          isOut
+                            ? 'bg-[#FDECEC] text-[#C62828] border-[#C62828]/25'
+                            : isLow
+                            ? 'bg-[#FFF6E5] text-[#B7791F] border-[#B7791F]/25'
+                            : 'bg-[#E8F5EC] text-[#198754] border-[#198754]/25'
+                        }`}
+                      >
+                        {isOut ? 'Out of Stock' : `${p.stockCount} units`}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-[5px] text-[10px] font-bold uppercase bg-[#F7F7F7] border border-[#E9E9E9] text-[#555555]">
+                        {p.status || 'published'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-[#F1F1F1]">
+                  <button
+                    type="button"
+                    onClick={() => onOpenEditor(p)}
+                    className="py-2 px-3 rounded-[8px] bg-[#B5122A] hover:bg-[#8F1024] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Edit</span>
+                  </button>
+                  <Link
+                    to={`/products/${p.slug}`}
+                    target="_blank"
+                    className="py-2 px-3 rounded-[8px] bg-[#F7F7F7] text-[#252525] border border-[#E9E9E9] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>View</span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => handleDuplicate(p.id)}
+                    className="py-2 px-3 rounded-[8px] bg-[#F7F7F7] text-[#252525] border border-[#E9E9E9] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteSingle(p)}
+                    className="py-2 px-3 rounded-[8px] bg-[#FDECEC] text-[#C62828] border border-[#C62828]/25 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Product Table (Desktop >= 1024px) */}
+      <div className="rounded-[12px] bg-white border border-[#E9E9E9] overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+        <div className="hidden lg:block overflow-x-auto">
+          <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-[#E9E9E9] bg-[#F7F7F7] text-[#666666] uppercase tracking-wider text-[10px]">
-                <th className="py-3.5 px-4 w-10">
+              <tr className="border-b border-[#E9E9E9] bg-[#F7F7F7] text-[#555555] uppercase tracking-wider text-xs">
+                <th className="py-4 px-4 w-10">
                   <button type="button" onClick={handleSelectAll} className="text-[#858585] hover:text-[#252525] cursor-pointer">
                     {selectedIds.length === paginatedProducts.length && paginatedProducts.length > 0 ? (
-                      <CheckSquare className="w-4 h-4 text-[#B5122A]" />
+                      <CheckSquare className="w-5 h-5 text-[#B5122A]" />
                     ) : (
-                      <Square className="w-4 h-4" />
+                      <Square className="w-5 h-5" />
                     )}
                   </button>
                 </th>
-                <th className="py-3.5 px-4 font-semibold">Device</th>
-                <th className="py-3.5 px-4 font-semibold">Brand / Category</th>
-                <th className="py-3.5 px-4 font-semibold">Price</th>
-                <th className="py-3.5 px-4 font-semibold">Stock</th>
-                <th className="py-3.5 px-4 font-semibold">Merchandising</th>
-                <th className="py-3.5 px-4 font-semibold">Status</th>
-                <th className="py-3.5 px-4 font-semibold text-right">Actions</th>
+                <th className="py-4 px-4 font-bold">Product</th>
+                <th className="py-4 px-4 font-bold">Brand / Category</th>
+                <th className="py-4 px-4 font-bold">Price</th>
+                <th className="py-4 px-4 font-bold">Stock</th>
+                <th className="py-4 px-4 font-bold">Display Tags</th>
+                <th className="py-4 px-4 font-bold">Website Status</th>
+                <th className="py-4 px-4 font-bold text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EEEEEE]">
@@ -396,28 +518,35 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
                         </span>
                       </td>
 
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-1 flex-wrap">
-                          {p.isNewLaunch && (
-                            <span className="px-1.5 py-0.5 rounded-[4px] text-[9px] font-bold bg-[#FFF1F2] text-[#B5122A] border border-[#B5122A]/20 uppercase">
-                              New
-                            </span>
-                          )}
-                          {p.showInHero && (
-                            <span className="px-1.5 py-0.5 rounded-[4px] text-[9px] font-bold bg-[#EAF3FA] text-[#2874A6] border border-[#2874A6]/20 uppercase">
-                              Hero
-                            </span>
-                          )}
+                      <td className="py-4 px-4">
+                        <div className="flex items-center gap-1.5 flex-wrap max-w-[190px]">
                           {p.isFeatured && (
-                            <span className="px-1.5 py-0.5 rounded-[4px] text-[9px] font-bold bg-[#F7F7F7] text-[#252525] border border-[#E9E9E9] uppercase">
-                              Featured
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#F7F7F7] text-[#252525] border border-[#E9E9E9] whitespace-nowrap">
+                              Flagship
                             </span>
                           )}
                           {p.isBestSeller && (
-                            <span className="px-1.5 py-0.5 rounded-[4px] text-[9px] font-bold bg-[#FFF6E5] text-[#B7791F] border border-[#B7791F]/20 uppercase">
-                              Best
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#FFF6E5] text-[#B7791F] border border-[#B7791F]/25 whitespace-nowrap">
+                              Best Seller
                             </span>
                           )}
+                          {p.isNewLaunch && (
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#FFF1F2] text-[#B5122A] border border-[#B5122A]/25 whitespace-nowrap">
+                              New
+                            </span>
+                          )}
+                          {(p.isPremium || p.collection === 'premium') && (
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#F3E8FF] text-[#6B21A8] border border-[#6B21A8]/25 whitespace-nowrap">
+                              Premium
+                            </span>
+                          )}
+                          {!p.isFeatured &&
+                            !p.isBestSeller &&
+                            !p.isNewLaunch &&
+                            !p.isPremium &&
+                            p.collection !== 'premium' && (
+                              <span className="text-xs text-[#858585]">Standard</span>
+                            )}
                         </div>
                       </td>
 
@@ -435,42 +564,44 @@ export default function ProductsTab({ onOpenEditor, searchTerm: globalSearch }: 
                         </span>
                       </td>
 
-                      <td className="py-3 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1">
+                      <td className="py-4 px-4 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onOpenEditor(p)}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[8px] bg-[#B5122A] hover:bg-[#8F1024] text-white text-xs font-bold transition-colors cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+
                           <Link
                             to={`/products/${p.slug}`}
                             target="_blank"
-                            title="Preview on storefront"
-                            className="p-1.5 rounded-[6px] text-[#666666] hover:text-[#B5122A] hover:bg-[#FFF1F2] transition-colors"
+                            className="inline-flex items-center gap-1 px-2.5 py-2 rounded-[8px] bg-[#F7F7F7] hover:bg-[#FFF1F2] text-[#252525] hover:text-[#B5122A] border border-[#E9E9E9] text-xs font-bold transition-colors"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
+                            <span>View</span>
                           </Link>
 
                           <button
                             type="button"
                             onClick={() => handleDuplicate(p.id)}
-                            title="Clone Device"
-                            className="p-1.5 rounded-[6px] text-[#666666] hover:text-[#252525] hover:bg-[#F1F1F1] transition-colors cursor-pointer"
+                            title="Make a Copy"
+                            className="inline-flex items-center gap-1 px-2.5 py-2 rounded-[8px] bg-[#F7F7F7] hover:bg-[#EEEEEE] text-[#252525] border border-[#E9E9E9] text-xs font-bold transition-colors cursor-pointer"
                           >
                             <Copy className="w-3.5 h-3.5" />
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => onOpenEditor(p)}
-                            title="Edit"
-                            className="p-1.5 rounded-[6px] text-[#666666] hover:text-[#B5122A] hover:bg-[#FFF1F2] transition-colors cursor-pointer"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Copy</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => handleDeleteSingle(p)}
                             title="Delete / Archive"
-                            className="p-1.5 rounded-[6px] text-[#666666] hover:text-[#C62828] hover:bg-[#FDECEC] transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-2 rounded-[8px] bg-[#FDECEC] hover:bg-[#C62828] text-[#C62828] hover:text-white border border-[#C62828]/25 text-xs font-bold transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
+                            <span>Delete</span>
                           </button>
                         </div>
                       </td>

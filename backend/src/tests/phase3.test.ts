@@ -422,4 +422,57 @@ describe('Phase 3: Catalog, Discovery, Inventory & Image Uploads', () => {
     const staticRes = await request(app).get(okUpload.body.data.url as string);
     expect(staticRes.status).toBe(200);
   });
+
+  it('matches singular/plural category aliases and propagates category slug updates to products', async () => {
+    const app = createApp();
+    const owner = await loginStaff(app, 'owner', env.SUPER_ADMIN_EMAIL);
+
+    // Create category with singular slug "laptop" (reproducing deleted "laptops" -> recreated "laptop")
+    const createCatRes = await owner.agent
+      .post('/api/v1/admin/categories')
+      .set('X-CSRF-Token', owner.csrfToken)
+      .send({ name: 'Laptop', slug: 'laptop', isVisible: true });
+    expect(createCatRes.status).toBe(201);
+    const catId = createCatRes.body.data.category.id as string;
+
+    // Create published product under "laptop"
+    const createProdRes = await owner.agent
+      .post('/api/v1/admin/products')
+      .set('X-CSRF-Token', owner.csrfToken)
+      .send({
+        name: 'MacBook Test Pro',
+        slug: 'macbook-test-pro',
+        brand: 'Apple',
+        category: 'laptop',
+        price: 99900,
+        stockCount: 12,
+        status: 'published',
+        description: 'Laptop test product',
+        shortDescription: 'Laptop test',
+      });
+    expect(createProdRes.status).toBe(201);
+
+    // Storefront query using plural "/category/laptops" still returns the "laptop" product
+    const pluralQuery = await request(app).get('/api/v1/products?category=laptops');
+    expect(pluralQuery.status).toBe(200);
+    expect(pluralQuery.body.data.products).toHaveLength(1);
+    expect(pluralQuery.body.data.products[0].slug).toBe('macbook-test-pro');
+
+    // Exact singular query also works
+    const singularQuery = await request(app).get('/api/v1/products?category=laptop');
+    expect(singularQuery.status).toBe(200);
+    expect(singularQuery.body.data.products).toHaveLength(1);
+
+    // Updating category slug from "laptop" -> "laptops" propagates to linked products
+    const updateCatRes = await owner.agent
+      .patch(`/api/v1/admin/categories/${catId}`)
+      .set('X-CSRF-Token', owner.csrfToken)
+      .send({ name: 'Laptops', slug: 'laptops' });
+    expect(updateCatRes.status).toBe(200);
+    expect(updateCatRes.body.data.category.slug).toBe('laptops');
+    expect(updateCatRes.body.data.category.productCount).toBe(1);
+
+    const updatedProd = await Product.findOne({ slug: 'macbook-test-pro' });
+    expect(updatedProd?.category).toBe('laptops');
+  });
 });

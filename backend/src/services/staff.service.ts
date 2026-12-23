@@ -1,4 +1,5 @@
 import { STAFF_ROLES, User } from '../models/User';
+import { broadcastRealtimeEvent } from '../realtime/wsServer';
 import {
   BadRequestError,
   ConflictError,
@@ -35,6 +36,12 @@ export async function createStaffUser(params: {
     createdBy: params.actorId,
   });
 
+  broadcastRealtimeEvent({
+    domain: 'staff',
+    action: 'created',
+    scope: 'admin',
+    entityId: created._id.toString(),
+  });
   return toSafeUser(created);
 }
 
@@ -74,5 +81,11 @@ export async function updateStaffUser(params: {
   if (params.updates.isActive !== undefined) staff.isActive = params.updates.isActive;
 
   await staff.save();
+  broadcastRealtimeEvent({
+    domain: 'staff',
+    action: 'updated',
+    scope: 'admin',
+    entityId: staff._id.toString(),
+  });
   return toSafeUser(staff);
 }

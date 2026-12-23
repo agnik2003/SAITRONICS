@@ -1,0 +1,12 @@
+{
+  "name": "saitronics-ml-service",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Standalone Python ML microservice for Saitronics Help Me Choose, Search, and Compare (500+ SKU ready).",
+  "scripts": {
+    "dev": "python server.py",
+    "start": "python server.py",
+    "train": "python train.py",
+    "test": "python -m unittest discover -s tests -v"
+  }
+}

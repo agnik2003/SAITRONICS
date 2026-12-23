@@ -1,8 +1,17 @@
 import { z } from 'zod';
 
+const safeUrlString = z
+  .string()
+  .trim()
+  .refine((val) => {
+    if (!val) return true;
+    const lower = val.toLowerCase();
+    return !lower.startsWith('javascript:') && !lower.startsWith('vbscript:') && !lower.startsWith('data:');
+  }, 'Unsupported or unsafe URL scheme');
+
 export const announcementBarSchema = z.object({
   text: z.string().trim().min(1).max(400).optional(),
-  link: z.string().trim().max(300).optional().or(z.literal('')),
+  link: safeUrlString.pipe(z.string().max(300)).optional().or(z.literal('')),
   isVisible: z.boolean().optional(),
 });
 
@@ -18,12 +27,12 @@ export const heroSlideSchema = z.object({
   originalPrice: z.string().trim().max(50).optional(),
   discount: z.string().trim().max(50).optional(),
   slug: z.string().trim().max(150).default('flagship'),
-  image: z.string().trim().min(1).max(500),
+  image: safeUrlString.pipe(z.string().min(1).max(500)),
   badgeDisplay: z.string().trim().max(120).default(''),
   badgeCamera: z.string().trim().max(120).default(''),
   specs: z.array(z.string().trim()).default([]),
   buttonText: z.string().trim().max(80).optional(),
-  buttonLink: z.string().trim().max(300).optional(),
+  buttonLink: safeUrlString.pipe(z.string().max(300)).optional(),
   glowColor: z.string().trim().max(30).optional(),
   stageTilt: z
     .object({
@@ -79,7 +88,7 @@ export const featuredCollectionSchema = z.object({
   key: z.string().trim().min(1).optional(),
   title: z.string().trim().min(1).max(120).optional(),
   description: z.string().trim().max(400).optional(),
-  image: z.string().trim().max(500).optional(),
+  image: safeUrlString.pipe(z.string().max(500)).optional(),
   productIds: z.array(z.string().trim()).optional(),
   order: z.number().int().min(1).optional(),
   isVisible: z.boolean().optional(),
@@ -89,7 +98,7 @@ export const audioBannerSchema = z.object({
   title: z.string().trim().max(120).optional(),
   subtitle: z.string().trim().max(300).optional(),
   highlight: z.string().trim().max(120).optional(),
-  link: z.string().trim().max(300).optional(),
+  link: safeUrlString.pipe(z.string().max(300)).optional(),
   specs: z.array(z.string().trim()).optional(),
 });
 
@@ -100,7 +109,27 @@ export const promoBlockSchema = z.object({
   location: z.string().trim().max(300).optional(),
 });
 
+export const navbarChildSchema = z.object({
+  id: z.string().trim().min(1),
+  label: z.string().trim().min(1).max(80),
+  href: safeUrlString.pipe(z.string().min(1).max(300)),
+  desc: z.string().trim().max(200).nullish(),
+  categorySlug: z.string().trim().max(100).toLowerCase().nullish(),
+});
+
+export const navbarItemSchema = z.object({
+  id: z.string().trim().min(1),
+  label: z.string().trim().min(1).max(80),
+  href: safeUrlString.pipe(z.string().min(1).max(300)),
+  kind: z.enum(['link', 'category']).default('link'),
+  categorySlug: z.string().trim().max(100).toLowerCase().nullish(),
+  isVisible: z.boolean().default(true),
+  order: z.number().int().min(0).default(1),
+  children: z.array(navbarChildSchema).default([]),
+});
+
 export const updateSiteContentSchema = z.object({
+  navbar: z.array(navbarItemSchema).optional(),
   announcementBar: announcementBarSchema.optional(),
   sectionsVisibility: sectionsVisibilitySchema.optional(),
   newLaunchesHeading: curatedSectionSchema.optional(),
@@ -118,13 +147,13 @@ export const updateSiteContentSchema = z.object({
 });
 
 export const resetCmsSectionSchema = z.object({
-  section: z.enum(['hero', 'announcement', 'launches', 'featured', 'collections', 'bestsellers', 'all']).default('all'),
+  section: z.enum(['hero', 'announcement', 'launches', 'featured', 'collections', 'bestsellers', 'navbar', 'all']).default('all'),
 });
 
 export const updateStoreSettingsSchema = z.object({
   storeName: z.string().trim().min(1).max(120).optional(),
   tagline: z.string().trim().max(200).optional(),
-  logoUrl: z.string().trim().max(400).optional(),
+  logoUrl: safeUrlString.pipe(z.string().max(400)).optional(),
   address: z.string().trim().min(1).max(300).optional(),
   city: z.string().trim().min(1).max(100).optional(),
   state: z.string().trim().min(1).max(100).optional(),
@@ -132,7 +161,7 @@ export const updateStoreSettingsSchema = z.object({
   phone: z.string().trim().min(5).max(30).optional(),
   email: z.string().trim().email().optional(),
   hours: z.string().trim().min(1).max(200).optional(),
-  mapsDirectionsUrl: z.string().trim().min(1).max(600).optional(),
+  mapsDirectionsUrl: safeUrlString.pipe(z.string().min(1).max(600)).optional(),
   showroomLat: z.number().min(-90).max(90).optional(),
   showroomLng: z.number().min(-180).max(180).optional(),
   deliveryRadiusKm: z.number().min(1).max(500).optional(),
@@ -150,10 +179,10 @@ export const updateStoreSettingsSchema = z.object({
   orderIdPrefix: z.string().trim().min(1).max(12).optional(),
   socialLinks: z
     .object({
-      facebook: z.string().trim().max(300).optional(),
-      instagram: z.string().trim().max(300).optional(),
-      twitter: z.string().trim().max(300).optional(),
-      youtube: z.string().trim().max(300).optional(),
+      facebook: safeUrlString.pipe(z.string().max(300)).optional(),
+      instagram: safeUrlString.pipe(z.string().max(300)).optional(),
+      twitter: safeUrlString.pipe(z.string().max(300)).optional(),
+      youtube: safeUrlString.pipe(z.string().max(300)).optional(),
     })
     .optional(),
 });

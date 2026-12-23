@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { env } from '../config/env';
+import { broadcastRealtimeEvent } from '../realtime/wsServer';
 import { IProduct, Product } from '../models/Product';
 import {
   IRecommendationConfig,
@@ -12,12 +13,18 @@ import {
   DEFAULT_RECOMMENDATION_WEIGHTS,
 } from '../seed/seedRecommendations';
 import { toProductDto } from './catalog.service';
+import { getProductSalesCounts, specsToPlainObject } from './mlClient.service';
+import { resolveCategoryIdsForAliases } from './search.service';
+import { expandCategoryAliases } from '../utils/categoryAlias';
+import { checkSearchGuardrail } from '../utils/searchGuardrail';
 
 export interface RecommendationPreferences {
   budgetPreset?: string;
   budgetMin?: number;
   budgetMax?: number;
   category?: string;
+  brand?: string;
+  customNotes?: string;
   useCase: 'photography' | 'gaming' | 'business' | 'everyday' | 'audio';
   camera: 'casual' | 'balanced' | 'pro';
   gaming: 'light' | 'moderate' | 'heavy';
@@ -46,8 +53,13 @@ export interface RecommendedDeviceItem {
 export interface RecommendationResult {
   engine: 'rule-based' | 'ml-service';
   mlConfigured: boolean;
+  aiConfigured: boolean;
   fallbackUsed: boolean;
   fallbackReason?: string;
+  budgetFallbackUsed: boolean;
+  withinBudgetCount: number;
+  blocked?: boolean;
+  assistantSummary: string;
   totalInStockEvaluated: number;
   appliedBudgetRange: { min: number; max?: number };
   recommendations: RecommendedDeviceItem[];
@@ -177,11 +189,14 @@ function scoreBudgetFit(price: number, min: number, max?: number): { score: numb
     }
     // Over max budget
     const overageRatio = max > 0 ? (price - max) / max : 1;
-    const score = Math.max(0.05, 0.82 - overageRatio * 1.4);
+    if (overageRatio > 0.2) {
+      return { score: 0 };
+    }
+    const score = Math.max(0.15, 0.78 - overageRatio * 2.5);
     if (overageRatio <= 0.15) {
       return {
         score,
-        reason: `Slightly above your target ceiling at ₹${price.toLocaleString('en-IN')}`,
+        reason: `Stretch pick (${Math.round(overageRatio * 100)}% over your ₹${max.toLocaleString('en-IN')} ceiling at ₹${price.toLocaleString('en-IN')})`,
       };
     }
     return { score };
@@ -262,9 +277,13 @@ function scoreProductRuleBased(
   const rawGameSignal = scoreGamingSignal(text.fullText, text.chipText, text.displayText);
   const rawBattSignal = scoreBatterySignal(text.fullText, text.batteryText);
 
-  const isSmartphone = product.category === 'smartphones';
+  const isSmartphone = product.category === 'smartphones' || product.category === 'smartphone';
   const isAudio = product.category === 'audio' || product.isPremiumAudio;
-  const isLaptopOrTablet = product.category === 'laptops' || product.category === 'tablets';
+  const isLaptopOrTablet =
+    product.category === 'laptops' ||
+    product.category === 'laptop' ||
+    product.category === 'tablets' ||
+    product.category === 'tablet';
 
   // Use case fit (0..1)
   let useCaseFit = 0.55;
@@ -343,10 +362,34 @@ function scoreProductRuleBased(
     batteryScore * weights.battery +
     ratingScore * weights.ratingBonus;
 
-  const matchScore = Math.min(99, Math.max(25, Math.round((weightedSum / totalWeight) * 100)));
+  let customBoost = 0;
+  const matchedCustomTerms: string[] = [];
+  if (prefs.customNotes && prefs.customNotes.trim()) {
+    const customTokens = prefs.customNotes
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .map((t) => t.trim())
+      .filter((t) => t.length >= 3);
+    const uniqueCustom = Array.from(new Set(customTokens));
+    const searchable = `${product.name} ${product.brand} ${product.category} ${text.fullText}`.toLowerCase();
+    for (const tok of uniqueCustom) {
+      if (searchable.includes(tok)) {
+        customBoost += 6;
+        matchedCustomTerms.push(tok);
+      }
+    }
+  }
+
+  const matchScore = Math.min(
+    99,
+    Math.max(25, Math.round((weightedSum / totalWeight) * 100) + Math.min(15, customBoost))
+  );
 
   const reasons: string[] = [];
   if (budgetEval.reason) reasons.push(budgetEval.reason);
+  if (matchedCustomTerms.length > 0) {
+    reasons.push(`Matches your request (${matchedCustomTerms.slice(0, 3).join(', ')})`);
+  }
   if (useCaseReason) reasons.push(useCaseReason);
   if (prefs.camera !== 'casual' && rawCamSignal >= 0.7 && isSmartphone && !useCaseReason?.includes('camera')) {
     reasons.push('High-grade multi-lens optics and stabilized 4K/8K capture');
@@ -454,6 +497,7 @@ export async function updateRecommendationConfig(params: {
   cfg.updatedBy = new mongoose.Types.ObjectId(params.actorId);
   await cfg.save();
 
+  broadcastRealtimeEvent({ domain: 'recommendations', action: 'updated', scope: 'public' });
   return getAdminRecommendationConfig();
 }
 
@@ -465,6 +509,7 @@ export async function resetRecommendationConfig(actorId: string) {
   cfg.mlTimeoutMs = 2500;
   cfg.updatedBy = new mongoose.Types.ObjectId(actorId);
   await cfg.save();
+  broadcastRealtimeEvent({ domain: 'recommendations', action: 'reset', scope: 'public' });
   return getAdminRecommendationConfig();
 }
 
@@ -482,6 +527,28 @@ interface MlRecommendationEntry {
 export async function generateRecommendations(
   prefs: RecommendationPreferences
 ): Promise<RecommendationResult> {
+  const guardrailText = [prefs.category, prefs.brand, prefs.customNotes]
+    .filter(Boolean)
+    .join(' ');
+  const guardrail = checkSearchGuardrail(guardrailText);
+  if (!guardrail.allowed) {
+    return {
+      engine: 'rule-based',
+      mlConfigured: env.integrations.mlConfigured,
+      aiConfigured: env.integrations.aiConfigured,
+      fallbackUsed: false,
+      budgetFallbackUsed: false,
+      withinBudgetCount: 0,
+      blocked: true,
+      assistantSummary:
+        guardrail.reason ||
+        'Please keep requests respectful and focused on smartphones, laptops, audio, and electronics.',
+      totalInStockEvaluated: 0,
+      appliedBudgetRange: { min: 0 },
+      recommendations: [],
+    };
+  }
+
   const config = await getRecommendationConfig();
   const budgetRange = resolveBudgetRange(prefs, config.questions);
   const limit = Math.min(8, Math.max(1, prefs.limit ?? config.maxResults ?? 4));
@@ -491,8 +558,27 @@ export async function generateRecommendations(
     inStock: true,
     stockCount: { $gt: 0 },
   };
-  if (prefs.category && prefs.category !== 'all') {
-    queryFilter.category = prefs.category.toLowerCase();
+  if (prefs.category && prefs.category.toLowerCase() !== 'all') {
+    const aliases = expandCategoryAliases(prefs.category);
+    const { slugList, categoryIds } = await resolveCategoryIdsForAliases(aliases);
+    const slugRegexes = slugList.map(
+      (s) => new RegExp(`^${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
+    );
+    const orList: Record<string, unknown>[] = [
+      { category: { $in: slugList } },
+      { subCategory: { $in: slugRegexes } },
+      { tags: { $in: slugList } },
+    ];
+    if (categoryIds.length > 0) {
+      orList.push({ categoryId: { $in: categoryIds } });
+    }
+    queryFilter.$or = orList;
+  }
+  if (prefs.brand && prefs.brand.trim() && prefs.brand.toLowerCase() !== 'all') {
+    queryFilter.brand = new RegExp(
+      `^${prefs.brand.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`,
+      'i'
+    );
   }
 
   const candidateDocs = await Product.find(queryFilter).sort({ isFeatured: -1, rating: -1 });
@@ -502,8 +588,78 @@ export async function generateRecommendations(
     return {
       engine: 'rule-based',
       mlConfigured: env.integrations.mlConfigured,
+      aiConfigured: env.integrations.aiConfigured,
       fallbackUsed: false,
+      budgetFallbackUsed: false,
+      withinBudgetCount: 0,
+      assistantSummary:
+        'No verified in-stock devices matched that category or brand right now. Try switching to All Devices or widening your filters.',
       totalInStockEvaluated: 0,
+      appliedBudgetRange: { min: budgetRange.min, max: budgetRange.max },
+      recommendations: [],
+    };
+  }
+
+  let budgetFallbackUsed = false;
+  let eligibleCandidates = inStockCandidates;
+  let withinBudgetCount = inStockCandidates.length;
+
+  if (budgetRange.max !== undefined) {
+    const maxAllowed = budgetRange.max;
+    const underCeiling = inStockCandidates.filter(
+      (p) => getEffectiveInStockPrice(p) <= maxAllowed
+    );
+    withinBudgetCount = underCeiling.length;
+
+    if (underCeiling.length > 0) {
+      if (budgetRange.min > 0) {
+        const insideBracket = underCeiling.filter(
+          (p) => getEffectiveInStockPrice(p) >= budgetRange.min
+        );
+        eligibleCandidates = insideBracket.length > 0 ? insideBracket : underCeiling;
+      } else {
+        eligibleCandidates = underCeiling;
+      }
+    } else {
+      const stretchLimit = Math.round(maxAllowed * 1.15);
+      const stretchCandidates = inStockCandidates.filter(
+        (p) => getEffectiveInStockPrice(p) <= stretchLimit
+      );
+      eligibleCandidates = stretchCandidates;
+      budgetFallbackUsed = stretchCandidates.length > 0;
+    }
+  } else if (budgetRange.min > 0) {
+    const aboveMin = inStockCandidates.filter(
+      (p) => getEffectiveInStockPrice(p) >= budgetRange.min
+    );
+    withinBudgetCount = aboveMin.length;
+    if (aboveMin.length > 0) {
+      eligibleCandidates = aboveMin;
+    } else {
+      const nearMin = inStockCandidates.filter(
+        (p) => getEffectiveInStockPrice(p) >= Math.round(budgetRange.min * 0.8)
+      );
+      eligibleCandidates = nearMin;
+      budgetFallbackUsed = nearMin.length > 0;
+    }
+  }
+
+  if (eligibleCandidates.length === 0) {
+    const lowestPriced = [...inStockCandidates].sort(
+      (a, b) => getEffectiveInStockPrice(a) - getEffectiveInStockPrice(b)
+    )[0];
+    const lowestNote = lowestPriced
+      ? ` Our closest in-stock model in this category starts with ${lowestPriced.name} at ₹${getEffectiveInStockPrice(lowestPriced).toLocaleString('en-IN')}.`
+      : '';
+    return {
+      engine: 'rule-based',
+      mlConfigured: env.integrations.mlConfigured,
+      aiConfigured: env.integrations.aiConfigured,
+      fallbackUsed: false,
+      budgetFallbackUsed: false,
+      withinBudgetCount: 0,
+      assistantSummary: `No in-stock devices matched ${budgetRange.label}.${lowestNote}`,
+      totalInStockEvaluated: inStockCandidates.length,
       appliedBudgetRange: { min: budgetRange.min, max: budgetRange.max },
       recommendations: [],
     };
@@ -513,7 +669,7 @@ export async function generateRecommendations(
   const scoredById = new Map<string, RecommendedDeviceItem>();
   const productByIdOrSlug = new Map<string, IProduct>();
 
-  const ruleRanked = inStockCandidates
+  const ruleRanked = eligibleCandidates
     .map((prod) => {
       const scored = scoreProductRuleBased(prod, prefs, config.weights, budgetRange);
       scoredById.set(prod._id.toString(), scored);
@@ -528,6 +684,7 @@ export async function generateRecommendations(
 
   if (env.integrations.mlConfigured) {
     try {
+      const salesCounts = await getProductSalesCounts();
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
       };
@@ -544,7 +701,7 @@ export async function generateRecommendations(
           preferences: prefs,
           budgetRange,
           weights: config.weights,
-          candidates: inStockCandidates.map((p) => ({
+          candidates: eligibleCandidates.map((p) => ({
             id: p._id.toString(),
             slug: p.slug,
             name: p.name,
@@ -552,8 +709,14 @@ export async function generateRecommendations(
             category: p.category,
             price: getEffectiveInStockPrice(p),
             rating: p.rating,
+            reviewCount: p.reviewCount ?? 0,
             stockCount: getAvailableStockCount(p),
+            isFeatured: Boolean(p.isFeatured),
+            isBestSeller: Boolean(p.isBestSeller),
+            salesCount: salesCounts.get(p._id.toString()) ?? 0,
             highlights: p.highlights,
+            shortDescription: p.shortDescription,
+            specifications: specsToPlainObject(p.specifications),
           })),
         }),
       });
@@ -600,13 +763,26 @@ export async function generateRecommendations(
       }
 
       if (validMlRecommendations.length > 0) {
+        const sliced = validMlRecommendations.slice(0, limit);
+        const assistantSummary = await buildAiAdvisorSummary({
+          prefs,
+          budgetRange,
+          recommendations: sliced,
+          allInStock: inStockCandidates,
+          withinBudgetCount,
+          budgetFallbackUsed,
+        });
         return {
           engine: 'ml-service',
           mlConfigured: true,
+          aiConfigured: env.integrations.aiConfigured,
           fallbackUsed: false,
+          budgetFallbackUsed,
+          withinBudgetCount,
+          assistantSummary,
           totalInStockEvaluated: inStockCandidates.length,
           appliedBudgetRange: { min: budgetRange.min, max: budgetRange.max },
-          recommendations: validMlRecommendations.slice(0, limit),
+          recommendations: sliced,
         };
       }
 
@@ -623,13 +799,145 @@ export async function generateRecommendations(
     }
   }
 
+  const finalRecommendations = ruleRanked.slice(0, limit);
+  const assistantSummary = await buildAiAdvisorSummary({
+    prefs,
+    budgetRange,
+    recommendations: finalRecommendations,
+    allInStock: inStockCandidates,
+    withinBudgetCount,
+    budgetFallbackUsed,
+  });
+
   return {
     engine: 'rule-based',
     mlConfigured: env.integrations.mlConfigured,
+    aiConfigured: env.integrations.aiConfigured,
     fallbackUsed,
     fallbackReason,
+    budgetFallbackUsed,
+    withinBudgetCount,
+    assistantSummary,
     totalInStockEvaluated: inStockCandidates.length,
     appliedBudgetRange: { min: budgetRange.min, max: budgetRange.max },
-    recommendations: ruleRanked.slice(0, limit),
+    recommendations: finalRecommendations,
   };
+}
+
+/**
+ * Generates a grounded conversational summary from verified in-stock recommendations.
+ * Uses external Gemini/OpenAI API when configured in .env, with seamless deterministic fallback.
+ */
+async function buildAiAdvisorSummary(params: {
+  prefs: RecommendationPreferences;
+  budgetRange: { min: number; max?: number; label: string };
+  recommendations: RecommendedDeviceItem[];
+  allInStock: IProduct[];
+  withinBudgetCount: number;
+  budgetFallbackUsed: boolean;
+}): Promise<string> {
+  const { prefs, budgetRange, recommendations, allInStock, withinBudgetCount, budgetFallbackUsed } =
+    params;
+
+  if (recommendations.length === 0) {
+    return `No verified in-stock devices matched ${budgetRange.label}.`;
+  }
+
+  const top = recommendations[0];
+  const topName = String(top.product.name || 'this device');
+  const topPrice = `₹${top.effectivePrice.toLocaleString('en-IN')}`;
+  const nextStepUp =
+    budgetRange.max !== undefined
+      ? [...allInStock]
+          .filter((p) => getEffectiveInStockPrice(p) > budgetRange.max!)
+          .sort((a, b) => getEffectiveInStockPrice(a) - getEffectiveInStockPrice(b))[0]
+      : undefined;
+
+  const deterministicSummary = (() => {
+    if (budgetFallbackUsed && budgetRange.max !== undefined) {
+      return `No in-stock devices are currently priced strictly under ₹${budgetRange.max.toLocaleString('en-IN')}, so here is the closest stretch match: ${topName} at ${topPrice} (${top.matchScore}% match).`;
+    }
+    if (recommendations.length === 1 && withinBudgetCount === 1 && budgetRange.max !== undefined) {
+      const stretchNote = nextStepUp
+        ? ` If you can stretch to ₹${getEffectiveInStockPrice(nextStepUp).toLocaleString('en-IN')}, ${nextStepUp.name} is the next step up.`
+        : '';
+      return `Found 1 verified match strictly inside ${budgetRange.label}: ${topName} at ${topPrice} (${top.matchScore}% match).${stretchNote}`;
+    }
+    return `Top pick for ${budgetRange.label} is ${topName} at ${topPrice} (${top.matchScore}% match), alongside ${recommendations.length - 1} other verified in-stock option${recommendations.length - 1 === 1 ? '' : 's'}.`;
+  })();
+
+  if (!env.GEMINI_API_KEY && !env.OPENAI_API_KEY) {
+    return deterministicSummary;
+  }
+
+  const factualList = recommendations
+    .map(
+      (r, i) =>
+        `#${i + 1} ${String(r.product.name)} (₹${r.effectivePrice.toLocaleString('en-IN')}, ${r.matchScore}% match, ${r.availableStock} in stock): ${r.reasons.slice(0, 2).join('; ')}`
+    )
+    .join('\n');
+
+  const prompt = [
+    'You are the Saitronics AI Device Advisor. Write a helpful 2-sentence recommendation summary in plain friendly English.',
+    'Rules: Only mention devices, prices, and stock listed below. Do not invent specs or prices.',
+    `User criteria: category=${prefs.category || 'all'}, budget=${budgetRange.label}, useCase=${prefs.useCase}, camera=${prefs.camera}, gaming=${prefs.gaming}, battery=${prefs.battery}${prefs.customNotes ? `, notes=${prefs.customNotes}` : ''}.`,
+    budgetFallbackUsed
+      ? 'Note: Strictly within budget had 0 matches, so these are within a +15% stretch.'
+      : `Note: Strictly ${withinBudgetCount} verified option(s) inside budget.`,
+    nextStepUp
+      ? `Next priced model above budget: ${nextStepUp.name} at ₹${getEffectiveInStockPrice(nextStepUp).toLocaleString('en-IN')}.`
+      : '',
+    'Matched devices:',
+    factualList,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  try {
+    if (env.GEMINI_API_KEY) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(3500),
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.3, maxOutputTokens: 140 },
+        }),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const text = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (text) return text;
+      }
+    } else if (env.OPENAI_API_KEY) {
+      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${env.OPENAI_API_KEY}`,
+        },
+        signal: AbortSignal.timeout(3500),
+        body: JSON.stringify({
+          model: env.OPENAI_MODEL,
+          temperature: 0.3,
+          max_tokens: 140,
+          messages: [{ role: 'user', content: prompt }],
+        }),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        const text = json.choices?.[0]?.message?.content?.trim();
+        if (text) return text;
+      }
+    }
+  } catch {
+    // Silent fallback to grounded deterministic summary
+  }
+
+  return deterministicSummary;
 }

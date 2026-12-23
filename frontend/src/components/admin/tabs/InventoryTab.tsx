@@ -4,6 +4,8 @@ import {
 } from 'lucide-react';
 import { Product, StockAdjustment } from '@/types';
 import { useProductStore } from '@/store/productStore';
+import { useAdminSessionStore } from '@/store/adminSessionStore';
+import { downloadCsvFile } from '@/lib/csv';
 import toast from 'react-hot-toast';
 
 export default function InventoryTab() {
@@ -11,6 +13,10 @@ export default function InventoryTab() {
   const adjustStock = useProductStore((state) => state.adjustStock);
   const updateProduct = useProductStore((state) => state.updateProduct);
   const fetchStockAdjustments = useProductStore((state) => state.fetchStockAdjustments);
+  const staffUser = useAdminSessionStore((state) => state.user);
+  const canEditInventory = staffUser?.role === 'owner' || staffUser?.role === 'manager';
+  const [draftStocks, setDraftStocks] = useState<Record<string, string>>({});
+  const [draftThresholds, setDraftThresholds] = useState<Record<string, string>>({});
 
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'in_stock' | 'low_stock' | 'out_of_stock'>('all');
@@ -103,96 +109,194 @@ export default function InventoryTab() {
   const handleExportCSV = () => {
     const headers = ['Product ID', 'Name', 'Brand', 'Category', 'Selling Price', 'Stock Count', 'Low Stock Threshold', 'Status'];
     const rows = products.map((p) => [
-      `"${p.id}"`,
-      `"${p.name.replace(/"/g, '""')}"`,
-      `"${p.brand}"`,
-      `"${p.category}"`,
+      p.id,
+      p.name,
+      p.brand,
+      p.category,
       p.price,
       p.stockCount,
       p.lowStockThreshold || 5,
-      p.stockCount === 0 ? 'Out of Stock' : p.stockCount <= (p.lowStockThreshold || 5) ? 'Low Stock' : 'In Stock'
+      p.stockCount === 0 ? 'Out of Stock' : p.stockCount <= (p.lowStockThreshold || 5) ? 'Low Stock' : 'In Stock',
     ]);
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Saitronics_Inventory_${new Date().toISOString().slice(0,10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsvFile(
+      `Saitronics_Inventory_${new Date().toISOString().slice(0, 10)}.csv`,
+      headers,
+      rows
+    );
     toast.success('Inventory report exported as CSV.');
   };
 
   return (
     <div className="space-y-4">
       {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-[10px] bg-white border border-[#E9E9E9] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-6 rounded-[12px] bg-white border border-[#E9E9E9] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
         <div>
-          <h2 className="text-base font-bold text-[#252525] tracking-tight">
-            Showroom Real-Time Inventory
+          <h2 className="text-lg font-extrabold text-[#252525] tracking-tight">
+            Shop Stock Counter
           </h2>
-          <p className="text-xs text-[#666666]">
-            Inline count controls, automated low-stock warnings, and historical adjustment logs
+          <p className="text-sm text-[#666666] mt-0.5">
+            Tap <strong>+</strong> or <strong>-</strong> to quickly change how many pieces are available in your shop.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleExportCSV}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[6px] bg-[#F7F7F7] hover:bg-[#FFF1F2] text-[#252525] hover:text-[#B5122A] text-xs font-semibold border border-[#E9E9E9] hover:border-[#B5122A]/30 transition-all cursor-pointer"
-        >
+        {canEditInventory && (
+          <button
+            type="button"
+            onClick={handleExportCSV}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[8px] bg-[#F7F7F7] hover:bg-[#FFF1F2] text-[#252525] hover:text-[#B5122A] text-sm font-bold border border-[#E9E9E9] hover:border-[#B5122A]/30 transition-all cursor-pointer"
+          >
           <Download className="w-4 h-4 text-[#B5122A]" />
-          <span>Export CSV</span>
+          <span>Download Stock Sheet</span>
         </button>
+        )}
       </div>
 
       {/* Filter Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-[10px] bg-white border border-[#E9E9E9] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-        <div className="flex items-center gap-2 flex-1 max-w-md">
-          <div className="relative flex-1">
-            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#858585]">
-              <Search className="w-3.5 h-3.5" />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:p-5 rounded-[12px] bg-white border border-[#E9E9E9] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1 w-full sm:max-w-lg">
+          <div className="relative flex-1 min-w-0">
+            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#858585]">
+              <Search className="w-4 h-4" />
             </div>
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search inventory items..."
-              className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] pl-9 pr-3 py-2 text-xs text-[#252525] placeholder-[#858585] focus:bg-white focus:outline-none focus:border-[#B5122A]"
+              placeholder="Search phone or product..."
+              className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] pl-10 pr-3 py-2.5 text-sm text-[#252525] placeholder-[#858585] focus:bg-white focus:outline-none focus:border-[#B5122A]"
             />
           </div>
 
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value as typeof filterStatus)}
-            className="bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] px-3 py-2 text-xs text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
+            className="bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] px-3 py-2.5 text-sm font-semibold text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
           >
-            <option value="all">All Levels</option>
+            <option value="all">All Items</option>
             <option value="in_stock">In Stock (&gt;5)</option>
-            <option value="low_stock">Low Stock (≤5)</option>
+            <option value="low_stock">Running Low (≤5)</option>
             <option value="out_of_stock">Out of Stock (0)</option>
           </select>
         </div>
 
-        <div className="text-xs text-[#666666]">
-          Showing <strong className="text-[#252525] font-bold tabular-nums">{filtered.length}</strong> showroom devices
+        <div className="text-sm text-[#666666]">
+          Showing <strong className="text-[#252525] font-extrabold tabular-nums">{filtered.length}</strong> products
         </div>
       </div>
 
-      {/* Inventory Table */}
-      <div className="rounded-[10px] bg-white border border-[#E9E9E9] overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+      {/* Mobile Stock Cards (< 768px) */}
+      <div className="space-y-3 md:hidden">
+        {filtered.map((p) => {
+          const threshold = p.lowStockThreshold || 5;
+          const isOut = p.stockCount === 0;
+          const isLow = p.stockCount > 0 && p.stockCount <= threshold;
+          return (
+            <div
+              key={p.id}
+              className="p-4 rounded-[12px] bg-white border border-[#E9E9E9] shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-3"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <img
+                    src={p.images[0]?.url || '/products/apple/iphone-15-pro-max/front.webp'}
+                    alt={p.name}
+                    className="w-12 h-12 rounded-[8px] bg-[#FAFAFA] border border-[#E9E9E9] object-contain p-1 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <p className="font-bold text-sm text-[#252525] truncate">{p.name}</p>
+                    <p className="text-xs text-[#666666] uppercase">{p.brand} • ₹{p.price.toLocaleString('en-IN')}</p>
+                  </div>
+                </div>
+                <span
+                  className={`px-2 py-0.5 rounded-[5px] text-[10px] font-bold border shrink-0 ${
+                    isOut
+                      ? 'bg-[#FDECEC] text-[#C62828] border-[#C62828]/25'
+                      : isLow
+                      ? 'bg-[#FFF6E5] text-[#B7791F] border-[#B7791F]/25'
+                      : 'bg-[#E8F5EC] text-[#198754] border-[#198754]/25'
+                  }`}
+                >
+                  {isOut ? 'Out' : isLow ? 'Low' : 'OK'}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#F1F1F1]">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleQuickDelta(p, -1)}
+                    disabled={!canEditInventory || p.stockCount === 0}
+                    className="w-10 h-10 rounded-[8px] bg-[#F7F7F7] hover:bg-[#FFF1F2] text-[#252525] disabled:opacity-30 flex items-center justify-center border border-[#E9E9E9]"
+                  >
+                    <Minus className="w-4 h-4" />
+                  </button>
+                  <input
+                    type="number"
+                    disabled={!canEditInventory}
+                    value={draftStocks[p.id] ?? String(p.stockCount)}
+                    onChange={(e) => setDraftStocks((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                    onBlur={() => {
+                      const val = draftStocks[p.id];
+                      if (val !== undefined) {
+                        void handleInlineInput(p, val);
+                        setDraftStocks((prev) => {
+                          const next = { ...prev };
+                          delete next[p.id];
+                          return next;
+                        });
+                      }
+                    }}
+                    className="w-20 bg-white border border-[#E9E9E9] rounded-[8px] py-2 text-center font-mono font-extrabold text-base text-[#252525]"
+                  />
+                  <button
+                    type="button"
+                    disabled={!canEditInventory}
+                    onClick={() => handleQuickDelta(p, 1)}
+                    className="w-10 h-10 rounded-[8px] bg-[#F7F7F7] hover:bg-[#E8F5EC] text-[#252525] disabled:opacity-30 flex items-center justify-center border border-[#E9E9E9]"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {canEditInventory && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedProduct(p)}
+                      className="px-3 py-2 rounded-[8px] bg-[#FFF1F2] text-[#B5122A] border border-[#B5122A]/25 text-xs font-bold"
+                    >
+                      Update Stock
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenHistory(p)}
+                    className="px-3 py-2 rounded-[8px] bg-[#F7F7F7] text-[#252525] border border-[#E9E9E9] text-xs font-bold inline-flex items-center gap-1"
+                  >
+                    <History className="w-4 h-4" />
+                    <span>History</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Inventory Table (Tablet / Desktop >= 768px) */}
+      <div className="hidden md:block rounded-[12px] bg-white border border-[#E9E9E9] overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-[#E9E9E9] bg-[#F7F7F7] text-[#666666] uppercase tracking-wider text-[10px]">
-                <th className="py-3.5 px-4 font-semibold">Device / SKU</th>
-                <th className="py-3.5 px-4 font-semibold">Brand / Category</th>
-                <th className="py-3.5 px-4 font-semibold">Unit Price</th>
-                <th className="py-3.5 px-4 font-semibold">Current Count</th>
-                <th className="py-3.5 px-4 font-semibold">Threshold</th>
-                <th className="py-3.5 px-4 font-semibold">Status</th>
-                <th className="py-3.5 px-4 font-semibold text-right">Adjustment</th>
+              <tr className="border-b border-[#E9E9E9] bg-[#F7F7F7] text-[#555555] uppercase tracking-wider text-xs">
+                <th className="py-4 px-4 font-bold">Product</th>
+                <th className="py-4 px-4 font-bold">Brand / Category</th>
+                <th className="py-4 px-4 font-bold">Price</th>
+                <th className="py-4 px-4 font-bold">Pieces in Stock</th>
+                <th className="py-4 px-4 font-bold">Alert At</th>
+                <th className="py-4 px-4 font-bold">Status</th>
+                <th className="py-4 px-4 font-bold text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EEEEEE]">
@@ -233,29 +337,52 @@ export default function InventoryTab() {
                     </td>
 
                     <td className="py-3 px-4">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-2">
                         <button
                           type="button"
                           onClick={() => handleQuickDelta(p, -1)}
-                          disabled={p.stockCount === 0}
-                          className="w-7 h-7 rounded-[6px] bg-[#F7F7F7] hover:bg-[#E9E9E9] text-[#252525] disabled:opacity-30 flex items-center justify-center transition-colors border border-[#E9E9E9] cursor-pointer"
+                          disabled={!canEditInventory || p.stockCount === 0}
+                          aria-label={`Decrease stock for ${p.name}`}
+                          className="w-9 h-9 rounded-[8px] bg-[#F7F7F7] hover:bg-[#FFF1F2] text-[#252525] hover:text-[#B5122A] disabled:opacity-30 flex items-center justify-center transition-colors border border-[#E9E9E9] cursor-pointer"
                         >
-                          <Minus className="w-3.5 h-3.5" />
+                          <Minus className="w-4 h-4" />
                         </button>
 
                         <input
                           type="number"
-                          value={p.stockCount}
-                          onChange={(e) => handleInlineInput(p, e.target.value)}
-                          className="w-16 bg-white border border-[#E9E9E9] rounded-[6px] py-1 text-center font-mono font-bold text-xs text-[#252525] focus:outline-none focus:border-[#B5122A]"
+                          aria-label={`Stock count for ${p.name}`}
+                          disabled={!canEditInventory}
+                          value={draftStocks[p.id] ?? String(p.stockCount)}
+                          onChange={(e) =>
+                            setDraftStocks((prev) => ({ ...prev, [p.id]: e.target.value }))
+                          }
+                          onBlur={() => {
+                            const val = draftStocks[p.id];
+                            if (val !== undefined) {
+                              void handleInlineInput(p, val);
+                              setDraftStocks((prev) => {
+                                const next = { ...prev };
+                                delete next[p.id];
+                                return next;
+                              });
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              (e.currentTarget as HTMLInputElement).blur();
+                            }
+                          }}
+                          className="w-20 bg-white border border-[#E9E9E9] rounded-[8px] py-1.5 text-center font-mono font-extrabold text-base text-[#252525] focus:outline-none focus:border-[#B5122A] disabled:opacity-60"
                         />
 
                         <button
                           type="button"
+                          disabled={!canEditInventory}
                           onClick={() => handleQuickDelta(p, 1)}
-                          className="w-7 h-7 rounded-[6px] bg-[#F7F7F7] hover:bg-[#E9E9E9] text-[#252525] flex items-center justify-center transition-colors border border-[#E9E9E9] cursor-pointer"
+                          aria-label={`Increase stock for ${p.name}`}
+                          className="w-9 h-9 rounded-[8px] bg-[#F7F7F7] hover:bg-[#E8F5EC] text-[#252525] hover:text-[#198754] disabled:opacity-30 flex items-center justify-center transition-colors border border-[#E9E9E9] cursor-pointer"
                         >
-                          <Plus className="w-3.5 h-3.5" />
+                          <Plus className="w-4 h-4" />
                         </button>
                       </div>
                     </td>
@@ -263,12 +390,35 @@ export default function InventoryTab() {
                     <td className="py-3 px-4">
                       <input
                         type="number"
-                        value={threshold}
-                        onChange={(e) => {
-                          const val = Math.max(1, parseInt(e.target.value, 10) || 1);
-                          updateProduct(p.id, { lowStockThreshold: val });
+                        aria-label={`Low stock threshold for ${p.name}`}
+                        disabled={!canEditInventory}
+                        value={draftThresholds[p.id] ?? String(threshold)}
+                        onChange={(e) =>
+                          setDraftThresholds((prev) => ({ ...prev, [p.id]: e.target.value }))
+                        }
+                        onBlur={async () => {
+                          const raw = draftThresholds[p.id];
+                          if (raw === undefined) return;
+                          const val = Math.max(1, parseInt(raw, 10) || 1);
+                          setDraftThresholds((prev) => {
+                            const next = { ...prev };
+                            delete next[p.id];
+                            return next;
+                          });
+                          if (val !== threshold) {
+                            try {
+                              await updateProduct(p.id, { lowStockThreshold: val });
+                            } catch (err) {
+                              toast.error(err instanceof Error ? err.message : 'Threshold update failed');
+                            }
+                          }
                         }}
-                        className="w-14 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] py-1 text-center font-mono text-xs text-[#666666] focus:bg-white focus:text-[#252525] focus:outline-none focus:border-[#B5122A]"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            (e.currentTarget as HTMLInputElement).blur();
+                          }
+                        }}
+                        className="w-14 bg-[#F7F7F7] border border-[#E9E9E9] rounded-[6px] py-1 text-center font-mono text-xs text-[#666666] focus:bg-white focus:text-[#252525] focus:outline-none focus:border-[#B5122A] disabled:opacity-60"
                       />
                     </td>
 
@@ -286,23 +436,25 @@ export default function InventoryTab() {
                       </span>
                     </td>
 
-                    <td className="py-3 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedProduct(p)}
-                          className="px-2.5 py-1 rounded-[6px] bg-[#FFF1F2] hover:bg-[#B5122A] text-[#B5122A] hover:text-white border border-[#B5122A]/25 text-xs font-semibold transition-colors cursor-pointer"
-                        >
-                          Adjust
-                        </button>
+                    <td className="py-4 px-4 text-right">
+                      <div className="flex items-center justify-end gap-2">
+                        {canEditInventory && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedProduct(p)}
+                            className="px-3.5 py-2 rounded-[8px] bg-[#FFF1F2] hover:bg-[#B5122A] text-[#B5122A] hover:text-white border border-[#B5122A]/25 text-xs font-bold transition-colors cursor-pointer"
+                          >
+                            Update Stock
+                          </button>
+                        )}
 
                         <button
                           type="button"
                           onClick={() => void handleOpenHistory(p)}
-                          title="Adjustment Audit Log"
-                          className="p-1.5 rounded-[6px] text-[#666666] hover:text-[#252525] hover:bg-[#F1F1F1] transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-3 py-2 rounded-[8px] bg-[#F7F7F7] text-[#252525] hover:bg-[#EEEEEE] border border-[#E9E9E9] text-xs font-bold transition-colors cursor-pointer"
                         >
                           <History className="w-4 h-4" />
+                          <span>History</span>
                         </button>
                       </div>
                     </td>

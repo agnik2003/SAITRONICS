@@ -62,6 +62,7 @@ export interface IProduct extends Document {
   newLaunchDate?: string;
   isFeatured: boolean;
   isBestSeller: boolean;
+  isPremium: boolean;
   isPremiumAudio: boolean;
   showInHero: boolean;
   heroSlideOrder?: number;
@@ -155,6 +156,7 @@ const productSchema = new Schema<IProduct>(
     newLaunchDate: { type: String, trim: true },
     isFeatured: { type: Boolean, default: false, index: true },
     isBestSeller: { type: Boolean, default: false, index: true },
+    isPremium: { type: Boolean, default: false, index: true },
     isPremiumAudio: { type: Boolean, default: false },
     showInHero: { type: Boolean, default: false },
     heroSlideOrder: { type: Number },
@@ -168,5 +170,8 @@ const productSchema = new Schema<IProduct>(
 );
 
 productSchema.index({ name: 'text', brand: 'text', shortDescription: 'text', tags: 'text' });
+productSchema.index({ status: 1, category: 1, isFeatured: -1, createdAt: -1 });
+productSchema.index({ status: 1, inStock: 1, stockCount: 1 });
+productSchema.index({ 'variants.sku': 1 });
 
 export const Product = mongoose.model<IProduct>('Product', productSchema);

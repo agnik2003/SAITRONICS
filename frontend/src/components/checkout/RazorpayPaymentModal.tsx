@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Building2,
   CheckCircle2,
@@ -40,10 +40,13 @@ export default function RazorpayPaymentModal({
     'upi' | 'card' | 'netbanking' | 'wallet'
   >(initialMethod);
   const [processing, setProcessing] = useState(false);
+  const processingRef = useRef(false);
 
   if (!isOpen) return null;
 
   const handleSimulateSuccess = async () => {
+    if (processingRef.current) return;
+    processingRef.current = true;
     setProcessing(true);
     try {
       const res = await completeMockPayment(order.id, selectedMethod);
@@ -52,11 +55,14 @@ export default function RazorpayPaymentModal({
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Payment verification failed');
     } finally {
+      processingRef.current = false;
       setProcessing(false);
     }
   };
 
   const handleSimulateFailure = async () => {
+    if (processingRef.current) return;
+    processingRef.current = true;
     setProcessing(true);
     try {
       const updated = await failPayment(
@@ -68,6 +74,7 @@ export default function RazorpayPaymentModal({
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not record payment failure');
     } finally {
+      processingRef.current = false;
       setProcessing(false);
     }
   };

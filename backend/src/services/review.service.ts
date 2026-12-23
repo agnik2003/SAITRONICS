@@ -3,6 +3,7 @@ import { AuthUser } from '../middleware/auth';
 import { Order } from '../models/Order';
 import { Product } from '../models/Product';
 import { IReview, Review, ReviewStatus } from '../models/Review';
+import { broadcastRealtimeEvent } from '../realtime/wsServer';
 import { NotFoundError } from '../utils/appError';
 
 export function toReviewDto(doc: IReview) {
@@ -26,11 +27,12 @@ export function toReviewDto(doc: IReview) {
   };
 }
 
-async function resolveProductBySlugOrId(identifier: string) {
+async function resolveProductBySlugOrId(identifier: string, publishedOnly = false) {
+  const statusFilter = publishedOnly ? { status: 'published' as const } : {};
   const isObjectId = mongoose.Types.ObjectId.isValid(identifier);
   const product = isObjectId
-    ? await Product.findOne({ $or: [{ _id: identifier }, { slug: identifier }] })
-    : await Product.findOne({ slug: identifier.toLowerCase() });
+    ? await Product.findOne({ ...statusFilter, $or: [{ _id: identifier }, { slug: identifier }] })
+    : await Product.findOne({ ...statusFilter, slug: identifier.toLowerCase() });
 
   if (!product) {
     throw new NotFoundError('Product not found');
@@ -76,11 +78,13 @@ export async function recalculateProductRating(
 }
 
 export async function listPublicProductReviews(slugOrId: string) {
-  const product = await resolveProductBySlugOrId(slugOrId);
+  const product = await resolveProductBySlugOrId(slugOrId, true);
   const docs = await Review.find({
     productId: product._id,
     status: 'approved',
-  }).sort({ createdAt: -1 });
+  })
+    .sort({ createdAt: -1 })
+    .limit(100);
 
   const count = docs.length;
   const average =
@@ -107,7 +111,7 @@ export async function submitProductReview(params: {
   comment: string;
   user?: AuthUser;
 }) {
-  const product = await resolveProductBySlugOrId(params.slugOrId);
+  const product = await resolveProductBySlugOrId(params.slugOrId, true);
 
   let verifiedPurchase = false;
   if (params.user) {
@@ -124,7 +128,7 @@ export async function submitProductReview(params: {
     productName: product.name,
     productSlug: product.slug,
     userId: params.user ? new mongoose.Types.ObjectId(params.user.id) : undefined,
-    customerName: params.customerName,
+    customerName: params.user?.name || params.customerName,
     rating: params.rating,
     title: params.title?.trim() || 'Customer Review',
     comment: params.comment,
@@ -132,6 +136,12 @@ export async function submitProductReview(params: {
     verifiedPurchase,
   });
 
+  broadcastRealtimeEvent({
+    domain: 'reviews',
+    action: 'submitted',
+    scope: 'admin',
+    entityId: created._id.toString(),
+  });
   return toReviewDto(created);
 }
 
@@ -211,8 +221,15 @@ export async function createAdminReview(params: {
 
   if (status === 'approved') {
     await recalculateProductRating(product._id);
+    broadcastRealtimeEvent({ domain: 'products', action: 'rating_updated', scope: 'public', entityId: product._id.toString() });
   }
 
+  broadcastRealtimeEvent({
+    domain: 'reviews',
+    action: 'created',
+    scope: status === 'approved' ? 'public' : 'admin',
+    entityId: created._id.toString(),
+  });
   return toReviewDto(created);
 }
 
@@ -231,6 +248,8 @@ export async function moderateReview(params: {
   await review.save();
   await recalculateProductRating(review.productId);
 
+  broadcastRealtimeEvent({ domain: 'reviews', action: 'moderated', scope: 'public', entityId: review._id.toString() });
+  broadcastRealtimeEvent({ domain: 'products', action: 'rating_updated', scope: 'public', entityId: review.productId.toString() });
   return toReviewDto(review);
 }
 
@@ -240,4 +259,6 @@ export async function deleteReview(reviewId: string): Promise<void> {
     throw new NotFoundError('Review not found');
   }
   await recalculateProductRating(deleted.productId);
+  broadcastRealtimeEvent({ domain: 'reviews', action: 'deleted', scope: 'public', entityId: reviewId });
+  broadcastRealtimeEvent({ domain: 'products', action: 'rating_updated', scope: 'public', entityId: deleted.productId.toString() });
 }

@@ -6,7 +6,7 @@ export interface CheckoutConfig {
   enableCod: boolean;
   enablePayAtStore: boolean;
   razorpayConfigured: boolean;
-  razorpayMode: 'razorpay' | 'mock';
+  razorpayMode: 'razorpay' | 'mock' | 'unconfigured';
   razorpayKeyId: string;
   reservationTtlMinutes: number;
   deliveryRadiusKm: number;
@@ -49,6 +49,9 @@ export interface DeliveryCheckResponse {
 export interface ServerCartQuote {
   items: Array<{
     productId: string;
+    variantId?: string;
+    selectedColor?: string;
+    selectedStorage?: string;
     name: string;
     unitPrice: number;
     quantity: number;
@@ -105,6 +108,18 @@ export interface CreateOrderPayload {
   }>;
 }
 
+export interface RazorpayOrderInit {
+  orderId: string;
+  orderNumber: string;
+  razorpayOrderId: string;
+  amountPaise: number;
+  currency: string;
+  keyId: string;
+  mode: 'razorpay' | 'mock';
+  reservationExpiresAt?: string;
+  supportedMethods: Array<'upi' | 'card' | 'netbanking' | 'wallet'>;
+}
+
 interface OrderStore {
   orders: Order[];
   isLoading: boolean;
@@ -140,18 +155,12 @@ interface OrderStore {
     confirmationId: string;
     otp: string;
   }) => Promise<{ order: Order }>;
-
-  createRazorpayOrder: (orderId: string) => Promise<{
-    orderId: string;
-    orderNumber: string;
-    razorpayOrderId: string;
-    amountPaise: number;
-    currency: string;
-    keyId: string;
-    mode: 'razorpay' | 'mock';
-    reservationExpiresAt?: string;
-    supportedMethods: Array<'upi' | 'card' | 'netbanking' | 'wallet'>;
+  placeDirectOrder: (payload: CreateOrderPayload) => Promise<{
+    order: Order;
+    razorpay: RazorpayOrderInit | null;
   }>;
+
+  createRazorpayOrder: (orderId: string) => Promise<RazorpayOrderInit>;
   verifyRazorpayPayment: (payload: {
     orderId: string;
     razorpayOrderId: string;
@@ -170,7 +179,12 @@ interface OrderStore {
   requestReturn: (orderId: string, reason: string) => Promise<Order>;
 
   fetchAdminOrders: (params?: { status?: string; search?: string }) => Promise<Order[]>;
-  updateOrderStatus: (orderId: string, newStatus: OrderStatus, note?: string) => Promise<Order>;
+  updateOrderStatus: (
+    orderId: string,
+    newStatus: OrderStatus,
+    note?: string,
+    cancellationReason?: string
+  ) => Promise<Order>;
   decideDeliveryApproval: (
     orderId: string,
     decision: 'approved' | 'rejected',
@@ -244,18 +258,20 @@ export const useOrderStore = create<OrderStore>((set) => ({
     return data;
   },
 
-  createRazorpayOrder: async (orderId) => {
+  placeDirectOrder: async (payload) => {
     const { data } = await apiRequest<{
-      orderId: string;
-      orderNumber: string;
-      razorpayOrderId: string;
-      amountPaise: number;
-      currency: string;
-      keyId: string;
-      mode: 'razorpay' | 'mock';
-      reservationExpiresAt?: string;
-      supportedMethods: Array<'upi' | 'card' | 'netbanking' | 'wallet'>;
-    }>('/payments/razorpay/create-order', {
+      order: Order;
+      razorpay: RazorpayOrderInit | null;
+    }>('/orders/direct', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    set((state) => ({ orders: [data.order, ...state.orders] }));
+    return data;
+  },
+
+  createRazorpayOrder: async (orderId) => {
+    const { data } = await apiRequest<RazorpayOrderInit>('/payments/razorpay/create-order', {
       method: 'POST',
       body: JSON.stringify({ orderId }),
     });
@@ -351,10 +367,10 @@ export const useOrderStore = create<OrderStore>((set) => ({
     }
   },
 
-  updateOrderStatus: async (orderId, newStatus, note) => {
+  updateOrderStatus: async (orderId, newStatus, note, cancellationReason) => {
     const { data } = await apiRequest<{ order: Order }>(`/admin/orders/${orderId}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status: newStatus, note }),
+      body: JSON.stringify({ status: newStatus, note, cancellationReason }),
     });
     set((state) => ({
       orders: state.orders.map((o) => (o.id === orderId ? data.order : o)),

@@ -50,5 +50,35 @@ export function createOtpRateLimiter(max = 12): RateLimitRequestHandler {
   });
 }
 
+export function createDirectOrderRateLimiter(max = 20): RateLimitRequestHandler {
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: rateLimitHandler,
+  });
+}
+
+export function createPaymentRateLimiter(max = 40): RateLimitRequestHandler {
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: rateLimitHandler,
+  });
+}
+
+export function createInquiryRateLimiter(max = 8): RateLimitRequestHandler {
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: rateLimitHandler,
+  });
+}
+
 export const apiRateLimiter = createApiRateLimiter();
 export const authRateLimiter = createLoginRateLimiter();

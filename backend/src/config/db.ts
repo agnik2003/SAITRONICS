@@ -1,3 +1,4 @@
+import dns from 'dns';
 import mongoose from 'mongoose';
 
 const READY_STATE_LABELS: Record<number, string> = {
@@ -7,6 +8,16 @@ const READY_STATE_LABELS: Record<number, string> = {
   3: 'disconnecting',
 };
 
+const LOOPBACK_DNS = new Set(['127.0.0.1', '::1', '0.0.0.0']);
+
+function ensureSrvDnsServers(uri: string): void {
+  if (!uri.startsWith('mongodb+srv://')) return;
+  const current = dns.getServers();
+  if (current.length === 0 || current.every((server) => LOOPBACK_DNS.has(server))) {
+    dns.setServers(['8.8.8.8', '1.1.1.1']);
+  }
+}
+
 /**
  * Connects Mongoose to MongoDB with strict query filtering enabled.
  */
@@ -15,7 +26,10 @@ export async function connectDB(uri: string): Promise<typeof mongoose> {
   if (mongoose.connection.readyState === 1) {
     return mongoose;
   }
-  return mongoose.connect(uri);
+  ensureSrvDnsServers(uri);
+  return mongoose.connect(uri, {
+    serverSelectionTimeoutMS: 8000,
+  });
 }
 
 /**
@@ -25,6 +39,13 @@ export async function disconnectDB(): Promise<void> {
   if (mongoose.connection.readyState !== 0) {
     await mongoose.disconnect();
   }
+}
+
+/**
+ * Returns true when Mongoose currently holds an active database connection.
+ */
+export function isDBConnected(): boolean {
+  return mongoose.connection.readyState === 1;
 }
 
 /**

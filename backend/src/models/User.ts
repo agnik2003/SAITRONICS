@@ -30,6 +30,7 @@ export interface IUser extends Document {
   resetTokenHash?: string;
   resetTokenExpiresAt?: Date;
   resetTokenUsedAt?: Date;
+  tokenVersion: number;
   lastLoginAt?: Date;
   createdBy?: mongoose.Types.ObjectId;
   createdAt: Date;
@@ -103,6 +104,8 @@ const userSchema = new Schema<IUser>(
     resetTokenHash: {
       type: String,
       select: false,
+      index: true,
+      sparse: true,
     },
     resetTokenExpiresAt: {
       type: Date,
@@ -111,6 +114,10 @@ const userSchema = new Schema<IUser>(
     resetTokenUsedAt: {
       type: Date,
       select: false,
+    },
+    tokenVersion: {
+      type: Number,
+      default: 0,
     },
     lastLoginAt: {
       type: Date,

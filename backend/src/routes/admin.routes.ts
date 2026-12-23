@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { adminLogin, logout } from '../controllers/auth.controller';
+import { adminLogin, adminLogout, getMe } from '../controllers/auth.controller';
 import {
   adjustAdminStock,
   bulkDeleteProducts,
@@ -34,7 +34,23 @@ import {
   updateSiteContent,
   updateStoreSettings,
 } from '../controllers/cms.controller';
-import { getAdminNotificationStatus } from '../controllers/notification.controller';
+import {
+  getAdminNotificationStatus,
+  postAdminTestOrderEmail,
+} from '../controllers/notification.controller';
+import {
+  archiveAdminInquiry,
+  exportAdminInquiriesCsv,
+  getAdminInquiries,
+  getAdminInquiryCounts,
+  getAdminInquiryDetail,
+  getAdminInquiryStaff,
+  patchAdminInquiry,
+  postAdminInquiryNote,
+  postAdminTestInquiryEmail,
+  postResendInquiryEmail,
+} from '../controllers/inquiry.controller';
+import { createResetRateLimiter } from '../middleware/rateLimiter';
 import {
   getAdminOrderPackingSlip,
   getAdminOrders,
@@ -73,7 +89,7 @@ import {
   getStaff,
   updateStaff,
 } from '../controllers/staff.controller';
-import { uploadImage } from '../controllers/upload.controller';
+import { listUploads, uploadImage } from '../controllers/upload.controller';
 import { requireAuth, requireRoles } from '../middleware/auth';
 import { createLoginRateLimiter } from '../middleware/rateLimiter';
 import { imageUploadMiddleware } from '../middleware/upload';
@@ -95,6 +111,7 @@ import {
   createProductSchema,
   listProductsQuerySchema,
   productIdParamsSchema,
+  stockAdjustmentsQuerySchema,
   updateBrandSchema,
   updateCategorySchema,
   updateProductSchema,
@@ -119,12 +136,21 @@ import {
 } from '../validators/review.validator';
 import { updateRecommendationConfigSchema } from '../validators/recommendation.validator';
 import {
+  adminCustomerIdParamsSchema,
+  adminCustomersQuerySchema,
+  adminOrdersQuerySchema,
   adminUpdateOrderMetaSchema,
   adminUpdateOrderStatusSchema,
   createCouponSchema,
   orderIdParamsSchema,
   updateCouponSchema,
 } from '../validators/shopping.validator';
+import {
+  addInquiryNoteSchema,
+  adminInquiriesQuerySchema,
+  inquiryIdParamsSchema,
+  updateInquirySchema,
+} from '../validators/inquiry.validator';
 
 export interface AdminRouterOptions {
   loginMax?: number;
@@ -140,7 +166,13 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     validate({ body: loginSchema }),
     asyncHandler(adminLogin)
   );
-  router.post('/auth/logout', asyncHandler(logout));
+  router.get(
+    '/auth/me',
+    requireAuth,
+    requireRoles('owner', 'manager', 'order_staff'),
+    asyncHandler(getMe)
+  );
+  router.post('/auth/logout', asyncHandler(adminLogout));
 
   // Staff management (Owner only)
   router.get('/staff', requireAuth, requireRoles('owner'), asyncHandler(getStaff));
@@ -189,6 +221,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     '/inventory/adjustments',
     requireAuth,
     requireRoles('owner', 'manager', 'order_staff'),
+    validate({ query: stockAdjustmentsQuerySchema }),
     asyncHandler(getStockAdjustments)
   );
 
@@ -287,6 +320,13 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     asyncHandler(deleteAdminBrand)
   );
 
+  router.get(
+    '/uploads',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    asyncHandler(listUploads)
+  );
+
   router.post(
     '/uploads/image',
     requireAuth,
@@ -369,7 +409,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
   router.get(
     '/settings',
     requireAuth,
-    requireRoles('owner', 'manager', 'order_staff'),
+    requireRoles('owner', 'manager'),
     asyncHandler(getPublicStoreSettings)
   );
   router.patch(
@@ -385,6 +425,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     '/orders',
     requireAuth,
     requireRoles('owner', 'manager', 'order_staff'),
+    validate({ query: adminOrdersQuerySchema }),
     asyncHandler(getAdminOrders)
   );
   router.patch(
@@ -486,6 +527,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     '/customers',
     requireAuth,
     requireRoles('owner', 'manager', 'order_staff'),
+    validate({ query: adminCustomersQuerySchema }),
     asyncHandler(getAdminCustomers)
   );
   router.get(
@@ -498,12 +540,13 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     '/customers/:id',
     requireAuth,
     requireRoles('owner', 'manager', 'order_staff'),
+    validate({ params: adminCustomerIdParamsSchema }),
     asyncHandler(getAdminCustomerDetail)
   );
   router.get(
     '/reports/summary',
     requireAuth,
-    requireRoles('owner', 'manager', 'order_staff'),
+    requireRoles('owner', 'manager'),
     asyncHandler(getAdminReportsSummary)
   );
   router.get(
@@ -546,6 +589,84 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     requireAuth,
     requireRoles('owner', 'manager'),
     asyncHandler(getAdminNotificationStatus)
+  );
+  router.post(
+    '/notifications/test-email',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    createResetRateLimiter(5),
+    asyncHandler(postAdminTestOrderEmail)
+  );
+  router.post(
+    '/notifications/test-inquiry-email',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    createResetRateLimiter(5),
+    asyncHandler(postAdminTestInquiryEmail)
+  );
+
+  // Customer Inquiries & Requests (Owner, Manager, Order Staff; Archive Owner-only)
+  router.get(
+    '/inquiries/counts',
+    requireAuth,
+    requireRoles('owner', 'manager', 'order_staff'),
+    asyncHandler(getAdminInquiryCounts)
+  );
+  router.get(
+    '/inquiries/staff',
+    requireAuth,
+    requireRoles('owner', 'manager', 'order_staff'),
+    asyncHandler(getAdminInquiryStaff)
+  );
+  router.get(
+    '/inquiries/export',
+    requireAuth,
+    requireRoles('owner', 'manager', 'order_staff'),
+    validate({ query: adminInquiriesQuerySchema }),
+    asyncHandler(exportAdminInquiriesCsv)
+  );
+  router.get(
+    '/inquiries',
+    requireAuth,
+    requireRoles('owner', 'manager', 'order_staff'),
+    validate({ query: adminInquiriesQuerySchema }),
+    asyncHandler(getAdminInquiries)
+  );
+  router.get(
+    '/inquiries/:id',
+    requireAuth,
+    requireRoles('owner', 'manager', 'order_staff'),
+    validate({ params: inquiryIdParamsSchema }),
+    asyncHandler(getAdminInquiryDetail)
+  );
+  router.patch(
+    '/inquiries/:id',
+    requireAuth,
+    requireRoles('owner', 'manager', 'order_staff'),
+    validate({ params: inquiryIdParamsSchema, body: updateInquirySchema }),
+    asyncHandler(patchAdminInquiry)
+  );
+  router.post(
+    '/inquiries/:id/notes',
+    requireAuth,
+    requireRoles('owner', 'manager', 'order_staff'),
+    validate({ params: inquiryIdParamsSchema, body: addInquiryNoteSchema }),
+    asyncHandler(postAdminInquiryNote)
+  );
+  router.post(
+    '/inquiries/:id/resend-email',
+    requireAuth,
+    requireRoles('owner', 'manager', 'order_staff'),
+    createResetRateLimiter(10),
+    validate({ params: inquiryIdParamsSchema }),
+    asyncHandler(postResendInquiryEmail)
+  );
+  router.delete(
+    '/inquiries/:id',
+    requireAuth,
+    requireRoles('owner'),
+    validate({ params: inquiryIdParamsSchema }),
+    asyncHandler(archiveAdminInquiry)
   );
 
   return router;

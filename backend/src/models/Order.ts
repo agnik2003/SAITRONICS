@@ -14,7 +14,14 @@ export type OrderStatus =
   | 'returned'
   | 'refunded';
 
-export type PaymentMethod = 'cod' | 'pay_at_store' | 'upi' | 'card' | 'netbanking' | 'wallet';
+export type PaymentMethod =
+  | 'online'
+  | 'cod'
+  | 'pay_at_store'
+  | 'upi'
+  | 'card'
+  | 'netbanking'
+  | 'wallet';
 
 export interface IOrderLineItem {
   productId: mongoose.Types.ObjectId;
@@ -196,7 +203,7 @@ const orderSchema = new Schema<IOrder>(
     },
     paymentMethod: {
       type: String,
-      enum: ['cod', 'pay_at_store', 'upi', 'card', 'netbanking', 'wallet'],
+      enum: ['online', 'cod', 'pay_at_store', 'upi', 'card', 'netbanking', 'wallet'],
       required: true,
     },
     paymentStatus: {
@@ -224,5 +231,10 @@ const orderSchema = new Schema<IOrder>(
   },
   { timestamps: true }
 );
+
+orderSchema.index({ userId: 1, createdAt: -1 });
+orderSchema.index({ status: 1, stockReserved: 1, stockReleased: 1, reservationExpiresAt: 1 });
+orderSchema.index({ 'items.productId': 1 });
+orderSchema.index({ createdAt: -1 });
 
 export const Order = mongoose.model<IOrder>('Order', orderSchema);

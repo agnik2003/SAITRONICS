@@ -44,19 +44,19 @@ export default function AdminLogin() {
         <div className="bg-white border border-[#E9E9E9] rounded-[10px] p-6 sm:p-8 shadow-[0_8px_24px_rgba(0,0,0,0.05)]">
           <form onSubmit={handleLogin} className="space-y-5">
             {error && (
-              <div className="flex items-center gap-2.5 p-3.5 rounded-[8px] bg-[#FDECEC] border border-[#C62828]/25 text-[#C62828] text-xs font-medium">
-                <AlertCircle className="w-4 h-4 shrink-0" />
+              <div className="flex items-center gap-2.5 p-4 rounded-[8px] bg-[#FDECEC] border border-[#C62828]/25 text-[#C62828] text-sm font-medium">
+                <AlertCircle className="w-5 h-5 shrink-0" />
                 <span>{error}</span>
               </div>
             )}
 
             <div>
-              <label className="block text-[11px] font-bold tracking-wider text-[#666666] uppercase mb-2">
-                Staff Email Address
+              <label className="block text-xs font-bold tracking-wider text-[#252525] uppercase mb-2">
+                Staff Email
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#858585]">
-                  <Mail className="w-4 h-4" />
+                  <Mail className="w-5 h-5" />
                 </div>
                 <input
                   type="email"
@@ -66,18 +66,18 @@ export default function AdminLogin() {
                   required
                   autoComplete="email"
                   autoFocus
-                  className="w-full bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] pl-10 pr-4 py-3 text-sm text-[#252525] placeholder-[#858585] focus:bg-white focus:outline-none focus:border-[#B5122A] focus:ring-2 focus:ring-[#B5122A]/15 transition-all"
+                  className="w-full bg-[#FAFAFA] border border-[#E9E9E9] rounded-[8px] pl-11 pr-4 py-3.5 text-base text-[#252525] placeholder-[#858585] focus:bg-white focus:outline-none focus:border-[#B5122A] focus:ring-2 focus:ring-[#B5122A]/15 transition-all"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold tracking-wider text-[#666666] uppercase mb-2">
+              <label className="block text-xs font-bold tracking-wider text-[#252525] uppercase mb-2">
                 Password
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#858585]">
-                  <Lock className="w-4 h-4" />
+                  <Lock className="w-5 h-5" />
                 </div>
                 <input
                   type="password"
@@ -86,7 +86,7 @@ export default function AdminLogin() {
                   placeholder="Enter password"
                   required
                   autoComplete="current-password"
-                  className="w-full bg-[#FAFAFA] border border-[#E9E9E9] rounded-[6px] pl-10 pr-4 py-3 text-sm text-[#252525] placeholder-[#858585] focus:bg-white focus:outline-none focus:border-[#B5122A] focus:ring-2 focus:ring-[#B5122A]/15 transition-all"
+                  className="w-full bg-[#FAFAFA] border border-[#E9E9E9] rounded-[8px] pl-11 pr-4 py-3.5 text-base text-[#252525] placeholder-[#858585] focus:bg-white focus:outline-none focus:border-[#B5122A] focus:ring-2 focus:ring-[#B5122A]/15 transition-all"
                 />
               </div>
             </div>
@@ -94,7 +94,7 @@ export default function AdminLogin() {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full flex items-center justify-center gap-2 bg-[#B5122A] hover:bg-[#8F1024] active:scale-[0.99] text-white font-semibold py-3.5 px-4 rounded-[6px] text-sm tracking-wide transition-all shadow-sm disabled:opacity-50 cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 bg-[#B5122A] hover:bg-[#8F1024] active:scale-[0.99] text-white font-bold py-4 px-4 rounded-[8px] text-base transition-all shadow-sm disabled:opacity-50 cursor-pointer"
             >
               {isLoading ? (
                 <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />

@@ -5,6 +5,7 @@ import {
   getProducts,
   getPublicBrands,
   getPublicCategories,
+  getSearchSuggestions,
 } from '../controllers/catalog.controller';
 import { validate } from '../middleware/validate';
 import { asyncHandler } from '../utils/asyncHandler';
@@ -12,6 +13,7 @@ import {
   compareProductsQuerySchema,
   listProductsQuerySchema,
   productSlugParamsSchema,
+  searchSuggestionsQuerySchema,
 } from '../validators/catalog.validator';
 
 export function createCatalogRouter(): Router {
@@ -21,6 +23,11 @@ export function createCatalogRouter(): Router {
     '/products',
     validate({ query: listProductsQuerySchema }),
     asyncHandler(getProducts)
+  );
+  router.get(
+    '/products/suggestions',
+    validate({ query: searchSuggestionsQuerySchema }),
+    asyncHandler(getSearchSuggestions)
   );
   router.get(
     '/products/compare',
