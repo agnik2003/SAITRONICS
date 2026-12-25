@@ -1,5 +1,12 @@
-const RAW_API_BASE = (import.meta.env.VITE_API_URL as string | undefined) || '/api/v1';
-const API_BASE = RAW_API_BASE.replace(/\/+$/, '');
+function normalizeApiBase(raw?: string): string {
+  const trimmed = (raw || '/api/v1').trim().replace(/\/+$/, '');
+  if (/^https?:\/\/[^/]+$/i.test(trimmed)) {
+    return `${trimmed}/api/v1`;
+  }
+  return trimmed;
+}
+
+const API_BASE = normalizeApiBase(import.meta.env.VITE_API_URL as string | undefined);
 
 export const API_ORIGIN = /^https?:\/\//i.test(API_BASE)
   ? new URL(API_BASE).origin

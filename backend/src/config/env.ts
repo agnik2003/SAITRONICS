@@ -211,10 +211,11 @@ export function isOriginAllowed(
     if (!cleanPattern) return false;
     if (cleanPattern === cleanOrigin) return true;
     if (cleanPattern.includes('*')) {
-      const escaped = cleanPattern
-        .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
-        .replace(/\\\*/g, '[^/]+');
-      return new RegExp(`^${escaped}$`, 'i').test(cleanOrigin);
+      const regexPattern = cleanPattern
+        .split('*')
+        .map((segment) => segment.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+        .join('[^/]+');
+      return new RegExp(`^${regexPattern}$`, 'i').test(cleanOrigin);
     }
     return false;
   });
