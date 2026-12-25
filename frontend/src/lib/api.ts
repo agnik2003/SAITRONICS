@@ -1,4 +1,41 @@
-const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) || '/api/v1';
+const RAW_API_BASE = (import.meta.env.VITE_API_URL as string | undefined) || '/api/v1';
+const API_BASE = RAW_API_BASE.replace(/\/+$/, '');
+
+export const API_ORIGIN = /^https?:\/\//i.test(API_BASE)
+  ? new URL(API_BASE).origin
+  : '';
+
+/**
+ * Resolves backend-hosted `/uploads/...` URLs against API_ORIGIN when frontend
+ * and backend run on separate domains (e.g., Vercel frontend + Render backend).
+ */
+export function resolveMediaUrl(url: string): string {
+  if (!url) return url;
+  if (API_ORIGIN && url.startsWith('/uploads/')) {
+    return `${API_ORIGIN}${url}`;
+  }
+  return url;
+}
+
+function resolveUploadsDeep<T>(value: T): T {
+  if (!API_ORIGIN || value === null || value === undefined) {
+    return value;
+  }
+  if (typeof value === 'string') {
+    return (value.startsWith('/uploads/') ? `${API_ORIGIN}${value}` : value) as T;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => resolveUploadsDeep(item)) as T;
+  }
+  if (typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = resolveUploadsDeep(v);
+    }
+    return out as T;
+  }
+  return value;
+}
 
 const BACKEND_OFFLINE_CODES = new Set(['BACKEND_UNAVAILABLE', 'BAD_GATEWAY']);
 const GATEWAY_ERROR_STATUSES = new Set([502, 503, 504]);
@@ -160,13 +197,20 @@ function getCookie(name: string): string | null {
 }
 
 let csrfPromise: Promise<string> | null = null;
+let inMemoryCsrfToken: string | null = null;
 
 /**
  * Ensures a CSRF cookie & token are available before mutating API calls.
+ * Caches the token in memory so cross-origin deployments (e.g., Vercel -> Render)
+ * do not re-fetch on every mutation when document.cookie cannot read the API domain cookie.
  */
-export async function ensureCsrfToken(): Promise<string> {
-  const existing = getCookie('saitronics_csrf');
-  if (existing) return existing;
+export async function ensureCsrfToken(forceRefresh = false): Promise<string> {
+  if (!forceRefresh) {
+    const existing = getCookie('saitronics_csrf') || inMemoryCsrfToken;
+    if (existing) return existing;
+  } else {
+    inMemoryCsrfToken = null;
+  }
 
   if (!csrfPromise) {
     csrfPromise = safeFetch(`${API_BASE}/auth/csrf-token`, {
@@ -182,6 +226,7 @@ export async function ensureCsrfToken(): Promise<string> {
             'Failed to initialize CSRF protection'
           );
         }
+        inMemoryCsrfToken = json.data.csrfToken;
         return json.data.csrfToken;
       })
       .finally(() => {
@@ -194,12 +239,10 @@ export async function ensureCsrfToken(): Promise<string> {
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-/**
- * Typed fetch wrapper with httpOnly cookie credentials and automatic CSRF headers.
- */
-export async function apiRequest<T>(
+async function executeApiRequest<T>(
   path: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  allowCsrfRetry = true
 ): Promise<{ data: T; message?: string }> {
   const method = (options.method || 'GET').toUpperCase();
   const headers = new Headers(options.headers);
@@ -209,7 +252,7 @@ export async function apiRequest<T>(
   }
 
   if (MUTATING_METHODS.has(method)) {
-    const csrfToken = await ensureCsrfToken();
+    const csrfToken = await ensureCsrfToken(false);
     headers.set('X-CSRF-Token', csrfToken);
   }
 
@@ -221,6 +264,17 @@ export async function apiRequest<T>(
   });
 
   const payload = await parseJsonSafe<ApiEnvelope<T>>(response);
+
+  if (
+    !response.ok &&
+    response.status === 403 &&
+    payload?.error?.code === 'CSRF_TOKEN_INVALID' &&
+    MUTATING_METHODS.has(method) &&
+    allowCsrfRetry
+  ) {
+    await ensureCsrfToken(true);
+    return executeApiRequest<T>(path, options, false);
+  }
 
   if (!response.ok || !payload?.success) {
     if (
@@ -236,9 +290,19 @@ export async function apiRequest<T>(
 
   setConnectionState('online');
   return {
-    data: payload.data as T,
+    data: resolveUploadsDeep(payload.data as T),
     message: payload.message,
   };
+}
+
+/**
+ * Typed fetch wrapper with httpOnly cookie credentials and automatic CSRF headers.
+ */
+export async function apiRequest<T>(
+  path: string,
+  options: RequestInit = {}
+): Promise<{ data: T; message?: string }> {
+  return executeApiRequest<T>(path, options, true);
 }
 
 /**

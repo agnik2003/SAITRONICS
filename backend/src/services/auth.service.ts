@@ -94,8 +94,8 @@ export function setAuthCookie(
 ): void {
   res.cookie(cookieName, token, {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: env.NODE_ENV === 'production',
+    sameSite: env.cookieSameSite,
+    secure: env.cookieSecure,
     path: '/',
     maxAge: parseDurationMs(env.JWT_EXPIRES_IN),
   });
@@ -107,8 +107,8 @@ export function clearAuthCookie(
 ): void {
   res.clearCookie(cookieName, {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: env.NODE_ENV === 'production',
+    sameSite: env.cookieSameSite,
+    secure: env.cookieSecure,
     path: '/',
   });
 }

@@ -2,7 +2,7 @@ import express, { Express, Request } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
-import { env } from './config/env';
+import { env, isOriginAllowed } from './config/env';
 import { csrfProtection } from './middleware/csrf';
 import { createApiRateLimiter } from './middleware/rateLimiter';
 import { sanitizeRequest } from './middleware/sanitize';
@@ -35,7 +35,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use(
     cors({
       origin(origin, callback) {
-        if (!origin || env.corsOrigins.includes(origin)) {
+        if (isOriginAllowed(origin, env.corsOrigins)) {
           callback(null, true);
           return;
         }

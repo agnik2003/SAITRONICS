@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import type http from 'http';
 import type net from 'net';
 import jwt, { JwtPayload } from 'jsonwebtoken';
-import { env } from '../config/env';
+import { env, isOriginAllowed } from '../config/env';
 import { isDBConnected } from '../config/db';
 import { ADMIN_AUTH_COOKIE_NAME, AUTH_COOKIE_NAME } from '../middleware/auth';
 import { User, UserRole } from '../models/User';
@@ -271,7 +271,7 @@ export function attachWebSocketServer(server: http.Server): () => void {
     }
 
     const origin = req.headers.origin;
-    if (origin && !env.corsOrigins.includes(origin)) {
+    if (origin && !isOriginAllowed(origin, env.corsOrigins)) {
       rejectUpgrade(socket, 403, 'Forbidden');
       return;
     }

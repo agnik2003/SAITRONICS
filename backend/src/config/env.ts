@@ -20,6 +20,7 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
   JWT_EXPIRES_IN: z.string().default('7d'),
   BCRYPT_SALT_ROUNDS: z.coerce.number().int().min(8).max(15).default(12),
+  COOKIE_SAME_SITE: z.enum(['lax', 'none', 'strict']).optional(),
 
   ENABLE_COD: booleanString,
   ENABLE_PAY_AT_STORE: booleanString,
@@ -68,9 +69,13 @@ const envSchema = z.object({
   INQUIRY_DUPLICATE_WINDOW_MINUTES: z.coerce.number().int().min(1).max(1440).default(10),
 });
 
+export type CookieSameSiteMode = 'lax' | 'none' | 'strict';
+
 export type EnvConfig = z.infer<typeof envSchema> & {
   SMTP_FROM: string;
   corsOrigins: string[];
+  cookieSameSite: CookieSameSiteMode;
+  cookieSecure: boolean;
   adminOrderEmails: string[];
   adminInquiryEmails: string[];
   integrations: {
@@ -121,8 +126,12 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): EnvConfig {
   }
 
   const corsOrigins = data.CORS_ORIGIN.split(',')
-    .map((origin) => origin.trim())
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean);
+
+  const cookieSecure = data.NODE_ENV === 'production';
+  const cookieSameSite: CookieSameSiteMode =
+    data.COOKIE_SAME_SITE ?? (data.NODE_ENV === 'production' ? 'none' : 'lax');
 
   const parsedAdminOrderEmails = data.ADMIN_ORDER_EMAILS.split(',')
     .map((addr) => addr.trim().toLowerCase())
@@ -168,6 +177,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): EnvConfig {
     ...data,
     SMTP_FROM: resolveSmtpFrom(data),
     corsOrigins,
+    cookieSameSite,
+    cookieSecure,
     adminOrderEmails,
     adminInquiryEmails,
     integrations: {
@@ -184,3 +195,27 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): EnvConfig {
 }
 
 export const env = loadEnv();
+
+/**
+ * Checks an incoming Origin header against configured CORS origins,
+ * supporting exact matches and subdomain wildcards such as `https://*.vercel.app`.
+ */
+export function isOriginAllowed(
+  origin: string | undefined,
+  allowedOrigins: string[] = env.corsOrigins
+): boolean {
+  if (!origin) return true;
+  const cleanOrigin = origin.trim().replace(/\/+$/, '');
+  return allowedOrigins.some((pattern) => {
+    const cleanPattern = pattern.trim().replace(/\/+$/, '');
+    if (!cleanPattern) return false;
+    if (cleanPattern === cleanOrigin) return true;
+    if (cleanPattern.includes('*')) {
+      const escaped = cleanPattern
+        .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+        .replace(/\\\*/g, '[^/]+');
+      return new RegExp(`^${escaped}$`, 'i').test(cleanOrigin);
+    }
+    return false;
+  });
+}

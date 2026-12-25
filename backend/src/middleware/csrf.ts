@@ -19,8 +19,8 @@ export function issueCsrfToken(res: Response): string {
   const token = crypto.randomBytes(32).toString('hex');
   res.cookie(CSRF_COOKIE_NAME, token, {
     httpOnly: false,
-    sameSite: 'lax',
-    secure: env.NODE_ENV === 'production',
+    sameSite: env.cookieSameSite,
+    secure: env.cookieSecure,
     path: '/',
   });
   return token;

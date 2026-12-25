@@ -34,8 +34,8 @@ function clearAuthCookieWithAttrs(
 ): void {
   res.clearCookie(cookieName, {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: env.NODE_ENV === 'production',
+    sameSite: env.cookieSameSite,
+    secure: env.cookieSecure,
     path: '/',
   });
 }
