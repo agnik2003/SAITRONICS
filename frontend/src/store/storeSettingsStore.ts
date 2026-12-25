@@ -4,8 +4,8 @@ import { apiRequest } from '@/lib/api';
 
 const EMPTY_STORE_SETTINGS: StoreSettings = {
   storeName: 'Saitronics',
-  tagline: 'Technology • Style • Experience',
-  logoUrl: '/images/saitronics-logo.png',
+  tagline: 'Elevating Your Mobile Experience',
+  logoUrl: '/saitronics-logo.png',
   address: '',
   city: '',
   state: '',

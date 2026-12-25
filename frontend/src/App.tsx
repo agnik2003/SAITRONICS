@@ -7,6 +7,7 @@ import HelpMeChooseChatbot from '@/components/chat/HelpMeChooseChatbot';
 import SyncProvider from '@/components/providers/SyncProvider';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import { PageLoader } from '@/components/ui/Loading';
+import BrandSplashScreen from '@/components/ui/BrandSplashScreen';
 
 import HomePage from '@/pages/HomePage';
 import ProductsPage from '@/pages/ProductsPage';
@@ -32,17 +33,20 @@ const TermsPage = lazy(() => import('@/pages/TermsPage'));
 const PrivacyPolicyPage = lazy(() => import('@/pages/PrivacyPolicyPage'));
 const RefundPolicyPage = lazy(() => import('@/pages/RefundPolicyPage'));
 const ShippingPolicyPage = lazy(() => import('@/pages/ShippingPolicyPage'));
+const PricingDetailsPage = lazy(() => import('@/pages/PricingDetailsPage'));
 const AdminPage = lazy(() => import('@/pages/AdminPage'));
 
 function ScrollToTop() {
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
   const navigationType = useNavigationType();
 
   useEffect(() => {
+    // Only reset scroll position when navigating to a different route path,
+    // never when changing query parameters (filters/search/pagination) on the same page.
     if (navigationType !== 'POP') {
       window.scrollTo(0, 0);
     }
-  }, [pathname, search, navigationType]);
+  }, [pathname, navigationType]);
 
   return null;
 }
@@ -55,6 +59,7 @@ function ProductAliasRedirect() {
 export default function App() {
   return (
     <>
+      <BrandSplashScreen />
       <ScrollToTop />
       <SyncProvider>
         <Header />
@@ -122,15 +127,23 @@ export default function App() {
                 </ProtectedRoute>
               }
             />
-            <Route path="/contact" element={<ContactPage />} />
             <Route path="/about" element={<AboutPage />} />
+            <Route path="/about-us" element={<Navigate to="/about" replace />} />
+            <Route path="/contact" element={<ContactPage />} />
+            <Route path="/contact-us" element={<Navigate to="/contact" replace />} />
+            <Route path="/pricing" element={<PricingDetailsPage />} />
+            <Route path="/pricing-details" element={<Navigate to="/pricing" replace />} />
+            <Route path="/pricing-policy" element={<Navigate to="/pricing" replace />} />
             <Route path="/terms" element={<TermsPage />} />
             <Route path="/terms-and-conditions" element={<Navigate to="/terms" replace />} />
             <Route path="/privacy" element={<PrivacyPolicyPage />} />
             <Route path="/privacy-policy" element={<Navigate to="/privacy" replace />} />
             <Route path="/refund-policy" element={<RefundPolicyPage />} />
             <Route path="/cancellation-refund-policy" element={<Navigate to="/refund-policy" replace />} />
+            <Route path="/cancellation-and-refund-policy" element={<Navigate to="/refund-policy" replace />} />
+            <Route path="/refund-and-cancellation-policy" element={<Navigate to="/refund-policy" replace />} />
             <Route path="/shipping-policy" element={<ShippingPolicyPage />} />
+            <Route path="/shipping-and-delivery-policy" element={<Navigate to="/shipping-policy" replace />} />
             <Route path="/admin" element={<AdminPage />} />
             <Route path="*" element={<NotFoundPage />} />
             </Routes>

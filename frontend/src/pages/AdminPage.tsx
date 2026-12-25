@@ -30,6 +30,7 @@ import CustomersTab from '@/components/admin/tabs/CustomersTab';
 import CouponsTab from '@/components/admin/tabs/CouponsTab';
 import ReviewsTab from '@/components/admin/tabs/ReviewsTab';
 import WebContentTab from '@/components/admin/tabs/WebContentTab';
+import BannersTab from '@/components/admin/tabs/BannersTab';
 import RecommendationsTab from '@/components/admin/tabs/RecommendationsTab';
 import ReportsTab from '@/components/admin/tabs/ReportsTab';
 import StaffTab from '@/components/admin/tabs/StaffTab';
@@ -53,7 +54,10 @@ export default function AdminPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<AdminTab>(() => {
     const tabParam = searchParams.get('tab');
-    return tabParam === 'inquiries' ? 'inquiries' : tabParam === 'orders' ? 'orders' : 'dashboard';
+    if (tabParam === 'inquiries') return 'inquiries';
+    if (tabParam === 'orders') return 'orders';
+    if (tabParam === 'banners') return 'banners';
+    return 'dashboard';
   });
   const [deepLinkedInquiryId, setDeepLinkedInquiryId] = useState<string | null>(() =>
     searchParams.get('inquiryId')
@@ -299,6 +303,8 @@ export default function AdminPage() {
 
           {activeTab === 'inventory' && <InventoryTab />}
 
+          {activeTab === 'banners' && <BannersTab />}
+
           {activeTab === 'orders' && (
             <OrdersTab searchTerm={globalSearch} />
           )}
@@ -324,7 +330,7 @@ export default function AdminPage() {
 
           {activeTab === 'reviews' && <ReviewsTab />}
 
-          {activeTab === 'content' && <WebContentTab />}
+          {activeTab === 'content' && <WebContentTab onOpenBanners={() => setActiveTab('banners')} />}
 
           {activeTab === 'recommendations' && <RecommendationsTab />}
 

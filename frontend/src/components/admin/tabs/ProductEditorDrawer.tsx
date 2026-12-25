@@ -10,6 +10,7 @@ import { useProductStore } from '@/store/productStore';
 import { useTaxonomyStore } from '@/store/taxonomyStore';
 import { findMatchingCategory } from '@/utils/category';
 import MediaPickerModal from '../MediaPickerModal';
+import ElectronicsSpecEditor from '../ElectronicsSpecEditor';
 import toast from 'react-hot-toast';
 
 interface ProductEditorDrawerProps {
@@ -326,24 +327,6 @@ export default function ProductEditorDrawer({
     // ensure first item is primary
     const updated = reordered.map((img, i) => ({ ...img, isPrimary: i === 0 }));
     setImages(updated);
-    setIsDirty(true);
-  };
-
-  // Specs Rows
-  const handleAddSpec = () => {
-    setSpecs([...specs, { key: '', value: '' }]);
-    setIsDirty(true);
-  };
-
-  const handleUpdateSpec = (index: number, field: 'key' | 'value', val: string) => {
-    const updated = [...specs];
-    updated[index][field] = val;
-    setSpecs(updated);
-    setIsDirty(true);
-  };
-
-  const handleDeleteSpec = (index: number) => {
-    setSpecs(specs.filter((_, i) => i !== index));
     setIsDirty(true);
   };
 
@@ -1262,50 +1245,16 @@ export default function ProductEditorDrawer({
 
           {/* TAB 6: SPECIFICATIONS */}
           {activeTab === 'specs' && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-[#252525]">Technical Specifications Matrix</h3>
-                  <p className="text-xs text-[#666666]">Key-value specifications rendered on the detail page</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleAddSpec}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-[#F7F7F7] text-xs font-semibold text-[#252525] border border-[#E9E9E9]"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add Spec Row</span>
-                </button>
-              </div>
-
-              <div className="space-y-2.5">
-                {specs.map((s, i) => (
-                  <div key={i} className="flex items-center gap-3">
-                    <input
-                      type="text"
-                      value={s.key}
-                      onChange={(e) => handleUpdateSpec(i, 'key', e.target.value)}
-                      placeholder="Specification (e.g. Display)"
-                      className="w-1/3 bg-white hover:border-[#D0D0D0] border border-[#E9E9E9] focus:border-[#B5122A] focus:ring-1 focus:ring-[#B5122A]/25 rounded-[8px] px-3.5 py-2 text-xs text-[#252525] transition-all focus:outline-none"
-                    />
-                    <input
-                      type="text"
-                      value={s.value}
-                      onChange={(e) => handleUpdateSpec(i, 'value', e.target.value)}
-                      placeholder="Value (e.g. 6.7-inch OLED 120Hz)"
-                      className="flex-1 bg-white hover:border-[#D0D0D0] border border-[#E9E9E9] focus:border-[#B5122A] focus:ring-1 focus:ring-[#B5122A]/25 rounded-[8px] px-3.5 py-2 text-xs text-[#252525] transition-all focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteSpec(i)}
-                      className="p-2 text-[#858585] hover:text-[#C62828] transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <ElectronicsSpecEditor
+              category={category}
+              specifications={Object.fromEntries(
+                specs.filter((s) => s.key.trim() && s.value.trim()).map((s) => [s.key.trim(), s.value.trim()])
+              )}
+              onChange={(nextRecord) => {
+                setSpecs(Object.entries(nextRecord).map(([key, value]) => ({ key, value })));
+                setIsDirty(true);
+              }}
+            />
           )}
 
           {/* TAB 7: HIGHLIGHTS */}

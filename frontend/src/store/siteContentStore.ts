@@ -4,6 +4,15 @@ import { apiRequest } from '@/lib/api';
 
 const EMPTY_SITE_CONTENT: SiteContent = {
   navbar: [],
+  topBanner: {
+    isEnabled: false,
+    title: '',
+    subtitle: '',
+    badgeText: 'FEATURED CAMPAIGN',
+    ctaText: 'Explore Linked Devices',
+    image: '',
+    productIds: [],
+  },
   announcementBar: {
     text: '',
     link: '',
@@ -11,6 +20,7 @@ const EMPTY_SITE_CONTENT: SiteContent = {
   },
   heroSlides: [],
   sectionsVisibility: {
+    topBanner: false,
     announcementBar: true,
     hero: true,
     trustServices: true,
@@ -56,7 +66,7 @@ const EMPTY_SITE_CONTENT: SiteContent = {
 };
 
 type SectionKey = keyof SiteContent['sectionsVisibility'];
-type ResetSection = 'hero' | 'announcement' | 'launches' | 'featured' | 'collections' | 'bestsellers' | 'navbar' | 'all';
+type ResetSection = 'hero' | 'announcement' | 'topBanner' | 'launches' | 'featured' | 'collections' | 'bestsellers' | 'navbar' | 'all';
 
 interface SiteContentStore {
   content: SiteContent;
@@ -65,6 +75,7 @@ interface SiteContentStore {
 
   fetchSiteContent: (admin?: boolean) => Promise<SiteContent>;
   updateNavbar: (navbar: NavbarItem[]) => Promise<SiteContent>;
+  updateTopBanner: (banner: Partial<NonNullable<SiteContent['topBanner']>>) => Promise<SiteContent>;
   updateAnnouncementBar: (bar: Partial<SiteContent['announcementBar']>) => Promise<SiteContent>;
   addHeroSlide: (slide: Partial<HeroSlide>) => Promise<SiteContent>;
   updateHeroSlide: (id: string, updates: Partial<HeroSlide>) => Promise<SiteContent>;
@@ -104,6 +115,33 @@ export const useSiteContentStore = create<SiteContentStore>((set, get) => ({
     const { data } = await apiRequest<{ content: SiteContent }>('/admin/cms/content', {
       method: 'PATCH',
       body: JSON.stringify({ navbar }),
+    });
+    set({ content: data.content });
+    return data.content;
+  },
+
+  updateTopBanner: async (banner) => {
+    const current = get().content.topBanner || {
+      isEnabled: false,
+      title: '',
+      subtitle: '',
+      badgeText: 'FEATURED CAMPAIGN',
+      ctaText: 'Explore Linked Devices',
+      image: '',
+      productIds: [],
+    };
+    const payload = {
+      isEnabled: banner.isEnabled ?? current.isEnabled ?? false,
+      title: banner.title ?? current.title ?? '',
+      subtitle: banner.subtitle ?? current.subtitle ?? '',
+      badgeText: banner.badgeText ?? current.badgeText ?? '',
+      ctaText: banner.ctaText ?? current.ctaText ?? 'Explore Linked Devices',
+      image: banner.image ?? current.image ?? '',
+      productIds: banner.productIds ?? current.productIds ?? [],
+    };
+    const { data } = await apiRequest<{ content: SiteContent }>('/admin/cms/top-banner', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
     });
     set({ content: data.content });
     return data.content;

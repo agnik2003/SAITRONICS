@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { MapPin, Phone, Mail, Clock, ArrowLeft } from 'lucide-react';
+import { MapPin, Phone, Mail, Clock, ArrowLeft, Building2 } from 'lucide-react';
 import { useStoreSettingsStore } from '@/store/storeSettingsStore';
 import InquiryForm from '@/components/inquiry/InquiryForm';
 
@@ -27,10 +27,10 @@ export default function ContactPage() {
           </Link>
           <div>
             <h1 className="font-heading text-2xl sm:text-3xl font-extrabold text-[#252525]">
-              Saitronics Showroom & Contact
+              Contact Us &amp; Showroom Support
             </h1>
-            <p className="text-xs text-[#666666] mt-0.5 font-sans">
-              Visit our premier electronics retail experience center in Uttarpara, Hooghly
+            <p className="text-xs font-semibold text-[#555555] mt-0.5 font-sans">
+              Registered Business: <strong>Saitronics Retail Pvt Ltd ({settings.storeName || 'Saitronics'})</strong> &bull; Uttarpara, West Bengal
             </p>
           </div>
         </div>
@@ -56,16 +56,31 @@ export default function ContactPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-sans">
                 <div className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-[#666666] tracking-wider block">Legal Business Entity</span>
+                  <p className="text-[#252525] font-bold flex items-start gap-2">
+                    <Building2 className="w-4 h-4 text-[#B5122A] flex-shrink-0 mt-0.5" />
+                    <span>Saitronics Retail Pvt Ltd ({settings.storeName || 'Saitronics'})</span>
+                  </p>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-[#666666] tracking-wider block">Support Response SLA</span>
+                  <p className="text-[#252525] font-bold">
+                    24–48 business hours via email &amp; phone
+                  </p>
+                </div>
+
+                <div className="space-y-1">
                   <span className="text-[10px] uppercase font-bold text-[#666666] tracking-wider block">Showroom Address</span>
-                  <p className="text-[#252525] font-medium flex items-start gap-2">
+                  <p className="text-[#252525] font-semibold flex items-start gap-2">
                     <MapPin className="w-4 h-4 text-[#B5122A] flex-shrink-0 mt-0.5" />
-                    <span>{fullAddress || 'Showroom address updating...'}</span>
+                    <span>{fullAddress || '58/3, New GT Road, Near College Bus Stop, Uttarpara, West Bengal, 712258'}</span>
                   </p>
                 </div>
 
                 <div className="space-y-1">
                   <span className="text-[10px] uppercase font-bold text-[#666666] tracking-wider block">Store Timings</span>
-                  <p className="text-[#252525] font-medium flex items-start gap-2">
+                  <p className="text-[#252525] font-semibold flex items-start gap-2">
                     <Clock className="w-4 h-4 text-[#B5122A] flex-shrink-0 mt-0.5" />
                     <span>{settings.hours || 'Monday – Sunday: 10:30 AM – 9:00 PM'}</span>
                   </p>
@@ -82,10 +97,10 @@ export default function ContactPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-[#666666] tracking-wider block">Customer Support</span>
+                  <span className="text-[10px] uppercase font-bold text-[#666666] tracking-wider block">Customer Support &amp; Grievance Email</span>
                   <p className="text-[#252525] font-medium flex items-center gap-2">
                     <Mail className="w-4 h-4 text-[#B5122A] flex-shrink-0" />
-                    <a href={`mailto:${settings.email}`} className="text-[#666666] hover:text-[#B5122A]">
+                    <a href={`mailto:${settings.email}`} className="font-bold text-[#252525] hover:text-[#B5122A]">
                       {settings.email || 'support@saitronics.com'}
                     </a>
                   </p>

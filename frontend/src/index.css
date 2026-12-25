@@ -202,4 +202,111 @@
       animation: none;
     }
   }
+
+  /* Myntra-style Dual-Thumb Range Slider */
+  .dual-range-input {
+    -webkit-appearance: none;
+    appearance: none;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    pointer-events: none;
+    margin: 0;
+    outline: none;
+  }
+
+  .dual-range-input::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    pointer-events: auto;
+    width: 18px;
+    height: 18px;
+    border-radius: 9999px;
+    background: #FFFFFF;
+    border: 2.5px solid #B5122A;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+    cursor: grab;
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+  }
+
+  .dual-range-input::-webkit-slider-thumb:hover {
+    transform: scale(1.12);
+    box-shadow: 0 3px 10px rgba(181, 18, 42, 0.28);
+  }
+
+  .dual-range-input::-webkit-slider-thumb:active {
+    cursor: grabbing;
+    transform: scale(1.18);
+  }
+
+  .dual-range-input::-moz-range-thumb {
+    pointer-events: auto;
+    width: 18px;
+    height: 18px;
+    border-radius: 9999px;
+    background: #FFFFFF;
+    border: 2.5px solid #B5122A;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+    cursor: grab;
+  }
+
+  /* Sleek Optical Logo Gloss & Hairline Pulse Loader */
+  .saitronics-logo-mask {
+    -webkit-mask-image: url('/saitronics-logo.png');
+    mask-image: url('/saitronics-logo.png');
+    -webkit-mask-size: contain;
+    mask-size: contain;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    mask-position: center;
+  }
+
+  @keyframes logoGlossSweep {
+    0% {
+      transform: translate3d(-105%, 0, 0);
+    }
+    62%, 100% {
+      transform: translate3d(105%, 0, 0);
+    }
+  }
+
+  @keyframes opticalRailSweep {
+    0% {
+      transform: translate3d(-105%, 0, 0);
+      opacity: 0.4;
+    }
+    30% {
+      opacity: 1;
+    }
+    62% {
+      transform: translate3d(105%, 0, 0);
+      opacity: 0.4;
+    }
+    100% {
+      transform: translate3d(105%, 0, 0);
+      opacity: 0;
+    }
+  }
+
+  .animate-logo-gloss {
+    animation: logoGlossSweep 2.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    will-change: transform;
+  }
+
+  .animate-optical-rail {
+    animation: opticalRailSweep 2.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    will-change: transform, opacity;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .animate-logo-gloss,
+    .animate-optical-rail {
+      animation: none;
+      opacity: 0.85;
+      transform: none;
+    }
+  }
 }

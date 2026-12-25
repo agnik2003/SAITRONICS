@@ -22,6 +22,11 @@ export async function updateAnnouncementBar(req: Request, res: Response): Promis
   sendSuccess(res, { content }, 200, 'Announcement bar updated');
 }
 
+export async function updateTopBanner(req: Request, res: Response): Promise<void> {
+  const content = await cmsService.updateTopBanner(req.body);
+  sendSuccess(res, { content }, 200, 'Top campaign banner updated');
+}
+
 export async function updateSectionsVisibility(req: Request, res: Response): Promise<void> {
   const content = await cmsService.updateSectionsVisibility(req.body);
   sendSuccess(res, { content }, 200, 'Section visibility updated');

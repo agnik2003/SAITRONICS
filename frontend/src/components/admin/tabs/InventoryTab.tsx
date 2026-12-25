@@ -1,12 +1,51 @@
 import React, { useState } from 'react';
 import {
-  Plus, Minus, History, Download, X, Search
+  Plus,
+  Minus,
+  History,
+  Download,
+  X,
+  Search,
+  Sliders,
+  PackageCheck,
+  Save,
 } from 'lucide-react';
 import { Product, StockAdjustment } from '@/types';
 import { useProductStore } from '@/store/productStore';
 import { useAdminSessionStore } from '@/store/adminSessionStore';
 import { downloadCsvFile } from '@/lib/csv';
+import ElectronicsSpecEditor from '../ElectronicsSpecEditor';
 import toast from 'react-hot-toast';
+
+function getKeySpecChips(p: Product): string[] {
+  const specs = p.specifications || {};
+  const entries = Object.entries(specs);
+  if (entries.length === 0) return [];
+  const priorityKeys = [
+    /rear\s*camera|camera\s*system|^camera$/i,
+    /battery/i,
+    /processor|chip/i,
+    /ram|memory/i,
+    /storage|rom/i,
+    /display|screen/i,
+    /wattage|power\s*output|drivers/i,
+  ];
+  const chips: string[] = [];
+  for (const rx of priorityKeys) {
+    const hit = entries.find(([k, v]) => v && rx.test(k));
+    if (hit) {
+      const val = hit[1].length > 34 ? `${hit[1].slice(0, 32)}…` : hit[1];
+      chips.push(`${hit[0]}: ${val}`);
+    }
+    if (chips.length >= 3) break;
+  }
+  if (chips.length === 0) {
+    for (const [k, v] of entries.slice(0, 3)) {
+      if (v) chips.push(`${k}: ${v.length > 30 ? `${v.slice(0, 28)}…` : v}`);
+    }
+  }
+  return chips;
+}
 
 export default function InventoryTab() {
   const products = useProductStore((state) => state.products);
@@ -15,6 +54,7 @@ export default function InventoryTab() {
   const fetchStockAdjustments = useProductStore((state) => state.fetchStockAdjustments);
   const staffUser = useAdminSessionStore((state) => state.user);
   const canEditInventory = staffUser?.role === 'owner' || staffUser?.role === 'manager';
+
   const [draftStocks, setDraftStocks] = useState<Record<string, string>>({});
   const [draftThresholds, setDraftThresholds] = useState<Record<string, string>>({});
 
@@ -22,16 +62,27 @@ export default function InventoryTab() {
   const [filterStatus, setFilterStatus] = useState<'all' | 'in_stock' | 'low_stock' | 'out_of_stock'>('all');
 
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const [adjustAmount, setAdjustAmount] = useState<number>(5);
+  const [modalTab, setModalTab] = useState<'stock' | 'specs'>('stock');
+  const [selectedVariantId, setSelectedVariantId] = useState<string>('');
+  const [adjustDirection, setAdjustDirection] = useState<'add' | 'remove'>('add');
+  const [adjustAmount, setAdjustAmount] = useState<number>(0);
   const [adjustReason, setAdjustReason] = useState<StockAdjustment['reason']>('Restock');
   const [adjustNote, setAdjustNote] = useState('');
+  const [thresholdDraft, setThresholdDraft] = useState<number>(5);
+  const [specDraft, setSpecDraft] = useState<Record<string, string>>({});
+  const [isSavingModal, setIsSavingModal] = useState(false);
 
   const [historyProduct, setHistoryProduct] = useState<Product | null>(null);
   const [historyLogs, setHistoryLogs] = useState<StockAdjustment[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
 
   const filtered = products.filter((p) => {
-    if (searchTerm && !p.name.toLowerCase().includes(searchTerm.toLowerCase()) && !p.brand.toLowerCase().includes(searchTerm.toLowerCase())) {
+    if (
+      searchTerm &&
+      !p.name.toLowerCase().includes(searchTerm.toLowerCase()) &&
+      !p.brand.toLowerCase().includes(searchTerm.toLowerCase()) &&
+      !p.category.toLowerCase().includes(searchTerm.toLowerCase())
+    ) {
       return false;
     }
     const threshold = p.lowStockThreshold || 5;
@@ -41,11 +92,30 @@ export default function InventoryTab() {
     return true;
   });
 
+  const openStockAndSpecModal = (p: Product, initialTab: 'stock' | 'specs' = 'stock') => {
+    setSelectedProduct(p);
+    setModalTab(initialTab);
+    setSelectedVariantId(p.variants?.[0]?.id || '');
+    setAdjustDirection('add');
+    setAdjustAmount(0);
+    setAdjustReason('Restock');
+    setAdjustNote('');
+    setThresholdDraft(p.lowStockThreshold ?? 5);
+    setSpecDraft({ ...(p.specifications || {}) });
+  };
+
   const handleQuickDelta = async (p: Product, delta: number) => {
     const newQty = Math.max(0, p.stockCount + delta);
     if (newQty === p.stockCount) return;
     try {
-      await adjustStock(p.id, delta, delta > 0 ? 'Restock' : 'Correction', `Quick inline adjustment (${delta > 0 ? '+1' : '-1'})`);
+      const targetVariantId = p.variants?.[0]?.id;
+      await adjustStock(
+        p.id,
+        delta,
+        delta > 0 ? 'Restock' : 'Correction',
+        `Quick inline adjustment (${delta > 0 ? '+1' : '-1'})`,
+        targetVariantId
+      );
       toast.success(`${p.name} count updated to ${newQty}.`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Stock adjustment failed');
@@ -58,37 +128,68 @@ export default function InventoryTab() {
     const delta = newTotal - p.stockCount;
     if (delta === 0) return;
     try {
-      await adjustStock(p.id, delta, 'Correction', 'Direct inline count override');
+      const targetVariantId = p.variants?.[0]?.id;
+      await adjustStock(
+        p.id,
+        delta,
+        'Correction',
+        'Direct inline count override',
+        targetVariantId
+      );
       toast.success(`${p.name} updated to ${newTotal}.`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Stock update failed');
     }
   };
 
-  const handlePerformAdjustment = async (e: React.FormEvent) => {
+  const handleSaveStockAndSpecs = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedProduct) return;
+    if (!selectedProduct || isSavingModal) return;
 
-    const multiplier = (adjustReason === 'Damaged' || (adjustReason === 'Correction' && adjustAmount < 0)) ? -1 : 1;
-    const finalChange = adjustAmount * multiplier;
-    if (finalChange === 0) {
-      toast.error('Quantity change cannot be zero');
-      return;
-    }
-
+    setIsSavingModal(true);
     try {
-      await adjustStock(
-        selectedProduct.id,
-        finalChange,
-        adjustReason,
-        adjustNote.trim() || undefined
-      );
-      toast.success(`Inventory adjusted for ${selectedProduct.name}.`);
+      let didSomething = false;
+
+      // 1. Save stock adjustment if quantity > 0
+      if (adjustAmount > 0) {
+        const sign = adjustDirection === 'remove' || adjustReason === 'Damaged' ? -1 : 1;
+        const finalChange = adjustAmount * sign;
+        await adjustStock(
+          selectedProduct.id,
+          finalChange,
+          adjustReason,
+          adjustNote.trim() || undefined,
+          selectedVariantId || undefined
+        );
+        didSomething = true;
+      }
+
+      // 2. Save updated individual item specifications & threshold if changed
+      const origSpecs = selectedProduct.specifications || {};
+      const specsChanged = JSON.stringify(origSpecs) !== JSON.stringify(specDraft);
+      const thresholdChanged = thresholdDraft !== (selectedProduct.lowStockThreshold ?? 5);
+
+      if (specsChanged || thresholdChanged) {
+        await updateProduct(selectedProduct.id, {
+          ...(specsChanged ? { specifications: specDraft } : {}),
+          ...(thresholdChanged ? { lowStockThreshold: Math.max(1, thresholdDraft) } : {}),
+        });
+        didSomething = true;
+      }
+
+      if (!didSomething) {
+        toast('No stock or specification changes to save.');
+      } else {
+        toast.success(`Updated stock & specifications for ${selectedProduct.name}.`);
+      }
+
       setSelectedProduct(null);
-      setAdjustAmount(5);
+      setAdjustAmount(0);
       setAdjustNote('');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to adjust inventory');
+      toast.error(err instanceof Error ? err.message : 'Failed to update stock & specifications');
+    } finally {
+      setIsSavingModal(false);
     }
   };
 
@@ -107,7 +208,17 @@ export default function InventoryTab() {
   };
 
   const handleExportCSV = () => {
-    const headers = ['Product ID', 'Name', 'Brand', 'Category', 'Selling Price', 'Stock Count', 'Low Stock Threshold', 'Status'];
+    const headers = [
+      'Product ID',
+      'Name',
+      'Brand',
+      'Category',
+      'Selling Price',
+      'Stock Count',
+      'Low Stock Threshold',
+      'Status',
+      'Specifications',
+    ];
     const rows = products.map((p) => [
       p.id,
       p.name,
@@ -116,7 +227,14 @@ export default function InventoryTab() {
       p.price,
       p.stockCount,
       p.lowStockThreshold || 5,
-      p.stockCount === 0 ? 'Out of Stock' : p.stockCount <= (p.lowStockThreshold || 5) ? 'Low Stock' : 'In Stock',
+      p.stockCount === 0
+        ? 'Out of Stock'
+        : p.stockCount <= (p.lowStockThreshold || 5)
+        ? 'Low Stock'
+        : 'In Stock',
+      Object.entries(p.specifications || {})
+        .map(([k, v]) => `${k}: ${v}`)
+        .join(' | '),
     ]);
 
     downloadCsvFile(
@@ -133,10 +251,10 @@ export default function InventoryTab() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-6 rounded-[12px] bg-white border border-[#E9E9E9] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
         <div>
           <h2 className="text-lg font-extrabold text-[#252525] tracking-tight">
-            Shop Stock Counter
+            Shop Stock &amp; Specifications Counter
           </h2>
           <p className="text-sm text-[#666666] mt-0.5">
-            Tap <strong>+</strong> or <strong>-</strong> to quickly change how many pieces are available in your shop.
+            Adjust variant or overall stock counts and maintain detailed per-item electronics specifications.
           </p>
         </div>
 
@@ -146,9 +264,9 @@ export default function InventoryTab() {
             onClick={handleExportCSV}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[8px] bg-[#F7F7F7] hover:bg-[#FFF1F2] text-[#252525] hover:text-[#B5122A] text-sm font-bold border border-[#E9E9E9] hover:border-[#B5122A]/30 transition-all cursor-pointer"
           >
-          <Download className="w-4 h-4 text-[#B5122A]" />
-          <span>Download Stock Sheet</span>
-        </button>
+            <Download className="w-4 h-4 text-[#B5122A]" />
+            <span>Download Stock Sheet</span>
+          </button>
         )}
       </div>
 
@@ -163,7 +281,7 @@ export default function InventoryTab() {
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search phone or product..."
+              placeholder="Search phone, laptop, brand or category..."
               className="w-full bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] pl-10 pr-3 py-2.5 text-sm text-[#252525] placeholder-[#858585] focus:bg-white focus:outline-none focus:border-[#B5122A]"
             />
           </div>
@@ -174,7 +292,7 @@ export default function InventoryTab() {
             className="bg-[#F7F7F7] border border-[#E9E9E9] rounded-[8px] px-3 py-2.5 text-sm font-semibold text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
           >
             <option value="all">All Items</option>
-            <option value="in_stock">In Stock (&gt;5)</option>
+            <option value="in_stock">In Stock (&gt;0)</option>
             <option value="low_stock">Running Low (≤5)</option>
             <option value="out_of_stock">Out of Stock (0)</option>
           </select>
@@ -191,6 +309,7 @@ export default function InventoryTab() {
           const threshold = p.lowStockThreshold || 5;
           const isOut = p.stockCount === 0;
           const isLow = p.stockCount > 0 && p.stockCount <= threshold;
+          const specChips = getKeySpecChips(p);
           return (
             <div
               key={p.id}
@@ -205,7 +324,9 @@ export default function InventoryTab() {
                   />
                   <div className="min-w-0">
                     <p className="font-bold text-sm text-[#252525] truncate">{p.name}</p>
-                    <p className="text-xs text-[#666666] uppercase">{p.brand} • ₹{p.price.toLocaleString('en-IN')}</p>
+                    <p className="text-xs text-[#666666] uppercase">
+                      {p.brand} • ₹{p.price.toLocaleString('en-IN')}
+                    </p>
                   </div>
                 </div>
                 <span
@@ -220,6 +341,19 @@ export default function InventoryTab() {
                   {isOut ? 'Out' : isLow ? 'Low' : 'OK'}
                 </span>
               </div>
+
+              {specChips.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {specChips.map((chip) => (
+                    <span
+                      key={chip}
+                      className="px-2 py-0.5 rounded bg-[#F7F7F7] border border-[#E9E9E9] text-[10px] font-medium text-[#555555]"
+                    >
+                      {chip}
+                    </span>
+                  ))}
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#F1F1F1]">
                 <div className="flex items-center gap-2">
@@ -263,10 +397,10 @@ export default function InventoryTab() {
                   {canEditInventory && (
                     <button
                       type="button"
-                      onClick={() => setSelectedProduct(p)}
+                      onClick={() => openStockAndSpecModal(p, 'stock')}
                       className="px-3 py-2 rounded-[8px] bg-[#FFF1F2] text-[#B5122A] border border-[#B5122A]/25 text-xs font-bold"
                     >
-                      Update Stock
+                      Stock &amp; Specs
                     </button>
                   )}
                   <button
@@ -290,7 +424,7 @@ export default function InventoryTab() {
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-[#E9E9E9] bg-[#F7F7F7] text-[#555555] uppercase tracking-wider text-xs">
-                <th className="py-4 px-4 font-bold">Product</th>
+                <th className="py-4 px-4 font-bold">Product &amp; Specifications</th>
                 <th className="py-4 px-4 font-bold">Brand / Category</th>
                 <th className="py-4 px-4 font-bold">Price</th>
                 <th className="py-4 px-4 font-bold">Pieces in Stock</th>
@@ -304,25 +438,57 @@ export default function InventoryTab() {
                 const threshold = p.lowStockThreshold || 5;
                 const isOut = p.stockCount === 0;
                 const isLow = p.stockCount > 0 && p.stockCount <= threshold;
+                const specChips = getKeySpecChips(p);
+                const specCount = Object.keys(p.specifications || {}).length;
 
                 return (
                   <tr key={p.id} className="hover:bg-[#F7F7F7] transition-colors">
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-3">
-                        <div className="relative w-10 h-10 rounded-[6px] bg-[#FAFAFA] border border-[#E9E9E9] overflow-hidden shrink-0 flex items-center justify-center">
+                    <td className="py-3.5 px-4 max-w-[340px]">
+                      <div className="flex items-start gap-3">
+                        <div className="relative w-11 h-11 rounded-[6px] bg-[#FAFAFA] border border-[#E9E9E9] overflow-hidden shrink-0 flex items-center justify-center mt-0.5">
                           <img
                             src={p.images[0]?.url || '/products/apple/iphone-15-pro-max/front.webp'}
                             alt={p.name}
                             className="absolute inset-0 w-full h-full object-contain p-1"
                           />
                         </div>
-                        <div className="min-w-0">
-                          <span className="font-bold text-[#252525] block truncate max-w-[220px]">
+                        <div className="min-w-0 space-y-1">
+                          <span className="font-bold text-[#252525] block truncate">
                             {p.name}
                           </span>
-                          <span className="text-[10px] text-[#666666] font-mono block">
-                            SKU: {p.variants?.[0]?.sku || p.id.toUpperCase()}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[#666666]">
+                            <span className="font-mono">
+                              SKU: {p.variants?.[0]?.sku || p.id.toUpperCase()}
+                            </span>
+                            <span>•</span>
+                            <span className="font-semibold text-[#B5122A]">
+                              {specCount} spec{specCount === 1 ? '' : 's'}
+                            </span>
+                          </div>
+                          {specChips.length > 0 && (
+                            <div className="flex flex-wrap gap-1 pt-0.5">
+                              {specChips.map((chip) => (
+                                <span
+                                  key={chip}
+                                  className="px-1.5 py-0.5 rounded bg-[#F7F7F7] border border-[#E9E9E9] text-[10px] font-medium text-[#555555] truncate max-w-[260px]"
+                                >
+                                  {chip}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          {p.variants && p.variants.length > 1 && (
+                            <div className="flex flex-wrap gap-1 pt-0.5">
+                              {p.variants.map((v) => (
+                                <span
+                                  key={v.id}
+                                  className="px-1.5 py-0.5 rounded bg-[#FFF8F8] border border-[#B5122A]/20 text-[10px] font-semibold text-[#252525] tabular-nums"
+                                >
+                                  {v.name}: {v.stockCount}
+                                </span>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       </div>
                     </td>
@@ -409,7 +575,9 @@ export default function InventoryTab() {
                             try {
                               await updateProduct(p.id, { lowStockThreshold: val });
                             } catch (err) {
-                              toast.error(err instanceof Error ? err.message : 'Threshold update failed');
+                              toast.error(
+                                err instanceof Error ? err.message : 'Threshold update failed'
+                              );
                             }
                           }
                         }}
@@ -439,13 +607,23 @@ export default function InventoryTab() {
                     <td className="py-4 px-4 text-right">
                       <div className="flex items-center justify-end gap-2">
                         {canEditInventory && (
-                          <button
-                            type="button"
-                            onClick={() => setSelectedProduct(p)}
-                            className="px-3.5 py-2 rounded-[8px] bg-[#FFF1F2] hover:bg-[#B5122A] text-[#B5122A] hover:text-white border border-[#B5122A]/25 text-xs font-bold transition-colors cursor-pointer"
-                          >
-                            Update Stock
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openStockAndSpecModal(p, 'stock')}
+                              className="px-3 py-2 rounded-[8px] bg-[#FFF1F2] hover:bg-[#B5122A] text-[#B5122A] hover:text-white border border-[#B5122A]/25 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              Update Stock
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openStockAndSpecModal(p, 'specs')}
+                              className="px-3 py-2 rounded-[8px] bg-[#F7F7F7] hover:bg-[#FFF1F2] text-[#252525] hover:text-[#B5122A] border border-[#E9E9E9] text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+                            >
+                              <Sliders className="w-3.5 h-3.5" />
+                              <span>Specs</span>
+                            </button>
+                          </>
                         )}
 
                         <button
@@ -466,95 +644,291 @@ export default function InventoryTab() {
         </div>
       </div>
 
-      {/* Stock Adjustment Dialog */}
+      {/* Stock Adjustment & Individual Item Specifications Modal */}
       {selectedProduct && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
             onClick={() => setSelectedProduct(null)}
-            className="fixed inset-0 bg-[#252525]/40 backdrop-blur-sm"
+            className="fixed inset-0 bg-[#252525]/45 backdrop-blur-sm"
           />
-          <div className="relative w-full max-w-md bg-white border border-[#E9E9E9] rounded-[10px] p-6 shadow-2xl z-10 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between pb-4 border-b border-[#E9E9E9] mb-4">
-              <div>
-                <h3 className="text-sm font-bold text-[#252525] tracking-wide uppercase">
-                  Adjust Inventory
-                </h3>
-                <p className="text-xs text-[#666666]">{selectedProduct.name}</p>
+          <div className="relative w-full max-w-3xl max-h-[90vh] bg-white border border-[#E9E9E9] rounded-[12px] shadow-2xl z-10 flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            {/* Modal Header */}
+            <div className="px-6 py-4 border-b border-[#E9E9E9] flex items-center justify-between gap-4 bg-white shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <img
+                  src={selectedProduct.images[0]?.url || '/products/apple/iphone-15-pro-max/front.webp'}
+                  alt={selectedProduct.name}
+                  className="w-11 h-11 rounded-[8px] bg-[#FAFAFA] border border-[#E9E9E9] object-contain p-1 shrink-0"
+                />
+                <div className="min-w-0">
+                  <h3 className="text-sm font-extrabold text-[#252525] truncate">
+                    {selectedProduct.name}
+                  </h3>
+                  <p className="text-xs text-[#666666]">
+                    {selectedProduct.brand} &bull;{' '}
+                    <span className="uppercase">{selectedProduct.category}</span> &bull; Current Total:{' '}
+                    <strong className="text-[#252525]">{selectedProduct.stockCount} units</strong>
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedProduct(null)}
-                className="text-[#858585] hover:text-[#252525] cursor-pointer"
+                className="p-2 rounded-lg bg-[#F7F7F7] text-[#666666] hover:text-[#252525] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handlePerformAdjustment} className="space-y-4">
-              <div className="p-3 rounded-[8px] bg-[#F7F7F7] border border-[#E9E9E9] flex items-center justify-between">
-                <span className="text-xs text-[#666666]">Current Showroom Stock:</span>
-                <span className="text-sm font-extrabold text-[#252525] font-mono">
-                  {selectedProduct.stockCount} units
+            {/* Modal Tabs */}
+            <div className="px-6 border-b border-[#E9E9E9] bg-[#F7F7F7] flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setModalTab('stock')}
+                className={`relative flex items-center gap-2 py-3 px-4 text-xs font-bold cursor-pointer ${
+                  modalTab === 'stock'
+                    ? 'text-[#B5122A] bg-white'
+                    : 'text-[#666666] hover:text-[#252525]'
+                }`}
+              >
+                <PackageCheck className="w-4 h-4" />
+                <span>Stock &amp; Variant Quantities</span>
+                {modalTab === 'stock' && (
+                  <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#B5122A]" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setModalTab('specs')}
+                className={`relative flex items-center gap-2 py-3 px-4 text-xs font-bold cursor-pointer ${
+                  modalTab === 'specs'
+                    ? 'text-[#B5122A] bg-white'
+                    : 'text-[#666666] hover:text-[#252525]'
+                }`}
+              >
+                <Sliders className="w-4 h-4" />
+                <span>
+                  Item Specifications ({Object.keys(specDraft).length})
                 </span>
+                {modalTab === 'specs' && (
+                  <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#B5122A]" />
+                )}
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveStockAndSpecs} className="flex-1 flex flex-col min-h-0">
+              <div className="flex-1 overflow-y-auto p-6 bg-[#FAFAFA] custom-scrollbar space-y-5">
+                {modalTab === 'stock' ? (
+                  <div className="space-y-4">
+                    {/* Variant Breakdown */}
+                    {selectedProduct.variants && selectedProduct.variants.length > 0 && (
+                      <div className="p-4 rounded-[10px] bg-white border border-[#E9E9E9] space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-extrabold uppercase tracking-wider text-[#252525]">
+                            Select Storage / Hardware Variant to Adjust
+                          </span>
+                          <span className="text-[11px] text-[#666666]">
+                            {selectedProduct.variants.length} variant(s)
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {selectedProduct.variants.map((v) => {
+                            const active = selectedVariantId === v.id;
+                            return (
+                              <button
+                                key={v.id}
+                                type="button"
+                                onClick={() => setSelectedVariantId(v.id)}
+                                className={`p-3 rounded-[8px] border text-left transition-all cursor-pointer ${
+                                  active
+                                    ? 'bg-[#FFF1F2] border-[#B5122A] ring-1 ring-[#B5122A]/20'
+                                    : 'bg-[#FAFAFA] border-[#E9E9E9] hover:border-[#B5122A]/40'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-xs font-bold text-[#252525]">
+                                    {v.name}
+                                  </span>
+                                  <span className="text-xs font-mono font-extrabold text-[#B5122A]">
+                                    {v.stockCount} units
+                                  </span>
+                                </div>
+                                <div className="text-[10px] text-[#666666] font-mono mt-1">
+                                  SKU: {v.sku} &bull; ₹{v.price.toLocaleString('en-IN')}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Adjustment Controls */}
+                    <div className="p-4 rounded-[10px] bg-white border border-[#E9E9E9] space-y-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                          <label className="block text-[11px] font-bold text-[#666666] uppercase mb-1.5">
+                            Adjustment Action
+                          </label>
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setAdjustDirection('add')}
+                              className={`py-2 px-3 rounded-[8px] text-xs font-bold border cursor-pointer ${
+                                adjustDirection === 'add'
+                                  ? 'bg-[#E8F5EC] text-[#198754] border-[#198754]/40'
+                                  : 'bg-[#F7F7F7] text-[#666666] border-[#E9E9E9]'
+                              }`}
+                            >
+                              + Add Stock
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setAdjustDirection('remove')}
+                              className={`py-2 px-3 rounded-[8px] text-xs font-bold border cursor-pointer ${
+                                adjustDirection === 'remove'
+                                  ? 'bg-[#FDECEC] text-[#C62828] border-[#C62828]/40'
+                                  : 'bg-[#F7F7F7] text-[#666666] border-[#E9E9E9]'
+                              }`}
+                            >
+                              - Deduct
+                            </button>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-bold text-[#666666] uppercase mb-1.5">
+                            Quantity Units (0 = Specs Only)
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={adjustAmount}
+                            onChange={(e) => setAdjustAmount(Math.max(0, Number(e.target.value)))}
+                            className="w-full bg-[#FAFAFA] border border-[#E9E9E9] rounded-[8px] px-3 py-2 text-xs text-[#252525] font-mono focus:bg-white focus:outline-none focus:border-[#B5122A]"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-bold text-[#666666] uppercase mb-1.5">
+                            Low Stock Alert Threshold
+                          </label>
+                          <input
+                            type="number"
+                            min="1"
+                            value={thresholdDraft}
+                            onChange={(e) =>
+                              setThresholdDraft(Math.max(1, Number(e.target.value)))
+                            }
+                            className="w-full bg-[#FAFAFA] border border-[#E9E9E9] rounded-[8px] px-3 py-2 text-xs text-[#252525] font-mono focus:bg-white focus:outline-none focus:border-[#B5122A]"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-[11px] font-bold text-[#666666] uppercase mb-1.5">
+                            Adjustment Reason
+                          </label>
+                          <select
+                            value={adjustReason}
+                            onChange={(e) =>
+                              setAdjustReason(e.target.value as StockAdjustment['reason'])
+                            }
+                            className="w-full bg-[#FAFAFA] border border-[#E9E9E9] rounded-[8px] px-3 py-2 text-xs text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
+                          >
+                            <option value="Restock">Restock (Received shipment)</option>
+                            <option value="Correction">Correction (Inventory count audit)</option>
+                            <option value="Damaged">Damaged / Defective (Removed)</option>
+                            <option value="Returned">Customer Return (Restocked)</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-bold text-[#666666] uppercase mb-1.5">
+                            Internal Showroom Note (Optional)
+                          </label>
+                          <input
+                            type="text"
+                            value={adjustNote}
+                            onChange={(e) => setAdjustNote(e.target.value)}
+                            placeholder="e.g. Verified by showroom manager"
+                            className="w-full bg-[#FAFAFA] border border-[#E9E9E9] rounded-[8px] px-3 py-2 text-xs text-[#252525] focus:bg-white focus:outline-none focus:border-[#B5122A]"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Quick Read-Only Summary of Current Specifications with Jump-to-Edit */}
+                    <div className="p-4 rounded-[10px] bg-white border border-[#E9E9E9] space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-extrabold uppercase tracking-wider text-[#252525]">
+                          Item Technical Specifications Snapshot
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setModalTab('specs')}
+                          className="text-xs font-bold text-[#B5122A] hover:underline cursor-pointer"
+                        >
+                          Edit Specifications &rarr;
+                        </button>
+                      </div>
+                      {Object.keys(specDraft).length === 0 ? (
+                        <p className="text-xs text-[#858585]">
+                          No specifications recorded yet. Switch to the &ldquo;Item Specifications&rdquo; tab to add Camera, Battery, Processor, RAM, Storage, and Display details.
+                        </p>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {Object.entries(specDraft).map(([k, v]) => (
+                            <div
+                              key={k}
+                              className="px-3 py-2 rounded-[6px] bg-[#F7F7F7] border border-[#EEEEEE] text-xs"
+                            >
+                              <span className="font-bold text-[#666666] block text-[10px] uppercase">
+                                {k}
+                              </span>
+                              <span className="font-semibold text-[#252525]">{v}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <ElectronicsSpecEditor
+                    category={selectedProduct.category}
+                    specifications={specDraft}
+                    onChange={setSpecDraft}
+                    compact={false}
+                  />
+                )}
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-[#666666] uppercase mb-1.5">
-                  Adjustment Reason
-                </label>
-                <select
-                  value={adjustReason}
-                  onChange={(e) => setAdjustReason(e.target.value as StockAdjustment['reason'])}
-                  className="w-full bg-white border border-[#E9E9E9] rounded-[6px] px-3 py-2 text-xs text-[#252525] focus:outline-none focus:border-[#B5122A]"
-                >
-                  <option value="Restock">Restock (Received shipment)</option>
-                  <option value="Correction">Correction (Inventory count discrepancy)</option>
-                  <option value="Damaged">Damaged / Defective (Removed from floor)</option>
-                  <option value="Returned">Customer Return (Restocked)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#666666] uppercase mb-1.5">
-                  Quantity Units
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  value={adjustAmount}
-                  onChange={(e) => setAdjustAmount(Math.max(1, Number(e.target.value)))}
-                  required
-                  className="w-full bg-white border border-[#E9E9E9] rounded-[6px] px-3 py-2 text-xs text-[#252525] font-mono focus:outline-none focus:border-[#B5122A]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#666666] uppercase mb-1.5">
-                  Internal Showroom Note (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={adjustNote}
-                  onChange={(e) => setAdjustNote(e.target.value)}
-                  placeholder="e.g. Verified by showroom manager"
-                  className="w-full bg-white border border-[#E9E9E9] rounded-[6px] px-3 py-2 text-xs text-[#252525] focus:outline-none focus:border-[#B5122A]"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setSelectedProduct(null)}
-                  className="px-4 py-2 rounded-[6px] bg-[#F7F7F7] border border-[#E9E9E9] text-xs font-semibold text-[#666666] hover:text-[#252525] cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-[6px] bg-[#B5122A] hover:bg-[#8F1024] text-xs font-semibold text-white cursor-pointer"
-                >
-                  Confirm Adjustment
-                </button>
+              {/* Sticky Footer */}
+              <div className="px-6 py-4 border-t border-[#E9E9E9] bg-white flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <p className="text-[11px] text-[#666666]">
+                  {adjustAmount > 0
+                    ? `Will ${adjustDirection === 'remove' || adjustReason === 'Damaged' ? 'deduct' : 'add'} ${adjustAmount} unit(s) and save specifications.`
+                    : 'Saving updated specifications & stock settings.'}
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedProduct(null)}
+                    className="px-4 py-2 rounded-[8px] bg-[#F7F7F7] border border-[#E9E9E9] text-xs font-bold text-[#666666] hover:text-[#252525] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingModal}
+                    className="inline-flex items-center gap-2 px-5 py-2 rounded-[8px] bg-[#B5122A] hover:bg-[#8F1024] text-xs font-bold text-white cursor-pointer disabled:opacity-60"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>{isSavingModal ? 'Saving...' : 'Save Stock & Specs'}</span>
+                  </button>
+                </div>
               </div>
             </form>
           </div>

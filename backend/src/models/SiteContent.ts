@@ -55,9 +55,20 @@ export interface INavbarItem {
   children?: INavbarChildItem[];
 }
 
+export interface ITopBanner {
+  isEnabled: boolean;
+  title?: string;
+  subtitle?: string;
+  badgeText?: string;
+  ctaText?: string;
+  image: string;
+  productIds: string[];
+}
+
 export interface ISiteContent extends Document {
   singletonKey: string;
   navbar?: INavbarItem[];
+  topBanner?: ITopBanner;
   announcementBar: {
     text: string;
     link?: string;
@@ -65,6 +76,7 @@ export interface ISiteContent extends Document {
   };
   heroSlides: IHeroSlide[];
   sectionsVisibility: {
+    topBanner?: boolean;
     announcementBar: boolean;
     hero: boolean;
     trustServices: boolean;
@@ -193,6 +205,15 @@ const siteContentSchema = new Schema<ISiteContent>(
       default: 'default',
     },
     navbar: { type: [navbarItemSchema], default: undefined },
+    topBanner: {
+      isEnabled: { type: Boolean, default: false },
+      title: { type: String, default: '' },
+      subtitle: { type: String, default: '' },
+      badgeText: { type: String, default: 'FEATURED CAMPAIGN' },
+      ctaText: { type: String, default: 'Explore Collection' },
+      image: { type: String, default: '' },
+      productIds: { type: [String], default: [] },
+    },
     announcementBar: {
       text: { type: String, required: true },
       link: { type: String },
@@ -200,6 +221,7 @@ const siteContentSchema = new Schema<ISiteContent>(
     },
     heroSlides: { type: [heroSlideSchema], default: [] },
     sectionsVisibility: {
+      topBanner: { type: Boolean, default: false },
       announcementBar: { type: Boolean, default: true },
       hero: { type: Boolean, default: true },
       trustServices: { type: Boolean, default: true },

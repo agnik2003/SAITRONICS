@@ -295,8 +295,19 @@ export interface NavbarItem {
   children?: NavbarChildItem[];
 }
 
+export interface TopBanner {
+  isEnabled: boolean;
+  title?: string;
+  subtitle?: string;
+  badgeText?: string;
+  ctaText?: string;
+  image: string;
+  productIds: string[];
+}
+
 export interface SiteContent {
   navbar?: NavbarItem[];
+  topBanner?: TopBanner;
   announcementBar: {
     text: string;
     link?: string;
@@ -304,6 +315,7 @@ export interface SiteContent {
   };
   heroSlides: HeroSlide[];
   sectionsVisibility: {
+    topBanner?: boolean;
     announcementBar: boolean;
     hero: boolean;
     trustServices: boolean;

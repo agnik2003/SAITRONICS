@@ -25,8 +25,8 @@ export default function AboutPage() {
             <h1 className="font-heading text-2xl sm:text-3xl font-extrabold text-[#252525]">
               About {storeName}
             </h1>
-            <p className="text-xs text-[#666666] mt-0.5 font-sans">
-              Authorized electronics showroom &amp; online storefront in {settings.city || 'Uttarpara'}, {settings.state || 'West Bengal'}
+            <p className="text-xs font-semibold text-[#555555] mt-0.5 font-sans">
+              Registered Business: <strong>Saitronics Retail Pvt Ltd</strong> &bull; {settings.city || 'Uttarpara'}, {settings.state || 'West Bengal'}
             </p>
           </div>
         </div>
@@ -137,8 +137,11 @@ export default function AboutPage() {
             )}
 
             <div className="pt-3 flex flex-wrap gap-3">
-              <Link to="/products" className="btn-primary text-xs">
-                Browse Catalogue &amp; Pricing
+              <Link to="/pricing" className="btn-primary text-xs">
+                View Pricing Details
+              </Link>
+              <Link to="/products" className="btn-secondary text-xs">
+                Browse Catalogue
               </Link>
               <Link to="/contact" className="btn-secondary text-xs">
                 Contact Our Showroom

@@ -40,7 +40,7 @@ export default function SyncProvider({ children }: { children: React.ReactNode }
 
     activeBootstrap = Promise.allSettled([
       fetchMe(),
-      fetchProducts({ limit: 60 }).catch(() => {}),
+      fetchProducts({ limit: 100 }).catch(() => {}),
       fetchPublicTaxonomy(),
       fetchSiteContent().catch(() => {}),
       fetchStoreSettings().catch(() => {}),
@@ -89,7 +89,7 @@ export default function SyncProvider({ children }: { children: React.ReactNode }
 
       if (event.domain === 'products') {
         schedule('products', () => {
-          void fetchProducts({ limit: 60 }).catch(() => {});
+          void fetchProducts({ limit: 100 }).catch(() => {});
         });
       } else if (event.domain === 'categories' || event.domain === 'brands') {
         schedule('taxonomy', () => {

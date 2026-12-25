@@ -31,7 +31,7 @@ export default function AdminLogin() {
         {/* Brand Card Header */}
         <div className="text-center mb-7">
           <div className="flex justify-center mb-3">
-            <SaitronicsLogo href="/" size="lg" subtitle="Control Center" />
+            <SaitronicsLogo href="/" size="lg" showTagline={true} />
           </div>
           <div className="inline-flex items-center gap-2">
             <span className="px-2.5 py-0.5 text-[10px] font-bold tracking-wider uppercase bg-[#FFF1F2] text-[#B5122A] border border-[#B5122A]/20 rounded-[5px]">

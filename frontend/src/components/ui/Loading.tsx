@@ -1,4 +1,4 @@
-import { Loader2 } from 'lucide-react';
+import { useId } from 'react';
 
 interface SkeletonProps {
   className?: string;
@@ -16,20 +16,59 @@ export function Skeleton({ className = '' }: SkeletonProps) {
   );
 }
 
+/**
+ * Precision tapered-gradient hairline orbital arc spinner.
+ */
+function HairlineArcSpinner({ className = 'w-4 h-4' }: { className?: string }) {
+  const gradId = useId();
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={`shrink-0 motion-safe:animate-spin ${className}`}
+    >
+      <circle
+        cx="12"
+        cy="12"
+        r="9.25"
+        stroke="currentColor"
+        strokeOpacity="0.14"
+        strokeWidth="2"
+      />
+      <defs>
+        <linearGradient
+          id={gradId}
+          x1="3"
+          y1="3"
+          x2="21"
+          y2="21"
+          gradientUnits="userSpaceOnUse"
+        >
+          <stop offset="0%" stopColor="currentColor" stopOpacity="0" />
+          <stop offset="60%" stopColor="currentColor" stopOpacity="0.7" />
+          <stop offset="100%" stopColor="currentColor" stopOpacity="1" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M12 2.75A9.25 9.25 0 1 1 2.75 12"
+        stroke={`url(#${gradId})`}
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 interface ButtonSpinnerProps {
   className?: string;
 }
 
 /**
- * Inline button spinner matching Saitronics typography and icon sizing.
+ * Inline button spinner matching Saitronics typography and hairline aesthetics.
  */
 export function ButtonSpinner({ className = 'w-4 h-4' }: ButtonSpinnerProps) {
-  return (
-    <Loader2
-      aria-hidden="true"
-      className={`shrink-0 motion-safe:animate-spin ${className}`}
-    />
-  );
+  return <HairlineArcSpinner className={className} />;
 }
 
 interface PageLoaderProps {
@@ -38,7 +77,8 @@ interface PageLoaderProps {
 }
 
 /**
- * Full-page or route-level loader for Suspense fallbacks and session verification.
+ * Sleek minimal page loader featuring synchronized specular gloss inside
+ * the official SAITRONICS mark paired with a tapered optical hairline pulse.
  */
 export function PageLoader({
   label = 'Loading...',
@@ -48,12 +88,33 @@ export function PageLoader({
     <div
       role="status"
       aria-live="polite"
-      className={`${minHeightClass} w-full bg-[#FFFFFF] flex flex-col items-center justify-center gap-3 px-4`}
+      className={`${minHeightClass} relative w-full bg-[#FFFFFF] flex flex-col items-center justify-center gap-5 px-4 select-none`}
     >
-      <div className="w-11 h-11 rounded-full bg-[#FFF1F2] border border-[#B5122A]/20 flex items-center justify-center text-[#B5122A]">
-        <Loader2 aria-hidden="true" className="w-5 h-5 motion-safe:animate-spin" />
+      {/* Synchronized optical mark + constrained gloss sweep */}
+      <div className="relative inline-flex items-center justify-center">
+        <img
+          src="/saitronics-logo.png"
+          alt="SAITRONICS"
+          className="h-9 sm:h-10 w-auto max-w-[230px] object-contain opacity-95"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden saitronics-logo-mask"
+        >
+          <div className="w-full h-full bg-[linear-gradient(108deg,transparent_34%,rgba(255,255,255,0.72)_50%,transparent_66%)] animate-logo-gloss" />
+        </div>
       </div>
-      <p className="text-xs font-semibold text-[#666666]">{label}</p>
+
+      {/* Tapered crimson optical needle along 1.5px hairline track */}
+      <div className="w-36 sm:w-44 h-[1.5px] rounded-full bg-[#EFEFEF] overflow-hidden">
+        <div className="w-full h-full bg-[linear-gradient(90deg,transparent_20%,rgba(181,18,42,0.22)_36%,#B5122A_50%,rgba(181,18,42,0.22)_64%,transparent_80%)] animate-optical-rail rounded-full" />
+      </div>
+
+      {label && (
+        <p className="text-[10.5px] font-medium tracking-[0.14em] uppercase text-[#858585]">
+          {label}
+        </p>
+      )}
     </div>
   );
 }
@@ -76,7 +137,7 @@ export function SectionLoader({
       aria-live="polite"
       className={`w-full flex items-center justify-center gap-2.5 text-xs font-semibold text-[#666666] ${className}`}
     >
-      <Loader2 aria-hidden="true" className="w-4 h-4 text-[#B5122A] motion-safe:animate-spin" />
+      <HairlineArcSpinner className="w-4 h-4 text-[#B5122A]" />
       <span>{label}</span>
     </div>
   );

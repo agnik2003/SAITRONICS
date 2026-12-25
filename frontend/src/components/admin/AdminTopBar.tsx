@@ -64,6 +64,7 @@ export default function AdminTopBar({
     categories: { title: 'Product Categories', subtitle: 'Manage Smartphones, Laptops, Audio and top menu bar' },
     brands: { title: 'Brands List', subtitle: 'Add or hide phone and laptop brands in the shop' },
     inventory: { title: 'Shop Stock Counter', subtitle: 'Use + and - buttons to update how many pieces are in stock' },
+    banners: { title: 'Banners & Campaigns', subtitle: 'Upload top campaign banners, toggle visibility, and link category-specific products' },
     orders: { title: 'Customer Orders', subtitle: 'Check new orders, pack items, mark Shipped or Delivered, and print bills' },
     inquiries: { title: 'Customer Inquiries', subtitle: 'Manage messages, product questions, demo requests, and stock reservations' },
     customers: { title: 'Customers List', subtitle: 'See customer phone numbers, addresses, and past orders' },

@@ -3,12 +3,13 @@ import { Link } from 'react-router-dom';
 import {
   LayoutDashboard, Package, Layers, Bookmark, Warehouse,
   ShoppingBag, Users, Ticket, MessageSquare, Globe,
-  BarChart3, Settings, ShieldCheck, Sparkles, X, ExternalLink, Inbox
+  BarChart3, Settings, ShieldCheck, Sparkles, X, ExternalLink, Inbox, Image
 } from 'lucide-react';
 import { useProductStore } from '@/store/productStore';
 import { useOrderStore } from '@/store/orderStore';
 import { useReviewStore } from '@/store/reviewStore';
 import { useInquiryStore } from '@/store/inquiryStore';
+import { useSiteContentStore } from '@/store/siteContentStore';
 import { useAdminSessionStore } from '@/store/adminSessionStore';
 import SaitronicsLogo from '@/components/ui/SaitronicsLogo';
 import { UserRole } from '@/types';
@@ -19,6 +20,7 @@ export type AdminTab =
   | 'categories'
   | 'brands'
   | 'inventory'
+  | 'banners'
   | 'orders'
   | 'inquiries'
   | 'customers'
@@ -55,6 +57,7 @@ export default function AdminSidebar({
   const orders = useOrderStore((state) => state.orders);
   const reviews = useReviewStore((state) => state.reviews);
   const inquiryCounts = useInquiryStore((state) => state.counts);
+  const topBannerEnabled = useSiteContentStore((state) => Boolean(state.content.topBanner?.isEnabled));
   const currentUser = useAdminSessionStore((state) => state.user);
 
   const lowStockCount = products.filter(
@@ -65,12 +68,19 @@ export default function AdminSidebar({
   const pendingReviewsCount = reviews.filter((r) => r.status === 'pending').length;
   const activeInquiriesCount = inquiryCounts.unread || inquiryCounts.new;
 
-  const dailyItems: { id: AdminTab; label: string; icon: React.ElementType; badge?: number; badgeColor?: string }[] = [
+  const dailyItems: { id: AdminTab; label: string; icon: React.ElementType; badge?: number | string; badgeColor?: string }[] = [
     { id: 'dashboard', label: 'Home Summary', icon: LayoutDashboard },
     { id: 'orders', label: 'Orders', icon: ShoppingBag, badge: newOrdersCount > 0 ? newOrdersCount : undefined, badgeColor: 'bg-[#E8F5EC] text-[#198754] border border-[#198754]/25' },
     { id: 'inquiries', label: 'Inquiries', icon: Inbox, badge: activeInquiriesCount > 0 ? activeInquiriesCount : undefined, badgeColor: 'bg-[#FFF1F2] text-[#B5122A] border border-[#B5122A]/25' },
     { id: 'products', label: 'Products', icon: Package },
     { id: 'inventory', label: 'Stock Count', icon: Warehouse, badge: lowStockCount > 0 ? lowStockCount : undefined, badgeColor: 'bg-[#FDECEC] text-[#C62828] border border-[#C62828]/25' },
+    {
+      id: 'banners',
+      label: 'Banners',
+      icon: Image,
+      badge: topBannerEnabled ? 'Live' : undefined,
+      badgeColor: 'bg-[#E8F5EC] text-[#198754] border border-[#198754]/25',
+    },
   ];
 
   const setupItems: { id: AdminTab; label: string; icon: React.ElementType; badge?: number; badgeColor?: string }[] = [

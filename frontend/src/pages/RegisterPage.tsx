@@ -115,7 +115,7 @@ export default function RegisterPage() {
     <div className="bg-[#F7F7F7] text-[#252525] min-h-[85vh] flex items-center justify-center py-16 px-4">
       <div className="max-w-md w-full bg-white border border-[#E9E9E9] rounded-[10px] p-6 sm:p-10 shadow-[0_8px_24px_rgba(0,0,0,0.05)]">
         <div className="mb-6">
-          <SaitronicsLogo href="/" size="sm" showTagline={false} />
+          <SaitronicsLogo href="/" size="md" showTagline={true} />
         </div>
 
         <h1 className="font-heading text-2xl font-extrabold text-[#252525]">

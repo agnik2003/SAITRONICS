@@ -77,6 +77,37 @@ export interface SearchSuggestionsResponse {
   } | null;
 }
 
+export interface CatalogPriceBounds {
+  minInStock: number;
+  maxInStock: number;
+  rawMinInStock: number;
+  rawMaxInStock: number;
+  step: 100;
+  inStockCount: number;
+}
+
+export interface CatalogFacets {
+  priceBounds: CatalogPriceBounds;
+  brands: Array<{ name: string; count: number }>;
+  cameraMpRange?: { min: number; max: number; options: number[] };
+  batteryMahRange?: { min: number; max: number };
+  wattageRange?: { min: number; max: number };
+  ramOptions: string[];
+  storageOptions: string[];
+  processorOptions: string[];
+  displayOptions: string[];
+  refreshRateOptions: number[];
+  featureOptions: string[];
+  audioTypeOptions: string[];
+}
+
+export interface SimilarProductMatch {
+  product: Product;
+  matchedCriteria: string[];
+  unmatchedCriteria: string[];
+  matchPercentage: number;
+}
+
 export interface ProductQueryParams {
   search?: string;
   q?: string;
@@ -87,10 +118,27 @@ export interface ProductQueryParams {
   inStock?: boolean;
   filter?: 'new' | 'featured' | 'bestseller' | 'premium' | 'audio';
   collection?: string;
+  banner?: 'top';
   status?: 'all' | 'published' | 'draft' | 'archived';
   sort?: string;
   page?: number;
   limit?: number;
+  minRating?: number;
+  minDiscount?: number;
+  minCameraMp?: number;
+  maxCameraMp?: number;
+  minBatteryMah?: number;
+  maxBatteryMah?: number;
+  minBatteryHours?: number;
+  minChargingW?: number;
+  minWattage?: number;
+  ram?: string;
+  storage?: string;
+  minRefreshRate?: number;
+  processor?: string;
+  displayType?: string;
+  features?: string;
+  audioType?: string;
 }
 
 export interface PaginationMeta {
@@ -100,7 +148,14 @@ export interface PaginationMeta {
   totalPages: number;
 }
 
-export type UploadFolder = 'products' | 'hero' | 'collections' | 'categories' | 'brands' | 'general';
+export type UploadFolder =
+  | 'banners'
+  | 'products'
+  | 'hero'
+  | 'collections'
+  | 'categories'
+  | 'brands'
+  | 'general';
 
 export interface UploadedImagePayload {
   url: string;
@@ -134,7 +189,13 @@ interface ProductStore {
   fetchProducts: (
     params?: ProductQueryParams,
     options?: { replaceStore?: boolean }
-  ) => Promise<{ products: Product[]; pagination: PaginationMeta; searchMeta?: SearchMeta }>;
+  ) => Promise<{
+    products: Product[];
+    pagination: PaginationMeta;
+    searchMeta?: SearchMeta;
+    facets?: CatalogFacets;
+    similarProducts?: SimilarProductMatch[];
+  }>;
   fetchSearchSuggestions: (query: string) => Promise<SearchSuggestionsResponse>;
   fetchAdminProducts: (params?: ProductQueryParams) => Promise<Product[]>;
   fetchProductBySlug: (slug: string) => Promise<{ product: Product; related: Product[] }>;
@@ -187,6 +248,8 @@ export const useProductStore = create<ProductStore>((set, get) => ({
         products: Product[];
         pagination: PaginationMeta;
         searchMeta?: SearchMeta;
+        facets?: CatalogFacets;
+        similarProducts?: SimilarProductMatch[];
       }>(`/products${qs}`);
       if (options.replaceStore !== false) {
         set({

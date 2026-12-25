@@ -101,6 +101,15 @@ export const DEFAULT_NAVBAR_ITEMS: INavbarItem[] = [
 export const DEFAULT_SITE_CONTENT = {
   singletonKey: 'default',
   navbar: DEFAULT_NAVBAR_ITEMS,
+  topBanner: {
+    isEnabled: false,
+    title: '',
+    subtitle: '',
+    badgeText: 'FEATURED CAMPAIGN',
+    ctaText: 'Explore Linked Devices',
+    image: '',
+    productIds: [] as string[],
+  },
   announcementBar: {
     text: 'AUTHENTIC GLOBAL FLAGSHIPS • UTTARPARA SHOWROOM: 58/3 NEW GT ROAD • DIRECT ENQUIRIES: 09831250575',
     link: '/contact',
@@ -184,6 +193,7 @@ export const DEFAULT_SITE_CONTENT = {
     },
   ],
   sectionsVisibility: {
+    topBanner: false,
     announcementBar: true,
     hero: true,
     trustServices: true,

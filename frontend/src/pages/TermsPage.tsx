@@ -27,29 +27,33 @@ export default function TermsPage() {
             <h1 className="font-heading text-2xl sm:text-3xl font-extrabold text-[#252525]">
               Terms &amp; Conditions
             </h1>
-            <p className="text-xs text-[#666666] mt-0.5 font-sans">
-              Governing website use, orders, payments, delivery, and customer support at {storeName}
+            <p className="text-xs font-semibold text-[#555555] mt-0.5 font-sans">
+              Last Updated: December 2026 &bull; Governing website access, orders, Razorpay payments &amp; delivery at <strong>{storeName}</strong>
             </p>
           </div>
         </div>
 
-        <div className="space-y-6 font-sans text-sm leading-relaxed text-[#444444]">
+        <div className="space-y-6 font-sans text-sm leading-relaxed text-[#333333]">
           <div className="bg-white border border-[#E9E9E9] rounded-[10px] p-6 sm:p-8 space-y-6 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
             <section className="space-y-2">
-              <h2 className="font-heading text-base font-bold text-[#252525]">
-                1. Website Usage &amp; Acceptance
+              <h2 className="font-heading text-base font-extrabold text-[#252525]">
+                1. Acceptance of Terms
               </h2>
               <p>
-                By accessing or placing an order on the {storeName} website, operated by Saitronics Retail Pvt Ltd ({fullAddress}), you agree to be bound by these Terms &amp; Conditions, our{' '}
-                <Link to="/privacy" className="text-[#B5122A] font-semibold hover:underline">
+                By accessing or purchasing from the <strong>{storeName}</strong> website, operated by <strong>Saitronics Retail Pvt Ltd</strong> ({fullAddress}), you agree to be bound by these <strong>Terms &amp; Conditions</strong> alongside our{' '}
+                <Link to="/pricing" className="text-[#B5122A] font-bold hover:underline">
+                  Pricing Details
+                </Link>
+                ,{' '}
+                <Link to="/privacy" className="text-[#B5122A] font-bold hover:underline">
                   Privacy Policy
                 </Link>
                 ,{' '}
-                <Link to="/refund-policy" className="text-[#B5122A] font-semibold hover:underline">
+                <Link to="/refund-policy" className="text-[#B5122A] font-bold hover:underline">
                   Cancellation &amp; Refund Policy
                 </Link>
                 , and{' '}
-                <Link to="/shipping-policy" className="text-[#B5122A] font-semibold hover:underline">
+                <Link to="/shipping-policy" className="text-[#B5122A] font-bold hover:underline">
                   Shipping &amp; Delivery Policy
                 </Link>
                 .
@@ -57,47 +61,48 @@ export default function TermsPage() {
             </section>
 
             <section className="space-y-2">
-              <h2 className="font-heading text-base font-bold text-[#252525]">
-                2. Customer Responsibilities
+              <h2 className="font-heading text-base font-extrabold text-[#252525]">
+                2. Customer Obligations &amp; Accuracy
               </h2>
-              <ul className="list-disc pl-5 space-y-1.5 text-[#555555]">
-                <li>Provide accurate and complete contact details, including a valid 10-digit Indian mobile number, email address, and delivery address.</li>
-                <li>Keep your account credentials and email OTP verification codes confidential.</li>
-                <li>Review product specifications, variant selections (color/storage), and order totals carefully before confirming payment.</li>
-                <li>Use the website only for lawful purposes and refrain from attempting to tamper with pricing, orders, or payment requests.</li>
+              <ul className="list-disc pl-5 space-y-1.5 text-[#444444]">
+                <li>Provide accurate contact details including a valid <strong>10-digit Indian mobile number</strong>, active email address, and complete shipping address.</li>
+                <li>Keep account passwords and email OTP codes confidential.</li>
+                <li>Verify model specifications, variant selections (storage/color), and final INR totals before completing payment.</li>
+                <li>Refrain from automated scraping, fraudulent disputes, or attempting to alter client-side prices or checkout payloads.</li>
               </ul>
             </section>
 
             <section className="space-y-2">
-              <h2 className="font-heading text-base font-bold text-[#252525]">
-                3. Pricing, Taxes &amp; Fees
+              <h2 className="font-heading text-base font-extrabold text-[#252525]">
+                3. Pricing, Taxes (GST) &amp; Shipping Charges
               </h2>
               <p>
-                All product prices are displayed in Indian Rupees (INR). Applicable Goods &amp; Services Tax (GST) is calculated on our server according to the active store configuration ({settings.gst?.priceInclusive ? 'inclusive of GST where indicated' : 'added as disclosed at checkout'}). Any applicable delivery fee is shown clearly before payment confirmation (currently free on orders of ₹999 or above and for showroom pickup; ₹99 for eligible delivery orders below ₹999).
-              </p>
-              <p>
-                Promotional coupon codes, if applied, are validated server-side and may be subject to minimum order values or eligibility rules.
+                All prices on this storefront are listed strictly in <strong>Indian Rupees (INR / ₹)</strong>. Applicable Goods &amp; Services Tax (GST) is computed server-side ({settings.gst?.priceInclusive ? 'inclusive of GST where specified' : 'itemized prior to payment'}). Home delivery is <strong>FREE (₹0) on orders of ₹999 or above</strong> and for <strong>Showroom Pickup</strong>; eligible home delivery orders below ₹999 incur a flat <strong>₹99 shipping charge</strong>. Full details are published on our{' '}
+                <Link to="/pricing" className="text-[#B5122A] font-bold hover:underline">
+                  Pricing Details
+                </Link>{' '}
+                page.
               </p>
             </section>
 
             <section className="space-y-2">
-              <h2 className="font-heading text-base font-bold text-[#252525]">
-                4. Order Placement &amp; Acceptance
+              <h2 className="font-heading text-base font-extrabold text-[#252525]">
+                4. Order Placement &amp; Stock Reservation
               </h2>
               <p>
-                Placing an order constitutes an offer to purchase the selected products subject to stock availability and verification. For online payment orders, inventory is temporarily reserved while payment is completed (up to 15 minutes). If payment is not completed within that window, the pending reservation expires automatically and reserved stock is released.
+                Order submissions represent an offer to purchase subject to inventory availability and order verification. For online payment orders, stock is held cleanly for <strong>up to 15 minutes</strong> while Razorpay checkout completes; expired unpaid holds release inventory automatically without charging you.
               </p>
               <p>
-                For delivery addresses outside our standard {settings.deliveryRadiusKm || 10} km showroom radius, orders requesting delivery approval remain subject to review and acceptance by our showroom team prior to dispatch or online payment collection.
+                Addresses beyond our standard <strong>{settings.deliveryRadiusKm || 10} km</strong> showroom radius that request delivery approval remain subject to showroom team review prior to dispatch or online payment collection.
               </p>
             </section>
 
             <section className="space-y-2">
-              <h2 className="font-heading text-base font-bold text-[#252525]">
-                5. Payment Methods
+              <h2 className="font-heading text-base font-extrabold text-[#252525]">
+                5. Supported Payment Instruments
               </h2>
               <p>
-                Depending on availability and order eligibility, customers may pay using supported online payment methods (such as UPI, credit/debit cards, net banking, and wallets) or available offline methods (such as Cash on Delivery or Pay at Store for showroom pickup). Offline orders require email OTP confirmation before placement.
+                Depending on order eligibility, customers may pay via online instruments powered by <strong>Razorpay</strong> (<strong>UPI, Credit/Debit Cards, NetBanking, Wallets</strong>) or available offline methods (<strong>Cash on Delivery / Pay at Store</strong> verified via email OTP).
               </p>
             </section>
 
@@ -105,32 +110,30 @@ export default function TermsPage() {
             <section className="bg-[#FAFAFA] border border-[#E9E9E9] rounded-[8px] p-5 space-y-2.5">
               <div className="flex items-center gap-2 text-[#B5122A]">
                 <ShieldCheck className="w-4 h-4 flex-shrink-0" />
-                <h2 className="font-heading text-base font-bold text-[#252525]">
-                  6. Online Payment Processing &amp; Third-Party Payment Gateway Disclosure
+                <h2 className="font-heading text-base font-extrabold text-[#252525]">
+                  6. Online Payment Gateway Disclosure (Razorpay)
                 </h2>
               </div>
-              <ul className="list-disc pl-5 space-y-1.5 text-[#555555]">
+              <ul className="list-disc pl-5 space-y-1.5 text-[#444444]">
                 <li>
-                  Online payments on this website are processed through <strong>Razorpay</strong>, an independent third-party payment gateway.
+                  Online transactions are processed securely through <strong>Razorpay Software Private Limited (&ldquo;Razorpay&rdquo;)</strong>.
                 </li>
                 <li>
-                  Available online payment methods (UPI, cards, net banking, wallets) are subject to availability on the payment gateway and your bank or issuer.
+                  Availability of specific payment instruments (UPI, Visa/Mastercard/RuPay, NetBanking, Wallets) depends on Razorpay and participating banks or card networks.
                 </li>
                 <li>
-                  Payment processing may involve participating banks, card networks, UPI networks, and associated payment infrastructure.
+                  An online order is deemed <strong>paid and confirmed only upon server-side cryptographic verification of Razorpay&apos;s payment signature</strong> or an authenticated server webhook.
                 </li>
                 <li>
-                  Transactions may occasionally remain pending, fail, or experience confirmation delays due to bank or network processing.
+                  Transactions delayed by bank/NPCI network processing should not be retried immediately; check{' '}
+                  <Link to="/my-orders" className="text-[#B5122A] font-bold hover:underline">
+                    My Orders
+                  </Link>{' '}
+                  or contact customer support with your Order Number and Razorpay Payment ID.
                 </li>
                 <li>
-                  An online order is treated as <strong>paid and confirmed only after our backend server successfully verifies the payment signature and payment details</strong> with the gateway (or via a verified server-to-server webhook).
-                </li>
-                <li>
-                  For failed, pending, or duplicate debit issues, customers should contact {storeName} support directly with their order reference number and payment transaction reference.
-                </li>
-                <li>
-                  Eligible cancellations and refunds are governed by our published{' '}
-                  <Link to="/refund-policy" className="text-[#B5122A] font-semibold hover:underline">
+                  Cancellations and approved refunds follow our{' '}
+                  <Link to="/refund-policy" className="text-[#B5122A] font-bold hover:underline">
                     Cancellation &amp; Refund Policy
                   </Link>
                   .
@@ -139,68 +142,35 @@ export default function TermsPage() {
             </section>
 
             <section className="space-y-2">
-              <h2 className="font-heading text-base font-bold text-[#252525]">
-                7. Order Cancellation &amp; Refunds
+              <h2 className="font-heading text-base font-extrabold text-[#252525]">
+                7. Manufacturer Warranty &amp; Invoices
               </h2>
               <p>
-                Requests to cancel an order or report payment/order discrepancies are handled in accordance with our{' '}
-                <Link to="/refund-policy" className="text-[#B5122A] font-semibold hover:underline">
-                  Cancellation &amp; Refund Policy
-                </Link>
-                .
+                All devices are genuine, factory-sealed products covered by <strong>official brand manufacturer warranty in India</strong>. Please retain the GST tax invoice generated for your order for authorized service center warranty claims.
               </p>
             </section>
 
             <section className="space-y-2">
-              <h2 className="font-heading text-base font-bold text-[#252525]">
-                8. Delivery &amp; Showroom Pickup Conditions
+              <h2 className="font-heading text-base font-extrabold text-[#252525]">
+                8. Governing Law, Jurisdiction &amp; Support
               </h2>
               <p>
-                Home delivery is offered within our eligible service radius (currently {settings.deliveryRadiusKm || 10} km around our {settings.city || 'Uttarpara'} showroom, with optional approval requests for farther locations). Showroom pickup orders must be collected from our store during operating hours ({settings.hours || 'Monday – Sunday: 10:30 AM – 9:00 PM'}). See our{' '}
-                <Link to="/shipping-policy" className="text-[#B5122A] font-semibold hover:underline">
-                  Shipping &amp; Delivery Policy
-                </Link>{' '}
-                for full details.
+                These Terms &amp; Conditions are governed by the laws of <strong>India</strong>. Any unresolved disputes shall fall under the exclusive jurisdiction of the competent courts in <strong>Hooghly / West Bengal, India</strong>.
               </p>
-            </section>
-
-            <section className="space-y-2">
-              <h2 className="font-heading text-base font-bold text-[#252525]">
-                9. Warranty
-              </h2>
-              <p>
-                Products carry official manufacturer warranty as provided by the respective brand in India. Warranty claims and after-sales hardware service are governed by the manufacturer&apos;s warranty terms. Please retain the computer-generated tax invoice issued with your order.
-              </p>
-            </section>
-
-            <section className="space-y-2">
-              <h2 className="font-heading text-base font-bold text-[#252525]">
-                10. Customer Support &amp; Dispute Resolution
-              </h2>
-              <p>
-                For any questions, order concerns, or payment-related disputes, please contact our support desk first so we can work to resolve the issue promptly:
-              </p>
-              <p className="text-xs text-[#555555]">
+              <p className="text-xs text-[#444444] pt-1">
+                <strong>Legal Entity:</strong> Saitronics Retail Pvt Ltd ({storeName})
+                <br />
                 <strong>Email:</strong>{' '}
-                <a href={`mailto:${supportEmail}`} className="text-[#B5122A] font-semibold hover:underline">
+                <a href={`mailto:${supportEmail}`} className="text-[#B5122A] font-bold hover:underline">
                   {supportEmail}
                 </a>
-                <br />
+                {' • '}
                 <strong>Phone:</strong>{' '}
-                <a href={`tel:${supportPhone}`} className="text-[#B5122A] font-semibold hover:underline tabular-nums">
+                <a href={`tel:${supportPhone}`} className="text-[#B5122A] font-bold hover:underline tabular-nums">
                   {supportPhone}
                 </a>
                 <br />
                 <strong>Address:</strong> {fullAddress}
-              </p>
-            </section>
-
-            <section className="space-y-2">
-              <h2 className="font-heading text-base font-bold text-[#252525]">
-                11. Governing Law &amp; Jurisdiction
-              </h2>
-              <p>
-                These Terms &amp; Conditions are governed by and construed in accordance with the applicable laws of India. Any disputes that cannot be resolved amicably through customer support shall be subject to the jurisdiction of the competent courts in West Bengal, India.
               </p>
             </section>
           </div>

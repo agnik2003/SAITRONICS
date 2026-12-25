@@ -2,6 +2,7 @@ import mongoose, { FilterQuery, SortOrder } from 'mongoose';
 import { Brand, IBrand } from '../models/Brand';
 import { Category, ICategory } from '../models/Category';
 import { IProduct, IProductVariant, Product } from '../models/Product';
+import { SiteContent } from '../models/SiteContent';
 import { IStockAdjustment, StockAdjustment } from '../models/StockAdjustment';
 import {
   BadRequestError,
@@ -27,6 +28,12 @@ import {
   getProductSalesCounts,
   toMlCandidate,
 } from './mlClient.service';
+import {
+  buildCatalogFacets,
+  evaluateProductAgainstSpecFilters,
+  extractProductSpecProfile,
+  ProductSpecFilterInput,
+} from '../utils/specFilter';
 
 export interface ActorInfo {
   id: string;
@@ -169,6 +176,15 @@ function computeStockAndPriceFromVariants(
   };
 }
 
+function parseCsvParam(value?: string): string[] | undefined {
+  if (!value) return undefined;
+  const list = value
+    .split(',')
+    .map((v) => v.trim())
+    .filter((v) => v.length > 0 && v.toLowerCase() !== 'all');
+  return list.length > 0 ? list : undefined;
+}
+
 export async function listProducts(
   query: {
     search?: string;
@@ -180,19 +196,36 @@ export async function listProducts(
     inStock?: 'true' | 'false';
     filter?: 'new' | 'featured' | 'bestseller' | 'premium' | 'audio';
     collection?: string;
+    banner?: 'top';
     status?: 'all' | 'published' | 'draft' | 'archived';
     sort?: string;
     page?: number;
     limit?: number;
+    minRating?: number;
+    minDiscount?: number;
+    minCameraMp?: number;
+    maxCameraMp?: number;
+    minBatteryMah?: number;
+    maxBatteryMah?: number;
+    minBatteryHours?: number;
+    minChargingW?: number;
+    minWattage?: number;
+    ram?: string;
+    storage?: string;
+    minRefreshRate?: number;
+    processor?: string;
+    displayType?: string;
+    features?: string;
+    audioType?: string;
   },
   isAdmin = false
 ) {
-  const filter: FilterQuery<IProduct> = {};
+  const baseScopeFilter: FilterQuery<IProduct> = {};
 
   if (!isAdmin) {
-    filter.status = 'published';
+    baseScopeFilter.status = 'published';
   } else if (query.status && query.status !== 'all') {
-    filter.status = query.status;
+    baseScopeFilter.status = query.status;
   }
 
   const searchTerm = (query.search || query.q || '').trim();
@@ -222,7 +255,9 @@ export async function listProducts(
 
   const parsedSearch = searchTerm ? parseSmartSearchQuery(searchTerm) : null;
 
+  let activeCategoryLabel: string | undefined;
   if (query.category && query.category.toLowerCase() !== 'all') {
+    activeCategoryLabel = query.category;
     const aliases = expandCategoryAliases(query.category);
     const { slugList, categoryIds } = await resolveCategoryIdsForAliases(aliases);
     const slugRegexes = slugList.map((s) => new RegExp(`^${escapeRegex(s)}$`, 'i'));
@@ -236,8 +271,9 @@ export async function listProducts(
       orConditions.push({ categoryId: { $in: categoryIds } });
     }
 
-    filter.$and = [...(filter.$and || []), { $or: orConditions }];
+    baseScopeFilter.$and = [...(baseScopeFilter.$and || []), { $or: orConditions }];
   } else if (parsedSearch && parsedSearch.categoryAliases.length > 0) {
+    activeCategoryLabel = parsedSearch.detectedCategoryLabel || parsedSearch.categoryAliases[0];
     const { slugList, categoryIds } = await resolveCategoryIdsForAliases(
       parsedSearch.categoryAliases
     );
@@ -250,11 +286,69 @@ export async function listProducts(
     if (categoryIds.length > 0) {
       orConditions.push({ categoryId: { $in: categoryIds } });
     }
-    filter.$and = [...(filter.$and || []), { $or: orConditions }];
+    baseScopeFilter.$and = [...(baseScopeFilter.$and || []), { $or: orConditions }];
   }
 
-  if (query.brand && query.brand.toLowerCase() !== 'all') {
-    filter.brand = new RegExp(`^${escapeRegex(query.brand)}$`, 'i');
+  const effectiveTierFilter = query.filter || parsedSearch?.tierFilter;
+  if (effectiveTierFilter) {
+    const tierClauseMap: Record<string, FilterQuery<IProduct>> = {
+      new: { $or: [{ isNewLaunch: true }, { badge: 'new' }] },
+      featured: { $or: [{ isFeatured: true }, { collectionKey: 'flagship' }] },
+      bestseller: { $or: [{ isBestSeller: true }, { badge: 'bestseller' }] },
+      premium: {
+        $or: [
+          { isPremium: true },
+          { collectionKey: 'premium' },
+          { tags: 'premium' },
+        ],
+      },
+      audio: { $or: [{ isPremiumAudio: true }, { category: 'audio' }] },
+    };
+    const tierClause = tierClauseMap[effectiveTierFilter];
+    if (tierClause) {
+      baseScopeFilter.$and = [...(baseScopeFilter.$and || []), tierClause];
+    }
+  }
+
+  if (query.collection) {
+    baseScopeFilter.collectionKey = query.collection;
+  }
+
+  if (query.banner === 'top') {
+    const cmsDoc = await SiteContent.findOne({ singletonKey: 'default' })
+      .select('topBanner')
+      .lean();
+    const linkedKeys = cmsDoc?.topBanner?.productIds || [];
+    if (linkedKeys.length === 0) {
+      baseScopeFilter.$and = [...(baseScopeFilter.$and || []), { _id: { $in: [] } }];
+    } else {
+      const objectIds = linkedKeys
+        .filter((k) => mongoose.Types.ObjectId.isValid(k))
+        .map((k) => new mongoose.Types.ObjectId(k));
+      const slugKeys = linkedKeys.map((k) => k.toLowerCase().trim()).filter(Boolean);
+      const orBanner: FilterQuery<IProduct>[] = [{ slug: { $in: slugKeys } }];
+      if (objectIds.length > 0) {
+        orBanner.push({ _id: { $in: objectIds } });
+      }
+      baseScopeFilter.$and = [...(baseScopeFilter.$and || []), { $or: orBanner }];
+    }
+  }
+
+  // Deep clone baseScopeFilter for exact filtered query
+  const filter: FilterQuery<IProduct> = {
+    ...baseScopeFilter,
+    ...(baseScopeFilter.$and ? { $and: [...baseScopeFilter.$and] } : {}),
+  };
+
+  const brandList = parseCsvParam(query.brand);
+  if (brandList && brandList.length > 0) {
+    if (brandList.length === 1) {
+      filter.brand = new RegExp(`^${escapeRegex(brandList[0])}$`, 'i');
+    } else {
+      filter.brand = {
+        $in: brandList.map((b) => new RegExp(`^${escapeRegex(b)}$`, 'i')),
+      };
+    }
   } else if (parsedSearch?.detectedBrand) {
     filter.brand = new RegExp(`^${escapeRegex(parsedSearch.detectedBrand)}$`, 'i');
   }
@@ -282,30 +376,47 @@ export async function listProducts(
     filter.$and = [...(filter.$and || []), { $or: [{ inStock: false }, { stockCount: 0 }] }];
   }
 
-  const effectiveTierFilter = query.filter || parsedSearch?.tierFilter;
-  if (effectiveTierFilter) {
-    const tierClauseMap: Record<string, FilterQuery<IProduct>> = {
-      new: { $or: [{ isNewLaunch: true }, { badge: 'new' }] },
-      featured: { $or: [{ isFeatured: true }, { collectionKey: 'flagship' }] },
-      bestseller: { $or: [{ isBestSeller: true }, { badge: 'bestseller' }] },
-      premium: {
-        $or: [
-          { isPremium: true },
-          { collectionKey: 'premium' },
-          { tags: 'premium' },
-        ],
-      },
-      audio: { $or: [{ isPremiumAudio: true }, { category: 'audio' }] },
-    };
-    const tierClause = tierClauseMap[effectiveTierFilter];
-    if (tierClause) {
-      filter.$and = [...(filter.$and || []), tierClause];
-    }
-  }
+  const specFilterInput: ProductSpecFilterInput = {
+    brands: brandList ?? (parsedSearch?.detectedBrand ? [parsedSearch.detectedBrand] : undefined),
+    minPrice: effectiveMinPrice,
+    maxPrice: effectiveMaxPrice,
+    inStockOnly: query.inStock === 'true',
+    minRating: query.minRating,
+    minDiscount: query.minDiscount,
+    minCameraMp: query.minCameraMp,
+    maxCameraMp: query.maxCameraMp,
+    minBatteryMah: query.minBatteryMah,
+    maxBatteryMah: query.maxBatteryMah,
+    minBatteryHours: query.minBatteryHours,
+    minChargingW: query.minChargingW,
+    minWattage: query.minWattage,
+    ram: parseCsvParam(query.ram),
+    storage: parseCsvParam(query.storage),
+    minRefreshRate: query.minRefreshRate,
+    processor: parseCsvParam(query.processor),
+    displayType: parseCsvParam(query.displayType),
+    features: parseCsvParam(query.features),
+    audioType: parseCsvParam(query.audioType),
+  };
 
-  if (query.collection) {
-    filter.collectionKey = query.collection;
-  }
+  const hasSpecFilters = Boolean(
+    specFilterInput.minRating !== undefined ||
+      specFilterInput.minDiscount !== undefined ||
+      specFilterInput.minCameraMp !== undefined ||
+      specFilterInput.maxCameraMp !== undefined ||
+      specFilterInput.minBatteryMah !== undefined ||
+      specFilterInput.maxBatteryMah !== undefined ||
+      specFilterInput.minBatteryHours !== undefined ||
+      specFilterInput.minChargingW !== undefined ||
+      specFilterInput.minWattage !== undefined ||
+      specFilterInput.ram ||
+      specFilterInput.storage ||
+      specFilterInput.minRefreshRate !== undefined ||
+      specFilterInput.processor ||
+      specFilterInput.displayType ||
+      specFilterInput.features ||
+      specFilterInput.audioType
+  );
 
   const sortMap: Record<string, Record<string, SortOrder>> = {
     featured: { isFeatured: -1, createdAt: -1 },
@@ -322,6 +433,98 @@ export async function listProducts(
   const sortObj = sortMap[query.sort || 'featured'] || sortMap.featured;
 
   const skip = (page - 1) * limit;
+
+  // Compute facets from baseScopeFilter (so price slider always spans lowest-in-stock to highest-in-stock in scope)
+  const scopeDocs = !isAdmin ? await Product.find(baseScopeFilter).sort(sortObj) : [];
+  const facets = !isAdmin ? buildCatalogFacets(scopeDocs) : undefined;
+
+  // Helper to compute similar products when exact matches === 0
+  const computeSimilarProducts = async (
+    exactDocs: IProduct[]
+  ): Promise<
+    Array<{
+      product: Record<string, unknown>;
+      matchedCriteria: string[];
+      unmatchedCriteria: string[];
+      matchPercentage: number;
+    }>
+  > => {
+    if (isAdmin || exactDocs.length > 0) return [];
+    const hasAnyFilterOrSearch =
+      Boolean(searchTerm) ||
+      Boolean(brandList) ||
+      effectiveMinPrice !== undefined ||
+      effectiveMaxPrice !== undefined ||
+      query.inStock === 'true' ||
+      hasSpecFilters;
+    if (!hasAnyFilterOrSearch) return [];
+
+    // Prefer same category scope first; if scope is empty, widen to all published products
+    const pool =
+      scopeDocs.length > 0
+        ? scopeDocs
+        : await Product.find({ status: 'published' }).sort({ isFeatured: -1, rating: -1 });
+
+    const ranked = pool
+      .map((doc) => {
+        const profile = extractProductSpecProfile(doc);
+        const evalRes = evaluateProductAgainstSpecFilters(doc, profile, specFilterInput);
+        const matched = [...evalRes.matchedCriteria];
+        const unmatched = [...evalRes.unmatchedCriteria];
+
+        if (activeCategoryLabel) {
+          const aliases = new Set(expandCategoryAliases(activeCategoryLabel));
+          const catMatch =
+            aliases.has((doc.category || '').toLowerCase()) ||
+            aliases.has((doc.subCategory || '').toLowerCase()) ||
+            (doc.tags || []).some((t) => aliases.has(t.toLowerCase()));
+          if (catMatch) {
+            matched.unshift(`Category: ${doc.category}`);
+          } else {
+            unmatched.push(`Category: ${doc.category} (browsing ${activeCategoryLabel})`);
+          }
+        }
+
+        if (parsedSearch && parsedSearch.tokens.length > 0) {
+          const sScore = scoreProductForSearch(doc, parsedSearch);
+          if (sScore > 0) {
+            matched.push(`Matches "${searchTerm}"`);
+          } else {
+            unmatched.push(`Different model from "${searchTerm}"`);
+          }
+        }
+
+        const totalCriteria = Math.max(1, matched.length + unmatched.length);
+        const matchPercentage = Math.round((matched.length / totalCriteria) * 100);
+
+        // Compute closeness score (prefer more matched criteria, in-stock, closer price)
+        let score = matched.length * 100 - unmatched.length * 15;
+        if (doc.inStock && doc.stockCount > 0) score += 25;
+        if (effectiveMaxPrice !== undefined && doc.price > effectiveMaxPrice) {
+          score -= Math.min(40, (doc.price - effectiveMaxPrice) / 2500);
+        } else if (effectiveMinPrice !== undefined && doc.price < effectiveMinPrice) {
+          score -= Math.min(40, (effectiveMinPrice - doc.price) / 2500);
+        }
+
+        return {
+          doc,
+          matched,
+          unmatched,
+          matchPercentage,
+          score,
+        };
+      })
+      .filter((item) => item.matched.length > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 6);
+
+    return ranked.map((r) => ({
+      product: toProductDto(r.doc),
+      matchedCriteria: r.matched,
+      unmatchedCriteria: r.unmatched,
+      matchPercentage: r.matchPercentage,
+    }));
+  };
 
   if (parsedSearch) {
     const [candidates, salesCounts] = await Promise.all([
@@ -340,6 +543,11 @@ export async function listProducts(
     const mlMap = new Map(mlSearch?.results.map((r) => [r.id, r]) ?? []);
 
     const scored = candidates
+      .filter((doc) => {
+        if (!hasSpecFilters) return true;
+        const profile = extractProductSpecProfile(doc);
+        return evaluateProductAgainstSpecFilters(doc, profile, specFilterInput).matchesAll;
+      })
       .map((doc) => {
         const ruleScore = scoreProductForSearch(doc, parsedSearch);
         const mlHit = mlMap.get(doc._id.toString());
@@ -358,6 +566,7 @@ export async function listProducts(
 
     const total = scored.length;
     const paged = scored.slice(skip, skip + limit).map((entry) => entry.doc);
+    const similarProducts = await computeSimilarProducts(paged);
 
     const extraVocab = candidates.flatMap((c) => [
       ...c.name.toLowerCase().split(/[^a-z0-9]+/),
@@ -374,6 +583,8 @@ export async function listProducts(
         total,
         totalPages: Math.max(1, Math.ceil(total / limit)),
       },
+      ...(facets ? { facets } : {}),
+      ...(similarProducts.length > 0 ? { similarProducts } : {}),
       searchMeta: {
         rawQuery: parsedSearch.raw,
         normalizedQuery: parsedSearch.normalizedPhrase || parsedSearch.raw,
@@ -388,10 +599,34 @@ export async function listProducts(
     };
   }
 
+  if (hasSpecFilters) {
+    const allMatchedCandidates = await Product.find(filter).sort(sortObj);
+    const specFiltered = allMatchedCandidates.filter((doc) => {
+      const profile = extractProductSpecProfile(doc);
+      return evaluateProductAgainstSpecFilters(doc, profile, specFilterInput).matchesAll;
+    });
+    const total = specFiltered.length;
+    const paged = specFiltered.slice(skip, skip + limit);
+    const similarProducts = await computeSimilarProducts(paged);
+
+    return {
+      products: paged.map((p) => toProductDto(p)),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+      ...(facets ? { facets } : {}),
+      ...(similarProducts.length > 0 ? { similarProducts } : {}),
+    };
+  }
+
   const [items, total] = await Promise.all([
     Product.find(filter).sort(sortObj).skip(skip).limit(limit),
     Product.countDocuments(filter),
   ]);
+  const similarProducts = await computeSimilarProducts(items);
 
   return {
     products: items.map((p) => toProductDto(p)),
@@ -401,6 +636,8 @@ export async function listProducts(
       total,
       totalPages: Math.max(1, Math.ceil(total / limit)),
     },
+    ...(facets ? { facets } : {}),
+    ...(similarProducts.length > 0 ? { similarProducts } : {}),
   };
 }
 

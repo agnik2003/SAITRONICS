@@ -99,28 +99,28 @@ export default function HeroTextEditorial({
             </h1>
 
             {/* Brand & Model Showcase Strip */}
-            <div className="pt-1 flex flex-wrap items-center gap-2">
-              <span className="px-2.5 py-1 rounded-[5px] bg-[#B5122A] text-white text-[11px] font-bold tracking-wider uppercase shrink-0">
+            <div className="pt-1 flex flex-wrap items-center gap-2.5">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#252525] text-white text-[10px] font-bold tracking-[0.14em] uppercase shrink-0">
                 {slide.brand || 'FLAGSHIP'}
               </span>
-              <h2 className="text-base xs:text-lg sm:text-xl lg:text-2xl font-heading font-bold text-[#252525] tracking-tight min-w-0">
+              <h2 className="text-base xs:text-lg sm:text-xl font-heading font-bold text-[#444444] tracking-tight min-w-0">
                 {slide.subtitle}
               </h2>
             </div>
           </div>
 
           {/* 3. DESCRIPTION */}
-          <p className="text-xs sm:text-sm text-[#666666] leading-relaxed max-w-xl line-clamp-3 sm:line-clamp-none font-sans">
+          <p className="text-xs sm:text-sm text-[#666666] leading-relaxed max-w-lg line-clamp-2 sm:line-clamp-3 font-sans">
             {slide.description}
           </p>
 
-          {/* 4. TECHNICAL SPEC CHIPS */}
+          {/* 4. MINIMAL SPEC WHISPERS */}
           {slide.specs && slide.specs.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
-              {slide.specs.map((spec) => (
+              {slide.specs.slice(0, 4).map((spec) => (
                 <span
                   key={spec}
-                  className="px-3 py-1.5 rounded-[6px] bg-[#F7F7F7] border border-[#E9E9E9] text-xs font-medium text-[#252525]"
+                  className="px-3 py-1 rounded-full bg-white/80 border border-[#E5E5E5] text-[11px] font-semibold text-[#252525]"
                 >
                   {spec}
                 </span>

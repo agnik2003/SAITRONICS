@@ -27,10 +27,6 @@ dist/
 **/dist/
 .turbo/
 **/.turbo/
-__pycache__/
-**/__pycache__/
-*.py[cod]
-*$py.class
 
 # 4. Environment & Secrets
 .env
@@ -70,4 +66,9 @@ ehthumbs.db
 # 9. Uploads
 backend/uploads/
 **/uploads/
+
+# 10. Python Caches
+__pycache__/
+**/__pycache__/
+*.py[cod]
 

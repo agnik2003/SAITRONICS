@@ -63,6 +63,7 @@ export const reorderHeroSlidesSchema = z.object({
 
 export const sectionsVisibilitySchema = z
   .object({
+    topBanner: z.boolean().optional(),
     announcementBar: z.boolean().optional(),
     hero: z.boolean().optional(),
     trustServices: z.boolean().optional(),
@@ -75,6 +76,16 @@ export const sectionsVisibilitySchema = z
     showroom: z.boolean().optional(),
   })
   .strict();
+
+export const topBannerSchema = z.object({
+  isEnabled: z.boolean().optional(),
+  title: z.string().trim().max(150).nullish().transform((v) => v ?? ''),
+  subtitle: z.string().trim().max(350).nullish().transform((v) => v ?? ''),
+  badgeText: z.string().trim().max(80).nullish().transform((v) => v ?? ''),
+  ctaText: z.string().trim().max(80).nullish().transform((v) => v ?? ''),
+  image: safeUrlString.pipe(z.string().max(500)).nullish().transform((v) => v ?? ''),
+  productIds: z.array(z.string().trim()).optional(),
+});
 
 export const curatedSectionSchema = z.object({
   title: z.string().trim().min(1).max(150).optional(),
@@ -130,6 +141,7 @@ export const navbarItemSchema = z.object({
 
 export const updateSiteContentSchema = z.object({
   navbar: z.array(navbarItemSchema).optional(),
+  topBanner: topBannerSchema.optional(),
   announcementBar: announcementBarSchema.optional(),
   sectionsVisibility: sectionsVisibilitySchema.optional(),
   newLaunchesHeading: curatedSectionSchema.optional(),
@@ -147,7 +159,7 @@ export const updateSiteContentSchema = z.object({
 });
 
 export const resetCmsSectionSchema = z.object({
-  section: z.enum(['hero', 'announcement', 'launches', 'featured', 'collections', 'bestsellers', 'navbar', 'all']).default('all'),
+  section: z.enum(['hero', 'announcement', 'topBanner', 'launches', 'featured', 'collections', 'bestsellers', 'navbar', 'all']).default('all'),
 });
 
 export const updateStoreSettingsSchema = z.object({

@@ -7,7 +7,7 @@ export const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/webp',
 ]);
 
-export const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+export const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 export const imageUploadMiddleware = multer({
   storage: multer.memoryStorage(),

@@ -12,11 +12,24 @@ import { expandCategoryAliases } from '../utils/categoryAlias';
 
 function toSiteContentDto(doc: ISiteContent) {
   const obj = doc.toObject();
+  const topBanner = {
+    isEnabled: Boolean(obj.topBanner?.isEnabled),
+    title: obj.topBanner?.title || '',
+    subtitle: obj.topBanner?.subtitle || '',
+    badgeText: obj.topBanner?.badgeText ?? 'FEATURED CAMPAIGN',
+    ctaText: obj.topBanner?.ctaText ?? 'Explore Linked Devices',
+    image: obj.topBanner?.image || '',
+    productIds: Array.isArray(obj.topBanner?.productIds) ? obj.topBanner.productIds : [],
+  };
   return {
     navbar: [...(obj.navbar || DEFAULT_NAVBAR_ITEMS)].sort((a, b) => a.order - b.order),
+    topBanner,
     announcementBar: obj.announcementBar,
     heroSlides: [...(obj.heroSlides || [])].sort((a, b) => a.order - b.order),
-    sectionsVisibility: obj.sectionsVisibility,
+    sectionsVisibility: {
+      ...obj.sectionsVisibility,
+      topBanner: topBanner.isEnabled,
+    },
     newLaunchesHeading: obj.newLaunchesHeading,
     featuredHeading: obj.featuredHeading || DEFAULT_SITE_CONTENT.featuredHeading,
     featuredCollections: [...(obj.featuredCollections || [])].sort((a, b) => a.order - b.order),
@@ -142,6 +155,48 @@ export async function getSiteContent() {
   return toSiteContentDto(doc);
 }
 
+export async function updateTopBanner(patch: {
+  isEnabled?: boolean;
+  title?: string;
+  subtitle?: string;
+  badgeText?: string;
+  ctaText?: string;
+  image?: string;
+  productIds?: string[];
+}) {
+  const doc = await ensureSiteContentDoc();
+  const current = doc.topBanner
+    ? {
+        isEnabled: Boolean(doc.topBanner.isEnabled),
+        title: doc.topBanner.title || '',
+        subtitle: doc.topBanner.subtitle || '',
+        badgeText: doc.topBanner.badgeText ?? 'FEATURED CAMPAIGN',
+        ctaText: doc.topBanner.ctaText ?? 'Explore Linked Devices',
+        image: doc.topBanner.image || '',
+        productIds: Array.isArray(doc.topBanner.productIds) ? [...doc.topBanner.productIds] : [],
+      }
+    : { ...DEFAULT_SITE_CONTENT.topBanner };
+
+  const next = {
+    ...current,
+    ...(patch.isEnabled !== undefined ? { isEnabled: patch.isEnabled } : {}),
+    ...(patch.title !== undefined ? { title: patch.title } : {}),
+    ...(patch.subtitle !== undefined ? { subtitle: patch.subtitle } : {}),
+    ...(patch.badgeText !== undefined ? { badgeText: patch.badgeText } : {}),
+    ...(patch.ctaText !== undefined ? { ctaText: patch.ctaText } : {}),
+    ...(patch.image !== undefined ? { image: patch.image } : {}),
+    ...(patch.productIds !== undefined ? { productIds: [...patch.productIds] } : {}),
+  };
+
+  doc.set('topBanner', next);
+  doc.set('sectionsVisibility.topBanner', next.isEnabled);
+  doc.markModified('topBanner');
+  doc.markModified('sectionsVisibility');
+  await doc.save();
+  broadcastRealtimeEvent({ domain: 'cms', action: 'top_banner_updated', scope: 'public' });
+  return toSiteContentDto(doc);
+}
+
 export async function updateAnnouncementBar(patch: {
   text?: string;
   link?: string;
@@ -163,6 +218,12 @@ export async function updateSectionsVisibility(patch: Record<string, boolean | u
       (doc.sectionsVisibility as Record<string, boolean>)[key] = val;
     }
   });
+  if (typeof patch.topBanner === 'boolean') {
+    const current = doc.topBanner || { ...DEFAULT_SITE_CONTENT.topBanner };
+    doc.set('topBanner', { ...current, isEnabled: patch.topBanner });
+    doc.markModified('topBanner');
+  }
+  doc.markModified('sectionsVisibility');
   await doc.save();
   broadcastRealtimeEvent({ domain: 'cms', action: 'visibility_updated', scope: 'public' });
   return toSiteContentDto(doc);
@@ -279,6 +340,25 @@ export async function updateSiteContent(patch: Record<string, unknown>) {
       order: typeof item.order === 'number' ? item.order : idx + 1,
     }));
   }
+  if (patch.topBanner && typeof patch.topBanner === 'object') {
+    const incoming = patch.topBanner as Record<string, unknown>;
+    const current = doc.topBanner
+      ? {
+          isEnabled: Boolean(doc.topBanner.isEnabled),
+          title: doc.topBanner.title || '',
+          subtitle: doc.topBanner.subtitle || '',
+          badgeText: doc.topBanner.badgeText ?? 'FEATURED CAMPAIGN',
+          ctaText: doc.topBanner.ctaText ?? 'Explore Linked Devices',
+          image: doc.topBanner.image || '',
+          productIds: Array.isArray(doc.topBanner.productIds) ? [...doc.topBanner.productIds] : [],
+        }
+      : { ...DEFAULT_SITE_CONTENT.topBanner };
+    const next = { ...current, ...incoming };
+    doc.set('topBanner', next);
+    doc.set('sectionsVisibility.topBanner', Boolean(next.isEnabled));
+    doc.markModified('topBanner');
+    doc.markModified('sectionsVisibility');
+  }
   if (patch.announcementBar && typeof patch.announcementBar === 'object') {
     Object.assign(doc.announcementBar, patch.announcementBar);
   }
@@ -313,7 +393,7 @@ export async function updateSiteContent(patch: Record<string, unknown>) {
 }
 
 export async function resetSiteContent(
-  section: 'hero' | 'announcement' | 'launches' | 'featured' | 'collections' | 'bestsellers' | 'navbar' | 'all'
+  section: 'hero' | 'announcement' | 'topBanner' | 'launches' | 'featured' | 'collections' | 'bestsellers' | 'navbar' | 'all'
 ) {
   const doc = await ensureSiteContentDoc();
 
@@ -321,6 +401,9 @@ export async function resetSiteContent(
     doc.heroSlides = DEFAULT_SITE_CONTENT.heroSlides;
   } else if (section === 'announcement') {
     doc.announcementBar = { ...DEFAULT_SITE_CONTENT.announcementBar };
+  } else if (section === 'topBanner') {
+    doc.topBanner = { ...DEFAULT_SITE_CONTENT.topBanner };
+    doc.sectionsVisibility.topBanner = false;
   } else if (section === 'launches') {
     doc.newLaunchesHeading = { ...DEFAULT_SITE_CONTENT.newLaunchesHeading };
   } else if (section === 'featured') {

@@ -33,6 +33,7 @@ const SECTION_LABELS: Array<{
   label: string;
   desc: string;
 }> = [
+  { key: 'topBanner', label: 'Top Campaign Banner', desc: 'Uploadable banner above Hero with linked products' },
   { key: 'announcementBar', label: 'Top Announcement Strip', desc: 'Cherry-red ribbon banner above main navigation' },
   { key: 'hero', label: 'Showroom Hero Carousel', desc: 'Primary featured device stage & showcase' },
   { key: 'trustServices', label: 'Trust & Service Pillars', desc: 'Warranty, express delivery, and authentic dealer badges' },
@@ -45,7 +46,11 @@ const SECTION_LABELS: Array<{
   { key: 'showroom', label: 'Showroom Experience Block', desc: 'Showroom hours, address & directions block' },
 ];
 
-export default function WebContentTab() {
+interface WebContentTabProps {
+  onOpenBanners?: () => void;
+}
+
+export default function WebContentTab({ onOpenBanners }: WebContentTabProps = {}) {
   const {
     content,
     updateNavbar,
@@ -633,6 +638,32 @@ export default function WebContentTab() {
           </div>
         </form>
       </div>
+
+      {/* 1A. Quick Jump to Dedicated Banners Workspace */}
+      {onOpenBanners && (
+        <div className="p-5 rounded-[10px] bg-[#FFF8F8] border border-[#B5122A]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-[8px] bg-[#B5122A] text-white flex items-center justify-center shrink-0">
+              <ImageIcon className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-[#252525]">
+                Top Campaign Banner &amp; Hero Slides
+              </h2>
+              <p className="text-[11px] text-[#666666]">
+                Manage the top banner above Hero, upload artwork, toggle live visibility, and link category-specific products inside the dedicated <strong>Banners</strong> tab.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenBanners}
+            className="px-4 py-2 rounded-[8px] bg-[#B5122A] hover:bg-[#8F1024] text-white text-xs font-bold shrink-0 self-start sm:self-auto cursor-pointer"
+          >
+            Open Banners Studio &rarr;
+          </button>
+        </div>
+      )}
 
       {/* 1B. Header & Navbar Menu Editor */}
       <div className="p-5 rounded-[10px] bg-white border border-[#E9E9E9] space-y-4">

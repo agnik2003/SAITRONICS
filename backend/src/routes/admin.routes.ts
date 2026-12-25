@@ -33,6 +33,7 @@ import {
   updateSectionsVisibility,
   updateSiteContent,
   updateStoreSettings,
+  updateTopBanner,
 } from '../controllers/cms.controller';
 import {
   getAdminNotificationStatus,
@@ -89,7 +90,13 @@ import {
   getStaff,
   updateStaff,
 } from '../controllers/staff.controller';
-import { listUploads, uploadImage } from '../controllers/upload.controller';
+import {
+  cleanupUploads,
+  deleteUpload,
+  listUploads,
+  moveUpload,
+  uploadImage,
+} from '../controllers/upload.controller';
 import { requireAuth, requireRoles } from '../middleware/auth';
 import { createLoginRateLimiter } from '../middleware/rateLimiter';
 import { imageUploadMiddleware } from '../middleware/upload';
@@ -124,6 +131,7 @@ import {
   reorderHeroSlidesSchema,
   resetCmsSectionSchema,
   sectionsVisibilitySchema,
+  topBannerSchema,
   updateHeroSlideSchema,
   updateSiteContentSchema,
   updateStoreSettingsSchema,
@@ -135,6 +143,12 @@ import {
   reviewIdParamsSchema,
 } from '../validators/review.validator';
 import { updateRecommendationConfigSchema } from '../validators/recommendation.validator';
+import {
+  cleanupUploadsSchema,
+  deleteUploadSchema,
+  moveUploadSchema,
+  uploadListQuerySchema,
+} from '../validators/upload.validator';
 import {
   adminCustomerIdParamsSchema,
   adminCustomersQuerySchema,
@@ -324,7 +338,32 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     '/uploads',
     requireAuth,
     requireRoles('owner', 'manager'),
+    validate({ query: uploadListQuerySchema }),
     asyncHandler(listUploads)
+  );
+
+  router.delete(
+    '/uploads',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    validate({ body: deleteUploadSchema }),
+    asyncHandler(deleteUpload)
+  );
+
+  router.patch(
+    '/uploads/move',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    validate({ body: moveUploadSchema }),
+    asyncHandler(moveUpload)
+  );
+
+  router.post(
+    '/uploads/cleanup',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    validate({ body: cleanupUploadsSchema }),
+    asyncHandler(cleanupUploads)
   );
 
   router.post(
@@ -355,6 +394,13 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     requireRoles('owner', 'manager'),
     validate({ body: announcementBarSchema }),
     asyncHandler(updateAnnouncementBar)
+  );
+  router.patch(
+    '/cms/top-banner',
+    requireAuth,
+    requireRoles('owner', 'manager'),
+    validate({ body: topBannerSchema }),
+    asyncHandler(updateTopBanner)
   );
   router.patch(
     '/cms/visibility',

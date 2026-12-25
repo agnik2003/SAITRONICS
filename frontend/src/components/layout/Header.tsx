@@ -323,9 +323,9 @@ export default function Header() {
           }
         }}
       >
-        <div className="container-custom h-14 sm:h-[74px] flex items-center justify-between gap-2 sm:gap-4">
+        <div className="container-custom h-16 sm:h-[78px] flex items-center justify-between gap-2 sm:gap-4">
           {/* Clean Brand Identity */}
-          <SaitronicsLogo href="/" size="md" showTagline={false} />
+          <SaitronicsLogo href="/" size="md" showTagline={true} />
 
           {/* Spacious Center Navigation Links */}
           <nav className="hidden lg:flex items-center gap-8" aria-label="Main Navigation">

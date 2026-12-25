@@ -27,102 +27,94 @@ export default function RefundPolicyPage() {
             <h1 className="font-heading text-2xl sm:text-3xl font-extrabold text-[#252525]">
               Cancellation &amp; Refund Policy
             </h1>
-            <p className="text-xs text-[#666666] mt-0.5 font-sans">
-              Clear rules for order cancellations, payment failures, duplicate debits, and refunds at {storeName}
+            <p className="text-xs font-semibold text-[#555555] mt-0.5 font-sans">
+              Last Updated: December 2026 &bull; Order cancellations, payment failures, duplicate charges &amp; <strong>5–7 working day</strong> refund timelines
             </p>
           </div>
         </div>
 
-        <div className="space-y-6 font-sans text-sm leading-relaxed text-[#444444]">
+        <div className="space-y-6 font-sans text-sm leading-relaxed text-[#333333]">
           <div className="bg-white border border-[#E9E9E9] rounded-[10px] p-6 sm:p-8 space-y-6 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
             <section className="space-y-2">
-              <h2 className="font-heading text-base font-bold text-[#252525]">
-                1. Order Cancellation
+              <h2 className="font-heading text-base font-extrabold text-[#252525]">
+                1. Order Cancellation Policy
               </h2>
-              <ul className="list-disc pl-5 space-y-1.5 text-[#555555]">
+              <ul className="list-disc pl-5 space-y-1.5 text-[#444444]">
                 <li>
-                  <strong>Pending Online Payment Orders:</strong> If you close the payment window or do not complete online payment, your temporary stock reservation expires automatically after 15 minutes and the pending order is cancelled without charging you further.
+                  <strong>Pending / Unpaid Online Orders:</strong> If you abandon Razorpay checkout prior to authorization, the temporary inventory hold expires automatically after <strong>15 minutes</strong> with no charge incurred.
                 </li>
                 <li>
-                  <strong>Before Dispatch / Preparation:</strong> Customers wishing to cancel a confirmed order before it is packed, dispatched, or handed over should contact our showroom support desk immediately with their Order Number.
+                  <strong>Cancellation Before Dispatch / Showroom Handover:</strong> Customers may request cancellation of a paid order <strong>before the item is packed or dispatched</strong> (or prior to pickup handover) by contacting our support desk immediately with their Order Number. Approved pre-dispatch cancellations receive a <strong>100% full refund</strong>.
                 </li>
                 <li>
-                  <strong>After Order Acceptance, Preparation, or Dispatch:</strong> Once an order has been prepared for handover, dispatched, or collected from the showroom, cancellation may not be possible. Please contact support to check the current fulfillment status and available options.
+                  <strong>After Dispatch or Pickup Handover:</strong> Once a sealed electronics order has been dispatched or handed over at our showroom, cancellation is generally not available unless the product is defective on arrival, physically damaged during transit, or differs from the ordered specification.
                 </li>
               </ul>
             </section>
 
             <section className="space-y-2">
-              <h2 className="font-heading text-base font-bold text-[#252525]">
-                2. Failed, Pending &amp; Delayed Payments
+              <h2 className="font-heading text-base font-extrabold text-[#252525]">
+                2. Failed, Pending &amp; Duplicate Payments
               </h2>
-              <ul className="list-disc pl-5 space-y-1.5 text-[#555555]">
+              <ul className="list-disc pl-5 space-y-1.5 text-[#444444]">
                 <li>
-                  <strong>Failed Payments:</strong> If an online transaction fails, the order is not marked as paid and reserved stock is released. Any amount debited from your bank account on a failed transaction is typically reversed by your bank or payment provider according to their standard settlement process.
+                  <strong>Failed Transactions:</strong> If a transaction fails at your bank or UPI app, the order is not marked paid. Any amount debited temporarily on a failed attempt is automatically reversed by your issuing bank/UPI provider within <strong>3–5 working days</strong>.
                 </li>
                 <li>
-                  <strong>Successful Debit with Delayed Order Confirmation:</strong> If money was debited from your account but your order still appears as pending or confirmation is delayed, <strong>please do not make a second payment immediately</strong>. Check{' '}
-                  <Link to="/my-orders" className="text-[#B5122A] font-semibold hover:underline">
+                  <strong>Amount Debited with Delayed Order Confirmation:</strong> <strong>Do not pay a second time immediately.</strong> Check{' '}
+                  <Link to="/my-orders" className="text-[#B5122A] font-bold hover:underline">
                     My Orders
                   </Link>{' '}
-                  or contact our support desk with your order reference and payment transaction ID so we can verify the status with Razorpay.
+                  or share your Order Number and Razorpay Payment ID with support; our automated reconciliation or team will confirm or initiate a refund cleanly.
                 </li>
                 <li>
-                  <strong>Late Payment After Reservation Expiry:</strong> If an online payment completes after the 15-minute stock reservation window has already expired, our system flags the payment for refund and records it on your order timeline.
+                  <strong>Duplicate Payments:</strong> Our backend blocks duplicate verification for the same payment reference. If multiple debits ever occur for a single order, verified excess debits are <strong>refunded 100% to the original payment source</strong>.
                 </li>
               </ul>
             </section>
 
             <section className="space-y-2">
-              <h2 className="font-heading text-base font-bold text-[#252525]">
-                3. Duplicate Payments
+              <h2 className="font-heading text-base font-extrabold text-[#252525]">
+                3. Damaged, Defective, or Wrong Product Delivered
               </h2>
               <p>
-                Our checkout system prevents duplicate confirmation of the same payment reference. If you believe you have been debited more than once for the same order, contact {storeName} support immediately with your Order Number, bank statement/UPI reference, and Razorpay payment ID(s). Verified duplicate debits are eligible for refund back to the original payment method.
+                If you receive an incorrect model/variant, missing accessory, or transit-damaged package, notify <strong>{storeName}</strong> within <strong>48 hours of delivery</strong> along with your Order Number and clear photos/unboxing video. Following verification, we will arrange a <strong>replacement unit</strong> (subject to stock) or a <strong>full refund</strong>.
               </p>
             </section>
 
             <section className="space-y-2">
-              <h2 className="font-heading text-base font-bold text-[#252525]">
-                4. Incorrect, Missing, or Damaged Items
-              </h2>
-              <p>
-                If you receive an incorrect item, missing accessory, or visibly damaged package during delivery or pickup, please notify our support desk promptly with your Order Number and photos/unboxing details so our team can investigate and arrange an appropriate resolution (replacement, store verification, or eligible refund).
-              </p>
-            </section>
-
-            <section className="space-y-2">
-              <h2 className="font-heading text-base font-bold text-[#252525]">
-                5. Refund Eligibility &amp; Processing Timelines
+              <h2 className="font-heading text-base font-extrabold text-[#252525]">
+                4. Refund Processing &amp; Settlement Timelines
               </h2>
               <div className="bg-[#FAFAFA] border border-[#E9E9E9] rounded-[8px] p-4 flex items-start gap-3">
                 <AlertCircle className="w-4 h-4 text-[#B5122A] flex-shrink-0 mt-0.5" />
-                <div className="text-xs text-[#555555] space-y-1.5">
+                <div className="text-xs text-[#444444] space-y-1.5">
                   <p>
-                    Approved refunds for online payments are initiated back to the <strong>original source payment method</strong> used during checkout.
+                    <strong>Refund Initiation SLA:</strong> Once an eligible cancellation, duplicate payment, or return claim is approved, <strong>{storeName} initiates the refund within 1–2 business days</strong> via <strong>Razorpay</strong>.
                   </p>
                   <p>
-                    Actual credit timing depends on Razorpay settlement and your bank, card issuer, or UPI provider&apos;s processing timelines. We will confirm once a refund request is reviewed and initiated.
+                    <strong>Bank / Card / UPI Credit Timeline:</strong> All online refunds are credited strictly back to the <strong>original source payment method</strong> within <strong>5–7 working days</strong> (depending on issuing bank, card network, or UPI settlement cycles).
                   </p>
                 </div>
               </div>
             </section>
 
-            <section className="space-y-2">
-              <h2 className="font-heading text-base font-bold text-[#252525]">
-                6. How to Request a Cancellation or Refund
+            <section className="space-y-2 border-t border-[#EEEEEE] pt-4">
+              <h2 className="font-heading text-base font-extrabold text-[#252525]">
+                5. Request a Cancellation or Refund
               </h2>
-              <p>
-                Please reach out to our customer support desk with your <strong>Order Number</strong>, registered email address or phone number, payment transaction reference (if applicable), and a brief description of the issue:
-              </p>
-              <p className="text-xs text-[#555555]">
+              <p className="text-xs text-[#444444]">
+                Contact our support team with your <strong>Order Number</strong>, registered email/phone, and Razorpay Payment ID:
+                <br />
+                <strong>Business:</strong> {storeName} (Saitronics Retail Pvt Ltd)
+                <br />
                 <strong>Email:</strong>{' '}
-                <a href={`mailto:${supportEmail}`} className="text-[#B5122A] font-semibold hover:underline">
+                <a href={`mailto:${supportEmail}`} className="text-[#B5122A] font-bold hover:underline">
                   {supportEmail}
                 </a>
-                <br />
+                {' • '}
                 <strong>Phone:</strong>{' '}
-                <a href={`tel:${supportPhone}`} className="text-[#B5122A] font-semibold hover:underline tabular-nums">
+                <a href={`tel:${supportPhone}`} className="text-[#B5122A] font-bold hover:underline tabular-nums">
                   {supportPhone}
                 </a>
                 <br />
